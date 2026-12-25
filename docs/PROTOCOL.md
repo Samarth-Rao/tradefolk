@@ -85,10 +85,11 @@ All return arrays of ids (numbers). Setup placement is handled when s.phase==='s
 ## Server (rooms + lobby live in server, game state in engine)
 - `/api/ranked/*` profiles, leaderboard, admin (see ranked/README.md). Create and join also take `profile` (the stored secret); `room.ranked` = format, per-seat ratings, and rating changes after the game.
 - `POST /api/rooms {name, profile?}` → `{roomId, token, seat}` (creator = host)
-- `POST /api/rooms/:id/join {name, token?}` → `{token, seat}` (token re-claims a seat; joining after start only via token)
+- `POST /api/rooms/:id/join {name, token?, password?}` → `{token, seat}` (token re-claims a seat; joining after start only via token). A locked room needs `password` for a new seat: 403 `{error, locked: true}` when it is missing or wrong, 429 after 8 tries per address and room.
+- Locked rooms: `GET state` without a seat token returns only `{locked: true, room: {id, locked, started, players}}`, and `GET stream` without one is refused (403).
 - `GET  /api/rooms/:id/stream?token=` → SSE. Event `state`, data = payload below. Heartbeat comment every 15s.
 - `GET  /api/rooms/:id/state?token=` → payload (polling fallback)
 - `POST /api/rooms/:id/action {token, action}` → `{ok:true}` | `{error}`
 Payload: `{ room:{ id, hostSeat, seats:[...], config, started, chat:[...], ranked }, you: seat, view: viewFor(game, seat)|null }`
-Lobby/server actions: `lobby.config{config}` (host) `lobby.color{color}` `lobby.name{name}` `lobby.addBot` (host) `lobby.kick{seat}` (host) `lobby.start` (host, 2-8 seats) `lobby.ranked{on}` (host, before start; start is refused if `ranked.lobbyCheck` fails) `chat{text}` `host.bot{seat}` (host toggles bot control of a seat in-game).
+Lobby/server actions: `lobby.password{password}` (host; `''` unlocks; the server keeps only a salted scrypt hash, and `room.locked` tells seats it is on) `lobby.config{config}` (host) `lobby.color{color}` `lobby.name{name}` `lobby.addBot` (host) `lobby.kick{seat}` (host) `lobby.start` (host, 2-8 seats) `lobby.ranked{on}` (host, before start; start is refused if `ranked.lobbyCheck` fails) `chat{text}` `host.bot{seat}` (host toggles bot control of a seat in-game).
 Seat index = player index in game. Bots: server calls `botAction(viewFor(game,p),p,level)` for bot seats in `whoMustAct` with ~700ms delay. Levels are `BOT_LEVELS` ids (`sam1`..`sam10`, `easy`, `normal`, `hard`); new bots get `DEFAULT_BOT`. `botAction` can return `{type:'wait'}` while a bot waits for answers to its own offer: apply nothing and retry next tick. While an offer is open, bots that still owe an answer act before the offerer.

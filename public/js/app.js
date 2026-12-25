@@ -1,7 +1,7 @@
 // Page shell: routing, home page, join form, room connection (SSE with polling fallback), lobby
 // and practice setup.
 import { PLAYER_COLORS, VARIANTS } from '/shared/constants.js';
-import { N, t } from '/shared/names.js';
+import { N, t, SITE } from '/shared/names.js';
 import { resourceIcon, TERRAIN_COLOR } from './art.js';
 import { hexCenter } from '/shared/hex.js';
 import { uiIcon } from './icons.js';
@@ -26,16 +26,19 @@ const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), i
   roomUiReady = true;
 }, (e) => { roomUi = null; throw e; }));
 const loadMaps = () => import('./maps.js');
+import { initAccount, account } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
 const HEX = Object.fromEntries(PLAYER_COLORS.map((c) => [c.id, c.hex]));
+const seatHex = (c) => HEX[c] || (/^#[0-9a-f]{6}$/i.test(c) ? c : '#888888');   // never raw text into a style
 const tokenKey = (id) => `hx_token_${id}`;
-const savedName = () => localStorage.getItem('hx_name') || '';
+const savedName = () => localStorage.getItem('hx_name') || account()?.name || '';
 
 let conn = null;      // { id, token, es, poll, retry, dead }
 let gameApi = null;   // mountGame() result, mounted once per room
 let last = null;      // latest payload
 let chatDraft = '';
+let passDraft = '';   // the host's half-typed room password, kept across lobby redraws
 
 // Small DOM builder: h(tag, props, ...children). Props starting with "on" are listeners.
 function h(tag, props = {}, ...kids) {
@@ -108,8 +111,17 @@ function resetViews() {
 }
 const loadFailed = () => toast('Network error. Check your connection.');
 
+// Tab title: "Page | Game", or just the game's name at home. The game adds "Your turn" while it is.
+function setTitle(page) {
+  document.body.dataset.title = page ? `${page} | ${N('game')}` : N('game');
+  document.title = document.body.dataset.title;
+}
+const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice' };
 function route() {
   resetViews();
+  const seg = location.pathname.split('/')[1] || '';
+  const room = /^\/r\/([A-Za-z0-9]{1,12})\/?$/.exec(location.pathname)?.[1];
+  setTitle(room ? `Room ${room.toUpperCase()}` : seg === 'profile' ? 'Player' : PAGE_TITLES[seg] || '');
   const id0 = routeId;
   const later = (load, draw) => load().then((m) => { if (id0 === routeId) draw(m); }, loadFailed);
   if (/^\/maps\/?$/.test(location.pathname)) return later(loadMaps, (m) => m.mapsView());
@@ -179,7 +191,7 @@ function homeView() {
   home.replaceChildren(h('div', { class: 'home-grid' },
     hero,
     h('div', { class: 'home-post' },
-      h('p', { class: 'post-note' }, 'A board game for 2 to 8 players, with every expansion free.'),
+      h('p', { class: 'post-note' }, SITE.tagline),
       sign('main', 'Play with friends', 'Get a link for your group chat', host),
       nameSlip,
       sign('s2', 'Practice against bots', null, () => go('/practice')),
@@ -323,32 +335,42 @@ async function joinForm(id) {
     h('h2', {}, title), h('p', {}, text), h('button', { class: 'btn primary big', onclick: home }, 'Go to the home page')));
   if (!res || !res.room) return dead(`No room ${id}`, 'The code may have a typo, or the room has closed. Rooms close after a week without play.');
   const room = res.room;
-  if (res.view) return dead('This game has started', 'Ask the host to invite you to the next one.');
-  if (room.seats.length >= 8) return dead('This table is full', 'A game seats up to 8 players.');
-  const hostSeat = room.seats.find((st) => st.seat === room.hostSeat) || room.seats[0] || {};
+  const locked = !!res.locked; // a locked room tells outsiders nothing but that it exists
+  const seats = room.seats || [];
+  if (res.view || room.started) return dead('This game has started', 'Ask the host to invite you to the next one.');
+  if ((locked ? room.players : seats.length) >= 8) return dead('This table is full', 'A game seats up to 8 players.');
+  const hostSeat = seats.find((st) => st.seat === room.hostSeat) || seats[0] || {};
   const on = Object.entries((room.config && room.config.modules) || {}).filter(([, v]) => v === true).map(([k]) => k);
   const err = h('p', { class: 'home-err', role: 'alert' });
+  const pass = locked ? h('input', { id: 'in-join-pass', type: 'password', maxLength: 64, autocomplete: 'off', oninput: () => { err.textContent = ''; } }) : null;
   const input = h('input', { id: 'in-join-name', maxLength: 20, autocomplete: 'nickname', value: savedName(), oninput: () => { err.textContent = ''; } });
   const btn = h('button', { class: 'btn primary big', type: 'submit' }, 'Join the game');
   const doJoin = async (e) => {
     e.preventDefault();
     const name = input.value.trim();
     if (!name) { err.textContent = 'Add your name so the table knows who you are.'; input.focus(); return; }
+    if (pass && !pass.value) { err.textContent = 'Enter the password the host gave you.'; pass.focus(); return; }
     localStorage.setItem('hx_name', name);
     btn.disabled = true;
     const profile = await ensureProfile(name);
-    const r = await post(`/api/rooms/${id}/join`, { name, profile });
-    if (!r.ok || !r.data.token) { err.textContent = r.data.error || 'Could not join this room.'; btn.disabled = false; return; }
+    const r = await post(`/api/rooms/${id}/join`, { name, profile, password: pass ? pass.value : undefined });
+    if (!r.ok || !r.data.token) {
+      err.textContent = r.data.error || 'Could not join this room.'; btn.disabled = false;
+      if (r.data.locked && pass) { pass.focus(); pass.select(); }
+      return;
+    }
     localStorage.setItem(tokenKey(id), r.data.token);
     route();
   };
   box.replaceChildren(h('form', { class: 'home-sheet join-sheet', onsubmit: doJoin },
     h('h2', {}, `Join ${hostSeat.name || 'the'}${hostSeat.name ? '\u2019s' : ''} table`),
-    h('ul', { class: 'join-seats', 'aria-label': 'At the table' }, room.seats.map((st) => h('li', {},
-      h('span', { class: 'avatar sm', style: `background:${HEX[st.color] || st.color || '#888'}` }, st.isBot ? iconEl('robot', 14) : (st.name || '?').slice(0, 1).toUpperCase()),
-      st.name))),
-    h('p', { class: 'join-mods' }, on.length ? on.map((k) => h('span', {}, iconEl(TILE_ICO[k] || 'star', 18), N(k))) : 'Base game'),
-    h('label', { class: 'field', for: 'in-join-name' }, 'Your name'), input, err,
+    locked ? h('p', { class: 'join-lock' }, iconEl('lock', 20), 'This table has a password. Ask the host for it.') : [
+      h('ul', { class: 'join-seats', 'aria-label': 'At the table' }, seats.map((st) => h('li', {},
+        h('span', { class: 'avatar sm', style: `background:${seatHex(st.color)}` }, st.isBot ? iconEl('robot', 14) : (st.name || '?').slice(0, 1).toUpperCase()),
+        st.name))),
+      h('p', { class: 'join-mods' }, on.length ? on.map((k) => h('span', {}, iconEl(TILE_ICO[k] || 'star', 18), N(k))) : 'Base game')],
+    h('label', { class: 'field', for: 'in-join-name' }, 'Your name'), input,
+    pass ? [h('label', { class: 'field', for: 'in-join-pass' }, 'Password'), pass] : null, err,
     btn));
   input.focus();
 }
@@ -551,7 +573,7 @@ function renderLobby(p) {
       const isMe = s.seat === me;
       const rk = room.ranked && room.ranked.seats && room.ranked.seats[room.seats.indexOf(s)];
       return h('li', { class: 'seat' + (isMe ? ' me' : '') },
-        h('span', { class: 'avatar', style: `background:${HEX[s.color] || s.color || '#888'}` }, s.isBot ? iconEl('robot', 16) : (s.name || '?').slice(0, 1).toUpperCase()),
+        h('span', { class: 'avatar', style: `background:${seatHex(s.color)}` }, s.isBot ? iconEl('robot', 16) : (s.name || '?').slice(0, 1).toUpperCase()),
         h('div', { class: 'sinfo' },
           h('span', { class: 'sname' }, s.name + (isMe ? ' (You)' : '')),
           s.isBot && !host ? h('small', {}, botLabel(lvl)) : null,
@@ -566,12 +588,24 @@ function renderLobby(p) {
       h('div', { class: 'inv-h' }, h('b', {}, 'Invite friends'), h('span', { class: 'hint' }, `Room code ${room.id}`)),
       h('div', { class: 'inv-row' },
         h('span', { class: 'link', tabindex: 0 }, link),
-        h('button', { class: 'btn', onclick: () => copyLink(link) }, navigator.share ? 'Share link' : 'Copy link'))),
+        h('button', { class: 'btn', onclick: () => copyLink(link) }, navigator.share ? 'Share link' : 'Copy link')),
+      host ? passRow(room.locked) : room.locked ? h('p', { class: 'pass-row muted' }, iconEl('lock', 18), 'New players need the password.') : null),
     host
       ? h('div', { class: 'cta' }, h('button', { class: 'btn primary big', disabled: n < 2 || n > 8, onclick: () => send({ type: 'lobby.start' }) }, 'Start game'),
         n < 2 ? h('small', { class: 'hint' }, 'Add a bot or invite a friend to start.') : null)
       : h('p', { class: 'muted' }, 'Waiting for the host to start the game.'),
     isMeEditable(mine));
+
+  // Optional password: only the host sets it, and the server keeps only a hash, so it can't be shown again.
+  function passRow(locked) {
+    if (locked) return h('div', { class: 'pass-row' }, iconEl('lock', 18), h('span', {}, 'Locked with a password'),
+      h('button', { class: 'btn small', onclick: () => send({ type: 'lobby.password', password: '' }) }, 'Unlock'));
+    const lock = () => { if (passDraft) { send({ type: 'lobby.password', password: passDraft }); passDraft = ''; } };
+    return h('div', { class: 'pass-row' },
+      h('input', { id: 'in-pass', maxLength: 64, autocomplete: 'off', placeholder: 'Password (optional)', 'aria-label': 'Room password', value: passDraft,
+        oninput: (e) => { passDraft = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') lock(); } }),
+      h('button', { class: 'btn small', onclick: lock }, 'Lock'));
+  }
 
   function isMeEditable(me0) {
     const cname = (c) => c.id[0].toUpperCase() + c.id.slice(1);
@@ -629,7 +663,7 @@ function renderLobby(p) {
 }
 
 // ---- Boot ----------------------------------------------------------------
-document.title = N('game');
+initAccount($('#acct'), toast);
 [...$('.brand').childNodes].filter((n) => n.nodeType === 3).forEach((n) => n.remove());
 $('.brand').append(N('game'));
 // Home without a page reload (a new tab or window still works as a normal link).

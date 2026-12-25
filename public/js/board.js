@@ -17,7 +17,7 @@ function injectStyle() {
 .bd-glow{animation:bd-glow 1.6s ease-in-out infinite;pointer-events:none}`;
   document.head.appendChild(s);
 }
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f = (n) => +(+n).toFixed(3);
 const tr = (x, y, rot = 0, sc = 1) => `translate(${f(x)} ${f(y)})${rot ? ` rotate(${f(rot)})` : ''}${sc !== 1 ? ` scale(${sc})` : ''}`;
 
@@ -269,25 +269,23 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     set(numsG, out);
   }
 
-  const colorOf = (v, p) => v.players?.[p]?.color || '#888';
-  const pale = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 190; };
-  const halo = (c, svg) => pale(c) ? `<g class="pale-ol">${svg}</g>` : svg;
+  const colorOf = (v, p) => { const c = v.players?.[p]?.color; return /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888'; };
 
   function drawDynamic(v) {
     const B = v.board;
     let r = '', s = '', b = '', pw = '';
     for (const [eid, p] of Object.entries(v.roads || {})) {
       const e = B.edges[eid]; if (!e) continue;
-      r += `<g transform="${tr(e.x, e.y, e.angle)}"><g transform="scale(1,1.45)">${halo(colorOf(v, p), Art.road(colorOf(v, p)))}</g></g>`;
+      r += `<g transform="${tr(e.x, e.y, e.angle)}"><g transform="scale(1,1.45)">${Art.road(colorOf(v, p))}</g></g>`;
     }
     for (const [eid, sh] of Object.entries(v.ships || {})) {
       const e = B.edges[eid]; if (!e) continue;
-      s += `<g transform="${tr(e.x, e.y, 0, 1.3)}">${halo(colorOf(v, sh.p), Art.piece('ship', colorOf(v, sh.p)))}</g>`;
+      s += `<g transform="${tr(e.x, e.y, 0, 1.3)}">${Art.piece('ship', colorOf(v, sh.p))}</g>`;
     }
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
       const c = colorOf(v, bd.p);
-      b += `<g transform="${tr(x.x, x.y, 0, 1.45)}">${halo(c, Art.piece(bd.kind, c))}</g>`;
+      b += `<g transform="${tr(x.x, x.y, 0, 1.45)}">${Art.piece(bd.kind, c)}</g>`;
     }
     const mh = B.hexes[v.robber];
     if (mh) pw += `<g transform="${tr(mh.x - 0.5, mh.y + 0.05, 0, 2.1)}"><ellipse cx="0" cy="0.03" rx="0.17" ry="0.21" fill="#f4ead0" opacity=".55" stroke="#fff" stroke-width="0.02"/><g style="filter:drop-shadow(0 0 0.012px #fff)">${Art.piece('robber', '#3a3a3a')}</g></g>`;

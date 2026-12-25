@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { clientIp } from '../server/security.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
 import { scan } from './watch.js';
 import { TERRAIN_RES, pips } from '../shared/constants.js';
@@ -135,10 +136,20 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     const b = bans[id];
     return !!b && (!b.until || b.until > now());
   };
+  // New profiles per address: 5 at once, then one every 10 minutes (the server's /api limit allows 20 a second).
+  const PROFILE_BURST = 5, PROFILE_EVERY = 10 * 60e3, newProfiles = new Map();
+  function profileAllowed(ip, t = Date.now()) {
+    const b = newProfiles.get(ip) || { tokens: PROFILE_BURST, t };
+    b.tokens = Math.min(PROFILE_BURST, b.tokens + (t - b.t) / PROFILE_EVERY); b.t = t;
+    if (newProfiles.size > 50000) newProfiles.clear(); // a bound on memory; worst case a burst resets
+    newProfiles.set(ip, b);
+    if (b.tokens < 1) return false;
+    b.tokens -= 1; return true;
+  }
   function deviceOf(req) {
     if (!req) return null;
     const h = req.headers || {};
-    const ip = h['cf-connecting-ip'] || (h['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+    const ip = clientIp(req); // proxy headers only from a trusted proxy (server/security.js), so a client can't pick its own address
     return sha(`${ip}|${h['user-agent'] || ''}`).slice(0, 16);
   }
 
@@ -384,6 +395,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       return send(res, 200, { games: list }), true;
     }
     if (req.method === 'POST' && route === 'profile') {
+      if (!profileAllowed(clientIp(req))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
       const b = await readBody(req);
       return send(res, 200, createProfile(b.name)), true;
     }

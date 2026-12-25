@@ -5,6 +5,9 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
+import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
+import { createAuth } from './server/auth.js';
+import { N, SITE } from './shared/names.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = process.env.HEXSTEAD_ENGINE_DIR || './shared';
@@ -28,13 +31,18 @@ function rankedRatings(room) {
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA = path.join(DATA_DIR, 'rooms.json');
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 3000;      // all rooms on this server
+const MAX_LOBBIES_PER_IP = 8;                                  // rooms one address has open and not yet started
+const streamsPerIp = makeCounter(12), streamsPerRoom = makeCounter(32);
+const lobbiesByIp = new Map();                                 // ip -> Set of room ids it created (memory only)
 // Public base URL for invite links: PUBLIC_URL env (hosting) or the tunnel URL written by scripts/share.js.
 const PUBLIC_FILE = path.join(ROOT, 'data', 'public-url.txt');
 function publicUrl() {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
   try { return fs.readFileSync(PUBLIC_FILE, 'utf8').trim() || null; } catch { return null; }
 }
-const MIME = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
+const auth = createAuth({ dir: path.join(DATA_DIR, 'auth'), baseUrl: () => publicUrl() || `http://localhost:${PORT}` });
+const MIME = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
 const BOTNAMES = ['Bot Ada', 'Bot Brom', 'Bot Cass', 'Bot Dov', 'Bot Eli', 'Bot Fen', 'Bot Gus'];
 const defConfig = () => normalizeConfig({});
 const COLORS = PLAYER_COLORS.map((c) => c.hex);
@@ -51,7 +59,7 @@ function newId() {
     if (!rooms.has(s)) return s;
   }
 }
-const cleanName = (n, d) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 20) : d);
+const cleanName = (n, d) => cleanText(n, 20) || d;
 function freeColor(room) {
   const used = new Set(room.seats.map(s => s.color));
   return COLORS.find(c => !used.has(c)) || COLORS[0];
@@ -108,11 +116,26 @@ setInterval(() => {
   }
 }, 1000).unref();
 
+// ---- Optional room passwords. Only a salted scrypt hash is kept, and it is checked off the main thread.
+const scryptAsync = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => (e ? no(e) : ok(k))));
+async function hashPass(pw) {
+  const salt = crypto.randomBytes(16);
+  return { salt: salt.toString('base64'), hash: (await scryptAsync(pw, salt)).toString('base64') };
+}
+async function passOk(room, pw) {
+  if (!room.pass) return true;
+  if (typeof pw !== 'string' || !pw || pw.length > 64) return false;
+  const k = await scryptAsync(pw, Buffer.from(room.pass.salt, 'base64'));
+  return crypto.timingSafeEqual(k, Buffer.from(room.pass.hash, 'base64'));
+}
+// What someone without a seat learns about a locked room: that it exists and is locked, nothing else.
+const lockedPeek = (room) => ({ locked: true, room: { id: room.id, locked: true, started: !!room.game, players: room.seats.length } });
+
 // The room part of a payload, the same for every seat.
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: 0, seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, chat: room.chat, ranked: ranked.roomInfo(room) };
+  return { id: room.id, hostSeat: 0, seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, chat: room.chat, ranked: ranked.roomInfo(room) };
 }
 // A seat's view, not copied (it shares objects with the game, so it is serialized right away). board: false leaves the board out.
 function viewOf(room, seat, board = true) {
@@ -228,7 +251,7 @@ try {
 } catch {}
 setInterval(() => {
   const n = Date.now();
-  for (const [id, r] of rooms) if (n - r.updated > 7 * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); }
+  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); } // lobbies nobody started go after a day
 }, 36e5).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); process.exit(0); });
 
@@ -237,7 +260,7 @@ function serverAction(room, seat, a) {
   const host = seat === 0;
   const t = a.type;
   if (t === 'chat') {
-    const text = typeof a.text === 'string' ? a.text.trim().slice(0, 300) : '';
+    const text = cleanText(a.text, 300);
     if (!text) return { error: 'empty' };
     room.chat.push({ seat, name: room.seats[seat].name, text, ts: Date.now() });
     if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
@@ -259,7 +282,7 @@ function serverAction(room, seat, a) {
   if (t === 'lobby.name') { room.seats[seat].name = cleanName(a.name, room.seats[seat].name); return { ok: true }; }
   if (t === 'lobby.color') {
     if (room.game) return { error: 'started' };
-    if (typeof a.color !== 'string') return { error: 'bad color' };
+    if (!COLORS.includes(a.color)) return { error: 'bad color' };   // colours are drawn into the board's SVG: only the palette
     if (room.seats.some((s, i) => i !== seat && s.color === a.color)) return { error: 'color taken' };
     room.seats[seat].color = a.color; return { ok: true };
   }
@@ -327,6 +350,46 @@ function body(req) {
 // reload, but an unchanged file costs a 304 with no body. Text over 1 KB goes out gzipped when the browser accepts it.
 const fileCache = new Map(); // absolute path -> { mtimeMs, size, type, body, gz, etag }
 const zippable = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
+
+// The page shell with its tab title and link-preview tags filled in. Words come from shared/names.js,
+// so a rename there changes what chats show for an invite link too.
+const PAGE_TITLES = { practice: 'Practice', maps: 'Map maker', leaderboard: 'Leaderboard', profile: 'Player' };
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let shell = null;
+function sendPage(req, res, pn) {
+  const file = path.join(PUB, 'index.html');
+  const st = fs.statSync(file);
+  if (!shell || shell.mtimeMs !== st.mtimeMs) shell = { mtimeMs: st.mtimeMs, html: fs.readFileSync(file, 'utf8') };
+  const game = N('game');
+  const room = /^\/r\/([A-Za-z0-9]{1,12})\/?$/.exec(pn)?.[1].toUpperCase();
+  const seg = pn.split('/')[1] || '';
+  const page = room ? `Room ${room}` : PAGE_TITLES[seg] || '';
+  const host = String(req.headers.host || '');
+  const origin = publicUrl() || (/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${isHttps(req) ? 'https' : 'http'}://${host}` : '');
+  const fill = (str) => str.replace(/\{game\}/g, game).replace(/\{room\}/g, room || '');
+  const vals = {
+    title: page ? `${page} | ${game}` : game,
+    ogTitle: room ? fill(SITE.inviteTitle) : game,
+    desc: room ? fill(SITE.invite) : SITE.tagline,
+    game, origin,
+    url: origin + (room ? `/r/${room}` : PAGE_TITLES[seg] && seg !== 'profile' ? `/${seg}` : '/'),
+  };
+  const body = shell.html.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? escHtml(vals[k]) : m));
+  const head = { 'content-type': MIME['.html'], 'cache-control': 'no-cache', vary: 'accept-encoding' };
+  let out = Buffer.from(body);
+  if (acceptsGzip(req)) { out = zlib.gzipSync(out); head['content-encoding'] = 'gzip'; }
+  head['content-length'] = out.length;
+  res.writeHead(200, head); res.end(out);
+}
+// Lets phones add the game to the home screen with its own name and icon.
+function sendManifest(res) {
+  const body = JSON.stringify({
+    name: N('game'), short_name: N('game'), description: SITE.tagline, start_url: '/', display: 'standalone',
+    background_color: '#ece0bd', theme_color: '#ece0bd',
+    icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+  });
+  res.writeHead(200, { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' }); res.end(body);
+}
 const etagMatch = (req, etag) => (req.headers['if-none-match'] || '').split(',').some((t) => { t = t.trim(); return t === '*' || t.replace(/^W\//, '') === etag.slice(2); });
 function serveFile(req, res, base, rel) {
   let p; try { p = path.normalize(path.join(base, decodeURIComponent(rel))); } catch { return false; }
@@ -352,63 +415,112 @@ function serveFile(req, res, base, rel) {
   return true;
 }
 const PUB = path.join(ROOT, 'public'), SHR = path.join(ROOT, 'shared');
+// Only file types the site uses are served (no notes, data or dotfiles that happen to sit in a folder).
+const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/ : /\.(js|css|svg|woff2|txt|png|jpg|ico|json)$/).test(rel);
 
-http.createServer(async (req, res) => {
+const tooMany = (res, name, key, msg) => { res.setHeader('retry-after', String(retryAfter(name, key))); return send(res, 429, { error: msg || 'too many requests, slow down' }); };
+// A new view for one connection (a reconnecting tab) without re-sending to everyone in the room.
+function pushOne(room, c) {
+  try { pushTo(c, room, `event: state\ndata: {"room":${JSON.stringify(roomInfo(room))},"you":`, `,"timer":${JSON.stringify(clock(room))}}\n\n`, new Map()); } catch {}
+}
+function forgetLobby(ip, id) { const set = lobbiesByIp.get(ip); if (set) { set.delete(id); if (!set.size) lobbiesByIp.delete(ip); } }
+
+const server = http.createServer(async (req, res) => {
   try {
+    securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
+    const ip = clientIp(req);
+    if (pn.startsWith('/auth/') || pn.startsWith('/api/auth/')) { if (await auth.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
     if (pn.startsWith('/api/')) {
+      if (!allow('api', ip)) return tooMany(res, 'api', ip);
+      if (req.method === 'POST' && !originOk(req)) return send(res, 403, { error: 'bad origin' }); // a page on another site
       const parts = pn.split('/').filter(Boolean); // api rooms [id] [op]
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
       if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl() });
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {
+        if (!allow('createRoom', ip)) return tooMany(res, 'createRoom', ip, 'too many new rooms, wait a few minutes');
+        const mine = lobbiesByIp.get(ip);
+        if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game) mine.delete(id); }
+        if (mine && mine.size >= MAX_LOBBIES_PER_IP) return send(res, 429, { error: 'you have too many rooms waiting to start' });
+        if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'the server is full right now, try again later' });
         const b = await body(req);
+        const acct = auth.accountOf(req);
         const id = newId();
         const room = { id, seats: [], config: defConfig(), game: null, chat: [], updated: Date.now() };
-        const seat = addSeat(room, cleanName(b.name, 'Host'), false);
+        const seat = addSeat(room, cleanName(b.name, acct?.name || 'Host'), false);
+        if (acct) room.seats[seat].acct = acct.id;
         if (b.profile) ranked.attachProfile(room.seats[seat], b.profile, req);
         rooms.set(id, room); scheduleSave();
+        if (!lobbiesByIp.has(ip)) lobbiesByIp.set(ip, new Set());
+        lobbiesByIp.get(ip).add(id);
         return send(res, 200, { roomId: id, token: room.seats[seat].token, seat });
       }
-      const room = rooms.get((parts[2] || '').toUpperCase());
-      if (!room) return send(res, 404, { error: 'room not found' });
+      const rid = String(parts[2] || '').toUpperCase();
+      const room = /^[A-Z]{4}$/.test(rid) ? rooms.get(rid) : null;
+      if (!room) { if (!allow('roomMiss', ip)) return tooMany(res, 'roomMiss', ip); return send(res, 404, { error: 'room not found' }); }
       const op = parts[3];
       if (op === 'join' && req.method === 'POST') {
+        if (!allow('join', ip)) return tooMany(res, 'join', ip);
         const b = await body(req);
-        const s = seatOf(room, b.token);
+        const acct = auth.accountOf(req);
+        let s = seatOf(room, b.token);
+        if (s < 0 && acct) s = room.seats.findIndex((st) => st.acct === acct.id && !st.isBot); // your seat, from another device
         if (s >= 0) { if (b.name) room.seats[s].name = cleanName(b.name, room.seats[s].name); broadcast(room); return send(res, 200, { token: room.seats[s].token, seat: s }); }
         if (room.game) return send(res, 403, { error: 'game already started' });
         if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
-        const seat = addSeat(room, cleanName(b.name, 'Player ' + (room.seats.length + 1)), false);
+        if (room.pass) {
+          if (!allow('roomPass', ip + ':' + room.id)) return tooMany(res, 'roomPass', ip + ':' + room.id, 'too many password tries, wait a minute');
+          if (!(await passOk(room, b.password))) return send(res, 403, { error: b.password ? 'Wrong password' : 'This table needs a password', locked: true });
+        }
+        const seat = addSeat(room, cleanName(b.name, acct?.name || 'Player ' + (room.seats.length + 1)), false);
+        if (acct) room.seats[seat].acct = acct.id;
         if (b.profile) { const pr = ranked.attachProfile(room.seats[seat], b.profile, req); if (pr.error && room.ranked) { room.seats.pop(); return send(res, 403, { error: pr.error }); } }
         broadcast(room);
         return send(res, 200, { token: room.seats[seat].token, seat });
       }
       if (op === 'state' && req.method === 'GET') {
         const s = seatOf(room, url.searchParams.get('token'));
+        if (s < 0 && room.pass) return send(res, 200, lockedPeek(room));
         return send(res, 200, payload(room, s >= 0 ? s : null));
       }
       if (op === 'stream' && req.method === 'GET') {
+        if (room.pass && seatOf(room, url.searchParams.get('token')) < 0) return send(res, 403, { error: 'this table needs a password', locked: true });
+        if (!streamsPerIp.take(ip)) return send(res, 429, { error: 'too many open connections' });
+        if (!streamsPerRoom.take(room.id)) { streamsPerIp.give(ip); return send(res, 429, { error: 'too many watchers in this room' }); }
         const s = seatOf(room, url.searchParams.get('token'));
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
         const c = { res, seat: s >= 0 ? s : null, boardV: NaN }; // NaN: the first view carries the board
         let set = streams.get(room.id); if (!set) streams.set(room.id, set = new Set());
+        const online = (seat) => seat != null && [...set].some((x) => x.seat === seat);
+        const changed = !online(c.seat) && c.seat != null; // a seat coming online changes everyone's screen
         set.add(c);
         const hb = setInterval(() => { try { res.write(':hb\n\n'); } catch {} }, 15000);
         req.on('close', () => {
           clearInterval(hb); set.delete(c);
+          streamsPerIp.give(ip); streamsPerRoom.give(room.id);
           if (!set.size && streams.get(room.id) === set) streams.delete(room.id);
-          broadcast(room);
+          if (c.seat != null && !online(c.seat)) broadcast(room); // only when the seat went offline
         });
-        broadcast(room);
+        if (changed) broadcast(room); else pushOne(room, c);
         return;
       }
       if (op === 'action' && req.method === 'POST') {
+        if (!allow('action', ip)) return tooMany(res, 'action', ip);
         const b = await body(req);
         const seat = seatOf(room, b.token);
         if (seat < 0) return send(res, 403, { error: 'invalid token' });
         const a = b.action;
-        if (!a || typeof a.type !== 'string') return send(res, 400, { error: 'bad action' });
+        if (!a || typeof a !== 'object' || typeof a.type !== 'string' || a.type.length > 40) return send(res, 400, { error: 'bad action' });
+        if (a.type === 'lobby.password') { // host only; an empty password unlocks the room
+          if (seat !== 0) return send(res, 403, { error: 'host only' });
+          const pw = typeof a.password === 'string' ? a.password : '';
+          if (pw.length > 64) return send(res, 400, { error: 'Use 64 characters at most' });
+          if (pw) room.pass = await hashPass(pw); else delete room.pass;
+          broadcast(room);
+          return send(res, 200, { ok: true, locked: !!room.pass });
+        }
+        if (a.type === 'chat' && !allow('chat', room.id + ':' + seat)) return tooMany(res, 'chat', room.id + ':' + seat, 'slow down a little');
         roomJson.delete(room); // even a refused action can change the room (a stale trade answer is reset)
         let r = serverAction(room, seat, a);
         if (r === null) {
@@ -416,16 +528,30 @@ http.createServer(async (req, res) => {
           try { r = ranked.apply(room, seat, a, applyAction); } catch (e) { console.error(e); r = { error: 'engine error' }; }
         }
         if (r && r.error) return send(res, 400, r);
+        if (a.type === 'lobby.start') forgetLobby(ip, room.id);
         broadcast(room);
         return send(res, 200, r || { ok: true });
       }
       return send(res, 404, { error: 'not found' });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method' });
-    if (pn.startsWith('/shared/')) { if (serveFile(req, res, SHR, pn.slice(8))) return; res.writeHead(404); return res.end('not found'); }
-    if (pn !== '/' && serveFile(req, res, PUB, pn.slice(1))) return;
-    if (!serveFile(req, res, PUB, 'index.html')) { res.writeHead(404); res.end('not found'); }
+    if (pn === '/manifest.json') return sendManifest(res);
+    if (pn === '/' || pn === '/index.html') return sendPage(req, res, '/');
+    if (pn.startsWith('/shared/')) { if (servable(pn.slice(8), SHR) && serveFile(req, res, SHR, pn.slice(8))) return; res.writeHead(404); return res.end('not found'); }
+    if (pn !== '/' && servable(pn.slice(1), PUB) && serveFile(req, res, PUB, pn.slice(1))) return;
+    if (/\.[a-z0-9]+$/i.test(pn)) { res.writeHead(404); return res.end('not found'); } // a missing file, not a page
+    sendPage(req, res, pn);
   } catch (e) {
-    if (!res.headersSent) send(res, e.message === 'too large' ? 413 : 400, { error: e.message }); else res.end();
+    const known = e.message === 'too large' ? [413, 'request too large'] : e.message === 'bad json' ? [400, 'bad json'] : [500, 'server error'];
+    if (known[0] === 500) console.error('request', e);
+    if (!res.headersSent) send(res, known[0], { error: known[1] }); else res.end();
   }
-}).listen(PORT, () => console.log(`Tradefolk running on http://localhost:${PORT}`));
+});
+// Slow or half-open requests are dropped (event streams are unaffected: their request is complete).
+server.headersTimeout = 15000;
+server.requestTimeout = 30000;
+server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
+server.listen(PORT, () => console.log(`Tradefolk running on http://localhost:${PORT}`));
+// One bad request must not take every game down with it.
+process.on('uncaughtException', (e) => console.error('uncaught', e));
+process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));

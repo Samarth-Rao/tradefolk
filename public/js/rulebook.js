@@ -8,7 +8,7 @@ import { MODULE_LIST } from '/shared/mods/index.js';
 import { glyph, GLYPH_CSS } from './glyph.js';
 import { card } from './cards.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = (s) => esc(t(String(s ?? '')));
 const countCol = (n) => (n <= 4 ? 0 : n <= 6 ? 1 : 2);
 const COUNT_HEAD = ['2-4', '5-6', '7-8'];
@@ -210,16 +210,16 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-g{display:flex;gap:4px;flex:none;min-width:44px;justify-content:center;padding-top:2px}
 .hp-tx{flex:1;min-width:0}.hp-tx p{margin:.15em 0!important}
 .hp-nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hp-tag{font-size:.78rem;background:#3b2f22;color:#efe3c8;border-radius:9px;padding:1px 8px}
+.hp-tag{font-size:.78rem;background:#2e2820;color:#f6f1e2;border-radius:9px;padding:1px 8px}
 .hp-cost{display:inline-flex;gap:2px}
 .hp-chg,.hp-tab{border-collapse:collapse;width:100%;margin:4px 0 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px;overflow:hidden}
-.hp-chg th,.hp-tab th{font-size:.8rem;text-align:left;padding:6px 8px;background:#e4d3ad;font-weight:bold}
+.hp-chg th,.hp-tab th{font-size:.8rem;text-align:left;padding:6px 8px;background:#e8dfc4;font-weight:bold}
 .hp-chg td,.hp-tab td{padding:5px 8px;border-top:1px solid #dccaa0;vertical-align:middle}
 .hp-lab{display:flex;align-items:center;gap:8px}
-.hp-from{color:#7a6a55;text-decoration:line-through;text-decoration-color:#a4161a88}
-.hp-arr{color:#a4161a;font-weight:bold;width:18px}
+.hp-from{color:#7a6a55;text-decoration:line-through;text-decoration-color:#8f4e0e88}
+.hp-arr{color:#8f4e0e;font-weight:bold;width:18px}
 .hp-to{font-weight:bold}
 .hp-tab th.hi,.hp-tab td.hi{background:#fff3cf;font-weight:bold}
-.hp-tab th small{display:block;font-weight:normal;color:#a4161a}
+.hp-tab th small{display:block;font-weight:normal;color:#8f4e0e}
 .hp-note{font-size:.82rem;opacity:.75;margin-top:8px!important}
 `;

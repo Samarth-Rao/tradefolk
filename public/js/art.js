@@ -28,7 +28,7 @@ export const TERRAIN_COLOR = {
 const CREAM = '#f1e6c8';
 const SNOW = '#efe9dc';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f = (n) => Number(n).toFixed(3);
 
 function hexToRgb(h) {
@@ -156,7 +156,9 @@ function drawToken(n) {
 // ---------------------------------------------------------------- pieces
 
 const pieceMemo = memo(drawPiece);
-export function piece(kind, color) { return pieceMemo(kind + '|' + color, kind, color); }
+// Colours reach SVG attributes unescaped, so only plain hex colours (or currentColor) get through.
+const safeColor = (c) => (c === 'currentColor' || /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888');
+export function piece(kind, color) { color = safeColor(color); return pieceMemo(kind + '|' + color, kind, color); }
 
 // Pieces look like painted wooden blocks seen from the front right: the front face in the player's
 // colour, the right side darker, the roof lighter, every face outlined in the same ink, and a soft
@@ -241,6 +243,7 @@ function drawPiece(kind, color) {
 // Extra pieces from expansions. Drawn around (0,0), roughly 0.4 wide, like piece().
 const modMemo = memo(drawModPiece, 400);
 export function modPiece(kind, color = '#9a9a9a', { label, dim } = {}) {
+  color = safeColor(color);
   return modMemo(kind + '|' + color + '|' + label + '|' + (dim ? 1 : 0), kind, color, label, dim);
 }
 function drawModPiece(kind, color, label, dim) {
@@ -418,7 +421,7 @@ function drawModPiece(kind, color, label, dim) {
 }
 
 const roadMemo = memo(drawRoad, 64);
-export function road(color) { return roadMemo(color, color); }
+export function road(color) { color = safeColor(color); return roadMemo(color, color); }
 function drawRoad(color) {
   // A wooden stick: lit top edge, shaded bottom edge, square-ish ends.
   const T = tones(color);

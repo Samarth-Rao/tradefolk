@@ -62,7 +62,10 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   const ranked = createRanked({ dir, totalVp, quiet: true });
   const a = ranked.createProfile('Ana');
   const b = ranked.createProfile('Bo');
-  const req = (ip) => ({ headers: { 'x-forwarded-for': ip, 'user-agent': 'test' }, socket: {} });
+  // Through the local share tunnel (a loopback peer), whose X-Forwarded-For is believed.
+  const req = (ip) => ({ headers: { 'x-forwarded-for': ip, 'user-agent': 'test' }, socket: { remoteAddress: '127.0.0.1' } });
+  // A direct client can't pick its address by sending the header itself.
+  const direct = (peer, fake) => ({ headers: { 'x-forwarded-for': fake, 'cf-connecting-ip': fake, 'user-agent': 'test' }, socket: { remoteAddress: peer } });
   const seats = [{ name: 'Ana', isBot: false }, { name: 'Bo', isBot: false }, { name: 'Bot 1', isBot: true, level: 'normal' }, { name: 'Bot 2', isBot: true, level: 'hard' }];
   const room = makeRoom(ranked, seats);
 
@@ -70,6 +73,12 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   assert.ok(ranked.attachProfile(seats[0], a.secret, req('1.1.1.1')).ok);
   assert.ok(ranked.attachProfile(seats[1], b.secret, req('1.1.1.1')).ok);
   assert.match(ranked.lobbyCheck(room), /same device/, 'two ranked seats on one device');
+  ranked.attachProfile(seats[1], b.secret, req('2.2.2.2'));
+  assert.equal(ranked.lobbyCheck(room), null);
+  ranked.attachProfile(seats[0], a.secret, direct('9.9.9.9', '3.3.3.3'));
+  ranked.attachProfile(seats[1], b.secret, direct('9.9.9.9', '4.4.4.4'));
+  assert.match(ranked.lobbyCheck(room), /same device/, 'faked proxy headers are ignored');
+  ranked.attachProfile(seats[0], a.secret, req('1.1.1.1'));
   ranked.attachProfile(seats[1], b.secret, req('2.2.2.2'));
   assert.equal(ranked.lobbyCheck(room), null);
   assert.equal(ranked.attachProfile({}, 'nope', null).error, 'Unknown profile');

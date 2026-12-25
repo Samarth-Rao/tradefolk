@@ -7,3 +7,16 @@ services:
     buildCommand: "true"
     startCommand: node server.js
     healthCheckPath: /api/info
+    envVars:
+      - key: TRUST_PROXY        # Render's load balancer sets X-Forwarded-For; rate limits need the real client address
+        value: "1"
+      - key: PUBLIC_URL         # e.g. https://tradefolk.onrender.com (invite links and sign-in redirects)
+        sync: false
+      - key: DISCORD_CLIENT_ID  # optional sign-in; leave the pair empty to turn it off
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

@@ -13,7 +13,7 @@ import { openRules, togglePoints, openMenu } from './modals.js';
 import { dieFace, eventFace } from './glyph.js';
 import { tradeWindow } from '/shared/trade-clock.js';
 
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
 const ROLL = /\brolls (\d+)/;
 const diceFaces = (a, b) => dieFace(a, 'red') + dieFace(b, 'yel');
@@ -80,7 +80,7 @@ export function mountGame(rootEl, { send, toast }) {
   const builder = () => V.phase === 'window' && V.pending ? V.pending.order[V.pending.idx] : null;
   const canBuildNow = () => V && me != null && ((V.phase === 'main' && myTurn()) || (V.phase === 'window' && builder() === me));
   const nm = p => V.players[p] ? V.players[p].name : '?';
-  const pcol = p => V.players[p]?.color || '#999';
+  const pcol = p => { const c = V.players[p]?.color; return /^#[0-9a-f]{6}$/i.test(c) ? c : '#999999'; };
   const paleCol = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 190; };
   const hand = () => V.hand || {};
   const resTypes = () => V.res || RES;
@@ -321,6 +321,8 @@ export function mountGame(rootEl, { send, toast }) {
     const txt = mine ? waitText(true) : waitText();
     const who = V.phase === 'over' ? V.winner : V.current;
     el.stat.classList.toggle('mine', !!mine);
+    const base = document.body.dataset.title || document.title;
+    document.title = mine ? `Your turn | ${N('game')}` : base; // seen from other tabs
     put(el.stat, `<div class="s-box" style="--pc:${esc(pcol(who))}"><span class="av s-av">${esc((nm(who) || '?')[0].toUpperCase())}</span><span class="b-txt" role="status" aria-live="polite">${esc(txt)}</span></div><div class="s-tm b-tm" hidden title="Time left">${uiIcon('hourglass', 20)}<b></b><i><u></u></i></div>`);
   }
   let diceAttr = null;

@@ -1,0 +1,255 @@
+// Security: client IPs behind proxies, rate limits, text cleaning, the sign-in flow (against a fake
+// Discord and Google, never the real ones) and the live server's limits, headers and input checks.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { clientIp, allow, cleanText, originOk } from '../server/security.js';
+import { createAuth, safeNext, PROVIDERS } from '../server/auth.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sec-'));
+let n = 0;
+const ok = (name) => { n++; console.log('  ok', name); };
+const fakeReq = (peer, headers = {}) => ({ socket: { remoteAddress: peer }, headers });
+
+// ---------------------------------------------------------------- helpers in server/security.js
+{
+  assert.equal(clientIp(fakeReq('203.0.113.9', { 'x-forwarded-for': '1.2.3.4', 'cf-connecting-ip': '5.6.7.8' })), '203.0.113.9', 'strangers cannot pick their IP');
+  assert.equal(clientIp(fakeReq('127.0.0.1', { 'cf-connecting-ip': '5.6.7.8' })), '5.6.7.8', 'the local tunnel is trusted');
+  assert.equal(clientIp(fakeReq('::ffff:127.0.0.1', { 'x-forwarded-for': '9.9.9.9, 1.2.3.4' })), '1.2.3.4', 'the last hop is the one our proxy added');
+  assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': 'not-an-ip' })), '127.0.0.1');
+  ok('client IP only trusts proxies we know');
+
+  const t0 = 1e9;
+  let passed = 0;
+  for (let i = 0; i < 10; i++) if (allow('createRoom', 'ip-a', t0)) passed++;
+  assert.equal(passed, 5, 'burst of 5 rooms');
+  assert.equal(allow('createRoom', 'ip-b', t0), true, 'limits are per key');
+  assert.equal(allow('createRoom', 'ip-a', t0 + 119e3), false);
+  assert.equal(allow('createRoom', 'ip-a', t0 + 121e3), true, 'one more every 2 minutes');
+  ok('token buckets');
+
+  assert.equal(cleanText('  Al\u202eice\u0000 \n bob  ', 20), 'Al ice bob');
+  assert.equal(cleanText('x'.repeat(50), 20).length, 20);
+  assert.equal(cleanText(42, 20), '');
+  ok('typed text loses control and direction-override characters');
+
+  assert.equal(originOk({ headers: { host: 'a.test', origin: 'https://a.test' } }), true);
+  assert.equal(originOk({ headers: { host: 'a.test', origin: 'https://evil.test' } }), false);
+  assert.equal(originOk({ headers: { host: 'a.test' } }), true, 'scripts without an Origin are judged by their token');
+  assert.equal(originOk({ headers: { host: 'a.test' } }, { required: true }), false, 'cookie actions need our Origin');
+  assert.equal(originOk({ headers: { host: 'a.test', 'sec-fetch-site': 'cross-site' } }), false);
+  ok('origin checks');
+
+  for (const bad of ['//evil.com', '/\\evil.com', 'https://evil.com', '/r/AB CD', 'javascript:alert(1)', '/a"onload', '', null, '/' + 'a'.repeat(300)]) assert.equal(safeNext(bad), '/', 'rejects ' + bad);
+  for (const good of ['/', '/r/ABCD', '/maps', '/profile/x_y-1', '/practice?map=abc']) assert.equal(safeNext(good), good);
+  ok('sign-in only returns to paths on this site');
+}
+
+// ---------------------------------------------------------------- the sign-in flow, end to end
+const env = { DISCORD_CLIENT_ID: 'd-id', DISCORD_CLIENT_SECRET: 'd-secret', GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' };
+let challenge = null;            // what the browser was sent to Google with
+const calls = [];
+async function fakeFetch(url, opt = {}) {
+  calls.push(url);
+  const reply = (status, obj) => ({ ok: status < 300, status, json: async () => obj });
+  if (url === PROVIDERS.discord.token || url === PROVIDERS.google.token) {
+    const f = new URLSearchParams(String(opt.body));
+    const google = url === PROVIDERS.google.token;
+    if (f.get('client_secret') !== (google ? 'g-secret' : 'd-secret')) return reply(401, { error: 'invalid_client' });
+    if (!/\/auth\/(discord|google)\/callback$/.test(f.get('redirect_uri'))) return reply(400, { error: 'bad redirect' });
+    if (google && crypto.createHash('sha256').update(f.get('code_verifier') || '').digest('base64url') !== challenge) return reply(400, { error: 'pkce' });
+    if (f.get('code') !== 'good-code') return reply(400, { error: 'invalid_grant' });
+    return reply(200, { access_token: google ? 'g-at' : 'd-at' });
+  }
+  const auth = opt.headers?.authorization;
+  if (url === PROVIDERS.discord.user) return auth === 'Bearer d-at' ? reply(200, { id: '1001', username: 'alice', global_name: 'Alice\u202e' }) : reply(401, {});
+  if (url === PROVIDERS.google.user) return auth === 'Bearer g-at' ? reply(200, { sub: 'g-77', given_name: 'Gwen', name: 'Gwen G' }) : reply(401, {});
+  throw new Error('unexpected fetch ' + url);
+}
+{
+  const dir = tmp();
+  let base;
+  const auth = createAuth({ dir, env, fetch: fakeFetch, baseUrl: () => base, log: () => {} });
+  const srv = http.createServer(async (req, res) => { if (!(await auth.http(req, res, new URL(req.url, 'http://x')))) { res.writeHead(404); res.end(); } });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${srv.address().port}`;
+  const get = (p, headers = {}) => fetch(base + p, { redirect: 'manual', headers });
+  const post = (p, headers = {}, body = {}) => fetch(base + p, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const setCookies = (r) => r.headers.getSetCookie();
+  const cookieVal = (r, name) => { const c = setCookies(r).find((x) => x.startsWith(name + '=')); return c ? decodeURIComponent(c.split(';')[0].slice(name.length + 1)) : null; };
+  const self = { origin: base };
+
+  let ipN = 0; // each sign-in from its own address (the local test server trusts X-Forwarded-For), so the rate limit stays out of the way
+  async function signIn(prov, next = '/r/ABCD', code = 'good-code', { wrongCookie = false } = {}) {
+    const xff = { 'x-forwarded-for': `198.51.100.${++ipN}` };
+    const s = await get(`/auth/${prov}/start?next=${encodeURIComponent(next)}`, xff);
+    assert.equal(s.status, 302);
+    const loc = new URL(s.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, PROVIDERS[prov].authorize);
+    const state = loc.searchParams.get('state');
+    challenge = loc.searchParams.get('code_challenge');
+    assert.equal(cookieVal(s, 'tf_oauth'), state);
+    assert.match(setCookies(s).find((c) => c.startsWith('tf_oauth=')), /HttpOnly; SameSite=Lax/);
+    const cb = await get(`/auth/${prov}/callback?code=${code}&state=${state}`, { ...xff, cookie: `tf_oauth=${wrongCookie ? 'other' : state}` });
+    return { cb, state, loc };
+  }
+
+  const { cb, state, loc } = await signIn('discord');
+  assert.equal(loc.searchParams.get('scope'), 'identify');
+  assert.equal(cb.status, 302);
+  assert.equal(cb.headers.get('location'), '/r/ABCD');
+  const sid = cookieVal(cb, 'tf_sid');
+  assert.ok(sid && sid.length >= 40, 'a long random session id');
+  assert.match(setCookies(cb).find((c) => c.startsWith('tf_sid=')), /HttpOnly; SameSite=Lax; Max-Age=2592000/);
+  assert.ok(!Object.keys(auth._debug.sessions).includes(sid), 'only a hash of the session id is stored');
+  let me = await (await get('/api/auth/me', { cookie: `tf_sid=${sid}` })).json();
+  assert.equal(me.account.name, 'Alice', 'name from Discord, cleaned');
+  assert.deepEqual(me.providers.map((p) => p.id), ['discord', 'google']);
+  ok('Discord sign-in creates a session');
+
+  const replay = await get(`/auth/discord/callback?code=good-code&state=${state}`, { cookie: `tf_oauth=${state}` });
+  assert.equal(replay.headers.get('location'), '/?signin=failed');
+  assert.equal(cookieVal(replay, 'tf_sid'), null, 'a used state signs nobody in');
+  const forged = await signIn('discord', '/maps', 'good-code', { wrongCookie: true });
+  assert.equal(forged.cb.headers.get('location'), '/maps?signin=failed', 'a state from someone else\'s browser is refused');
+  assert.equal(cookieVal(forged.cb, 'tf_sid'), null);
+  const badCode = await signIn('discord', '/', 'bad-code');
+  assert.equal(badCode.cb.headers.get('location'), '/?signin=failed');
+  for (const evil of ['//evil.com/x', 'https://evil.com']) assert.equal((await signIn('discord', evil)).cb.headers.get('location'), '/', 'no open redirect');
+  ok('replayed, forged, failed and redirect-trick sign-ins are refused');
+
+  const g = await signIn('google', '/maps');
+  assert.ok(challenge && g.loc.searchParams.get('code_challenge_method') === 'S256', 'PKCE for Google');
+  assert.equal(g.cb.headers.get('location'), '/maps');
+  const gsid = cookieVal(g.cb, 'tf_sid');
+  me = await (await get('/api/auth/me', { cookie: `tf_sid=${gsid}` })).json();
+  assert.equal(me.account.name, 'Gwen');
+  assert.equal(me.account.provider, 'google');
+  ok('Google sign-in with PKCE');
+
+  const c = { cookie: `tf_sid=${sid}` };
+  assert.equal((await post('/api/auth/name', c, { name: 'Ali' })).status, 403, 'no Origin: refused');
+  assert.equal((await post('/api/auth/name', { ...c, origin: 'https://evil.example' }, { name: 'Ali' })).status, 403);
+  const rn = await post('/api/auth/name', { ...c, ...self }, { name: '  Ali\u0000ce  ' });
+  assert.equal((await rn.json()).account.name, 'Ali ce');
+  assert.equal((await post('/api/auth/logout', { ...c, origin: 'https://evil.example' })).status, 403, 'other sites cannot sign you out');
+  const lo = await post('/api/auth/logout', { ...c, ...self });
+  assert.match(setCookies(lo).find((x) => x.startsWith('tf_sid=')), /Max-Age=0/);
+  me = await (await get('/api/auth/me', c)).json();
+  assert.equal(me.account, null, 'signed out on the server, not just in the browser');
+  ok('account changes need our Origin; sign-out ends the session');
+
+  const again = cookieVal((await signIn('discord')).cb, 'tf_sid');
+  const id = (await (await get('/api/auth/me', { cookie: `tf_sid=${again}` })).json()).account.id;
+  auth.setBanned(id, true);
+  assert.equal((await (await get('/api/auth/me', { cookie: `tf_sid=${again}` })).json()).account, null, 'a ban signs out everywhere');
+  assert.equal((await signIn('discord')).cb.headers.get('location'), '/r/ABCD?signin=failed', 'and blocks signing in');
+  auth.setBanned(id, false);
+  const back = cookieVal((await signIn('discord')).cb, 'tf_sid');
+  const del = await post('/api/auth/delete', { cookie: `tf_sid=${back}`, ...self });
+  assert.equal(del.status, 200);
+  assert.equal((await (await get('/api/auth/me', { cookie: `tf_sid=${back}` })).json()).account, null, 'deleted accounts are gone');
+  ok('bans and account deletion');
+
+  const https = await get('/auth/discord/start', { 'x-forwarded-proto': 'https' });
+  assert.match(setCookies(https)[0], /; Secure/, 'Secure cookies behind an https tunnel');
+  assert.equal((await get('/auth/github/start')).status, 404, 'unknown providers are not offered');
+  const only = createAuth({ dir: tmp(), env: { DISCORD_CLIENT_ID: 'a', DISCORD_CLIENT_SECRET: 'b' }, fetch: fakeFetch, baseUrl: () => base });
+  assert.deepEqual(only.enabled, ['discord'], 'a provider without a secret is not offered');
+  only.close();
+  ok('cookie flags and provider setup');
+
+  // A sign-in attempt flood from one address is cut off.
+  let limited = false;
+  for (let i = 0; i < 20 && !limited; i++) limited = (await get('/auth/discord/start', { 'x-forwarded-for': '192.0.2.200' })).status === 429;
+  assert.ok(limited, 'sign-in attempts are rate limited');
+  ok('sign-in rate limit');
+
+  await new Promise((r) => setTimeout(r, 1200)); // let the debounced save run
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8'));
+  assert.ok(Object.keys(saved).length >= 1 && !JSON.stringify(saved).includes('d-at'), 'provider tokens are never stored');
+  auth.close(); srv.close();
+}
+
+// ---------------------------------------------------------------- the live server
+{
+  const port = 41000 + Math.floor(Math.random() * 8000);
+  const data = tmp();
+  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await new Promise((ready, fail) => {
+      const t = setTimeout(() => fail(new Error('server did not start')), 15000);
+      proc.stdout.on('data', (d) => { if (/running on/.test(d)) { clearTimeout(t); ready(); } });
+      proc.on('exit', (code) => fail(new Error('server exited ' + code)));
+    });
+    const B = `http://127.0.0.1:${port}`;
+    const j = async (p, opt = {}) => { const r = await fetch(B + p, opt); return [r.status, await r.json().catch(() => null), r]; };
+    const postJ = (p, body, headers = {}) => j(p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    const page = await fetch(B + '/');
+    assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.equal(page.headers.get('x-frame-options'), 'DENY');
+    assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+    for (const p of ['/shared/sambot/README.md', '/shared/../server.js', '/shared/%2e%2e/server.js', '/.env', '/js/missing.js']) assert.equal((await fetch(B + p)).status, 404, p);
+    ok('headers on every page; only site files are served');
+
+    assert.equal((await postJ('/api/rooms', { name: 'x' }, { origin: 'https://evil.example' }))[0], 403, 'cross-site room creation refused');
+    const [, room] = await postJ('/api/rooms', { name: 'Host\u202e<b>' });
+    const act = (action, token = room.token) => postJ(`/api/rooms/${room.roomId}/action`, { token, action });
+    assert.equal((await act({ type: 'lobby.color', color: 'red"/><img src=x onerror=alert(1)>' }))[1].error, 'bad color');
+    assert.equal((await act({ type: 'lobby.color', color: '#2e5fb8' }))[0], 200, 'palette colours are fine');
+    assert.equal((await act({ type: 'x'.repeat(100) }))[0], 400, 'oversized action type');
+    await act({ type: 'chat', text: 'hi\u0000 there\u202e' });
+    const [, st] = await j(`/api/rooms/${room.roomId}/state?token=${room.token}`);
+    assert.equal(st.room.seats[0].name, 'Host <b>', 'names are cleaned (and escaped by the page)');
+    assert.equal(st.room.chat[0].text, 'hi there');
+    ok('colours limited to the palette; names and chat cleaned');
+
+    let chatLimited = false;
+    for (let i = 0; i < 12 && !chatLimited; i++) chatLimited = (await act({ type: 'chat', text: 'spam ' + i }))[0] === 429;
+    assert.ok(chatLimited, 'chat flood is slowed down');
+    let missLimited = false;
+    for (let i = 0; i < 40 && !missLimited; i++) missLimited = (await j(`/api/rooms/ZZZ${'ABCDEFGHJKLMNPQRSTUVWXYZ'[i % 24]}/state`))[0] === 429;
+    assert.ok(missLimited, 'guessing room codes is slowed down');
+    ok('chat and room-code guessing are rate limited');
+
+    // Optional room passwords
+    const [, lr] = await postJ('/api/rooms', { name: 'Hostess' });
+    const lact = (action, token = lr.token) => postJ(`/api/rooms/${lr.roomId}/action`, { token, action });
+    assert.equal((await lact({ type: 'lobby.password', password: 'wheat for sheep' }))[1].locked, true);
+    const [, peek] = await j(`/api/rooms/${lr.roomId}/state`);
+    assert.deepEqual(Object.keys(peek.room).sort(), ['id', 'locked', 'players', 'started'], 'outsiders learn only that the room is locked');
+    assert.equal((await fetch(`${B}/api/rooms/${lr.roomId}/stream`)).status, 403, 'and cannot watch it');
+    const joinL = (body) => postJ(`/api/rooms/${lr.roomId}/join`, body);
+    assert.equal((await joinL({ name: 'Eve' }))[0], 403);
+    assert.equal((await joinL({ name: 'Eve', password: 'nope' }))[1].error, 'Wrong password');
+    const [okCode, gwen] = await joinL({ name: 'Gwen', password: 'wheat for sheep' });
+    assert.equal(okCode, 200);
+    assert.equal((await joinL({ token: gwen.token }))[1].seat, 1, 'a seated player rejoins without the password');
+    const [, seen] = await j(`/api/rooms/${lr.roomId}/state?token=${gwen.token}`);
+    assert.equal(seen.room.locked, true);
+    assert.ok(!JSON.stringify(seen).includes('salt'), 'the hash never leaves the server');
+    assert.equal((await lact({ type: 'lobby.password', password: '' }, gwen.token))[0], 403, 'only the host locks or unlocks');
+    let guessLimited = '';
+    for (let i = 0; i < 8 && !guessLimited; i++) { const [c, d] = await joinL({ name: 'Bot', password: 'guess' + i }); if (c === 429) guessLimited = d.error; }
+    assert.match(guessLimited, /password tries/, 'password guessing is rate limited');
+    await new Promise((r) => setTimeout(r, 2300)); // rooms are saved two seconds after a change
+    assert.ok(!fs.readFileSync(path.join(data, 'rooms.json'), 'utf8').includes('wheat for sheep'), 'only a hash is saved');
+    assert.equal((await lact({ type: 'lobby.password', password: '' }))[1].locked, false);
+    assert.ok((await j(`/api/rooms/${lr.roomId}/state`))[1].room.seats, 'unlocked rooms are open again');
+    ok('room passwords: locked peek, wrong and right passwords, rejoin, host only, guess limit, hash only');
+
+    let roomLimited = false;
+    for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;
+    assert.ok(roomLimited, 'room creation is rate limited');
+    ok('room creation is rate limited');
+  } finally { proc.kill(); }
+}
+
+console.log(`security OK (${n} checks)`);

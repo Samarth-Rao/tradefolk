@@ -103,7 +103,7 @@ function chart(points) {
   const lo = Math.min(...points), hi = Math.max(...points), span = Math.max(1, hi - lo);
   const xy = points.map((v, i) => [P + (i / (points.length - 1)) * (W - 2 * P), H - P - ((v - lo) / span) * (H - 2 * P)]);
   const d = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
-  const svg = el('div', { class: 'rk-chart', html: `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="#7a3b1c" stroke-width="2.5" vector-effect="non-scaling-stroke"/><text x="4" y="14" font-size="12" fill="#6d5d48">${hi}</text><text x="4" y="${H - 6}" font-size="12" fill="#6d5d48">${lo}</text></svg>` });
+  const svg = el('div', { class: 'rk-chart', html: `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="#8f4e0e" stroke-width="2.5" vector-effect="non-scaling-stroke"/><text x="4" y="14" font-size="12" fill="#64584a">${hi}</text><text x="4" y="${H - 6}" font-size="12" fill="#64584a">${lo}</text></svg>` });
   return svg;
 }
 

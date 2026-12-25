@@ -36,6 +36,8 @@ const ICONS = {
     P('M5.500 9c1.800-.4 3.300-.2 4.800.6M5.500 12c1.800-.4 3.300-.2 4.800.6M5.500 15c1.800-.4 3.300-.2 4.800.6M18.500 9c-1.800-.4-3.300-.2-4.800.6M18.500 12c-1.800-.4-3.300-.2-4.800.6M18.500 15c-1.800-.4-3.300-.2-4.800.6', 'none', 'stroke="#9a8462" stroke-width="1"'),
   info: C(12, 12, 9.5, '#6d9bc3') + P('M12 11v6', 'none', 'stroke="#fff8e8" stroke-width="2.2"') + C(12, 7.5, .8, '#fff8e8'),
   close: P('M5 5l14 14M19 5L5 19', 'none', 'stroke-width="2.6"'),
+  // A brass padlock: rooms that need a password.
+  lock: P('M8 11V8a4 4 0 0 1 8 0v3', 'none', 'stroke-width="2.4"') + R(5, 11, 14, 10.5, '#d4a93c', 1.6) + C(12, 15.3, 1.6, '#2b2825') + P('M12 16v2.6', 'none', 'stroke-width="1.8"'),
   boot: P('M8 3h7v9l6 3v5H5V14l3-1z', '#8a5a2b') + P('M5 20h16', 'none'),
   wagon: R(4, 6, 15, 8, WOOD, 1) + P('M2 8l2-2M19 10h3', 'none') + C(8, 18, 3, '#d9b87a') + C(16, 18, 3, '#d9b87a'),
   crate: R(3, 5, 18, 15, '#c28a4a', 1) + P('M3 9h18M3 15h18M7 5v15M17 5v15', 'none'),

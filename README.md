@@ -35,7 +35,33 @@ To get a permanent URL that works when your computer is off, deploy the repo to 
   The free tier sleeps when idle and takes about 30s to wake on the first visit.
 - **Fly.io / Railway / any VPS:** a `Dockerfile` is included (`docker build -t tradefolk . && docker run -p 3000:3000 tradefolk`).
 
-On a host, set `PUBLIC_URL` if invite links should use a custom domain.
+On a host, set `PUBLIC_URL` if invite links should use a custom domain. Behind a host's load balancer (Render, Fly,
+Railway, nginx on another machine) also set `TRUST_PROXY=1`, so rate limits see each player's address instead of the
+balancer's. Don't set it when people connect to the server directly, or they could pretend to be anyone.
+
+### Sign-in (optional)
+
+Guests never need an account. Signing in keeps a name and lets a player take their seat back from another device.
+Players sign in with Discord or Google; the server stores no passwords and no email addresses.
+
+1. Create an app at the [Discord developer portal](https://discord.com/developers/applications) (OAuth2 section) and/or a
+   Google Cloud OAuth client of type *Web application*.
+2. Add the redirect URI `<PUBLIC_URL>/auth/discord/callback` (or `/auth/google/callback`). For testing on your own
+   computer, `http://localhost:3000/auth/discord/callback` works too.
+3. Start the server with `PUBLIC_URL` and the pair for each provider: `DISCORD_CLIENT_ID` + `DISCORD_CLIENT_SECRET`,
+   `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`. A provider without both is simply not offered.
+
+Sign-in needs a fixed address, because providers only send people back to redirect URIs registered in advance. The
+`npm run share` link changes every run, so use a host (or a named Cloudflare tunnel) for it. Accounts and sessions are
+kept in `data/auth/`; on hosts without a persistent disk (Render's free tier) everyone is signed out on each restart.
+
+### Safety limits
+
+The server is built to sit on the open internet: per-address rate limits on new rooms, joins, game actions, chat and
+room-code guessing; caps on waiting lobbies, rooms and live connections; strict security headers; player colours
+limited to the palette and names and chat cleaned of control characters; cross-site requests refused. A host can
+lock a room with a password (kept only as a hash; outsiders see nothing of a locked room, and guesses are limited). `MAX_ROOMS`
+(default 3000) and `MAX_CONNECTIONS` (default 4000) can be changed with environment variables.
 
 ### Local only
 `npm start` serves at http://localhost:3000 (players on the same Wi-Fi can use your LAN IP).
@@ -149,6 +175,7 @@ shared/              runs on both server and browser
   bot.js bot-strong.js  AI players (levels, presets, Classic bots); sambot/ is SamBot (optional)
   timers.js          turn timer presets
 public/              browser client (no build step): page shell and lobby, SVG board + art, game UI
+server/              security.js (rate limits, client address, headers), auth.js (optional Discord/Google sign-in)
 ranked/              rated games: profiles, ratings, bot anchors (ranked/README.md)
 scripts/             share.js (npm run share), preload.js (npm run preload)
 docs/                engine/server contract (PROTOCOL.md), module contract (MODULES.md), writing guide,

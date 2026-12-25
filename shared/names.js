@@ -11,6 +11,13 @@
 //  plural isn't just "+s" (["City", "Cities"]).
 // ============================================================================
 
+// Site text shown outside the game: link previews in chats, the tab title, the home page. "{game}" is the game's name.
+export const SITE = {
+  tagline: 'A board game for 2 to 8 players, with every expansion free.',
+  invite: "You're invited to a game of {game}. Open the link to take a seat.",
+  inviteTitle: 'Join room {room} on {game}',
+};
+
 export const NAMES = {
   game: 'Tradefolk',
 

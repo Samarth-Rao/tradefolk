@@ -17,7 +17,7 @@ export const RES_COLORS = {
 };
 const FALLBACK = { bg: '#8a7a60', text: '#ffffff' };
 const ICON = { wood: 'woodPile', brick: 'brickPile', wool: 'sheep', grain: 'wheat', stone: 'stonePile', paper: 'paper', cloth: 'cloth', coin: 'coins', gold: 'goldMine', goldCoin: 'goldMine', fish: 'fish', devCard: 'card', knight: 'knight', victoryPoint: 'trophy', monopoly: 'coins', roadBuilding: 'bridge', yearOfPlenty: 'sheep' };
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const resColor = t => RES_COLORS[t] || (ICON[t] ? RES_COLORS.devCard : FALLBACK);
 
 // Full card. back: 'action' (purple) or true/'res' (dark blue with "?").
