@@ -1,0 +1,19 @@
+# Saved rooms and ranked profiles stay local; the calibrated bot ratings are tracked.
+/data/*
+!/data/ranked/
+/data/ranked/*
+!/data/ranked/anchors.json
+node_modules/
+*.pdf
+docs/rulebooks/**/*.pdf
+catanai/data/
+catanai/models/
+catanai/results/
+catanai/vendor/
+__pycache__/
+*.pyc
+.DS_Store
+
+# catanai/ is its own git repo (the bot lab), kept separately
+catanai/
+*.log

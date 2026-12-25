@@ -1,0 +1,185 @@
+// Ranked play: rating math, game lifecycle on real bot games, bans, voids, watchlist, HTTP API.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { createGame, applyAction, viewFor, whoMustAct, totalVp, normalizeConfig, fallbackAction } from '../shared/engine.js';
+import { botAction, resetBot } from '../shared/bot.js';
+import { mulberry } from './helpers.js';
+import { updateRatings, ranksFromVp, newRating } from '../ranked/rating.js';
+import { createRanked, formatOf } from '../ranked/index.js';
+import { scan } from '../ranked/watch.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ranked-'));
+let n = 0;
+const ok = (name) => { n++; console.log('  ok', name); };
+
+// ---------------------------------------------------------------- rating math
+{
+  assert.deepEqual(ranksFromVp([10, 7, 7, 4], 0), [1, 2, 2, 4]);
+  assert.deepEqual(ranksFromVp([8, 10, 9, 9], 1), [4, 1, 2, 2]);
+  const r = updateRatings([newRating(), newRating(), newRating(), newRating()], [1, 2, 2, 4]);
+  assert.ok(r[0].mu > r[1].mu && r[1].mu > r[3].mu, 'winner gains, last loses');
+  assert.equal(Math.round(r[1].mu), Math.round(r[2].mu), 'tied players move together');
+  assert.ok(r.every((x) => x.sigma < 350), 'uncertainty shrinks');
+  const anchor = { mu: 1500, sigma: 30, fixed: true };
+  const r2 = updateRatings([newRating(), anchor], [1, 2]);
+  assert.equal(r2[1].mu, 1500, 'anchors never move');
+  ok('rating math');
+}
+
+// ---------------------------------------------------------------- helpers: a room driven by bots
+function makeRoom(ranked, seats) {
+  const room = { id: 'T', ranked: true, seats, config: normalizeConfig({}) };
+  return room;
+}
+function startGame(ranked, room, seed) {
+  const players = room.seats.map((s, i) => ({ name: s.name, color: ['crimson', 'cobalt', 'amber', 'ivory'][i], isBot: s.isBot }));
+  room.game = createGame(room.config, players, mulberry(seed));
+  ranked.onStart(room);
+}
+function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
+  resetBot();
+  const s = room.game;
+  let steps = 0;
+  while (s.phase !== 'over' && steps++ < maxSteps) {
+    for (const p of whoMustAct(s)) {
+      // like server.js: a rejected or missing bot move falls back to a simple legal one
+      const a = botAction(viewFor(s, p), p, room.seats[p].level || 'normal');
+      const r = a ? ranked.apply(room, p, a, applyAction) : { error: 'none' };
+      if (r.error) { const fb = fallbackAction(s, p); if (fb) ranked.apply(room, p, fb, applyAction, { auto: true }); }
+      if (onStep) onStep(steps);
+      if (s.phase === 'over') break;
+    }
+  }
+  assert.equal(s.phase, 'over', 'game finished');
+}
+
+// ---------------------------------------------------------------- lifecycle
+{
+  const dir = tmp();
+  const ranked = createRanked({ dir, totalVp, quiet: true });
+  const a = ranked.createProfile('Ana');
+  const b = ranked.createProfile('Bo');
+  const req = (ip) => ({ headers: { 'x-forwarded-for': ip, 'user-agent': 'test' }, socket: {} });
+  const seats = [{ name: 'Ana', isBot: false }, { name: 'Bo', isBot: false }, { name: 'Bot 1', isBot: true, level: 'normal' }, { name: 'Bot 2', isBot: true, level: 'hard' }];
+  const room = makeRoom(ranked, seats);
+
+  assert.match(ranked.lobbyCheck(room), /profile/, 'needs profiles');
+  assert.ok(ranked.attachProfile(seats[0], a.secret, req('1.1.1.1')).ok);
+  assert.ok(ranked.attachProfile(seats[1], b.secret, req('1.1.1.1')).ok);
+  assert.match(ranked.lobbyCheck(room), /same device/, 'two ranked seats on one device');
+  ranked.attachProfile(seats[1], b.secret, req('2.2.2.2'));
+  assert.equal(ranked.lobbyCheck(room), null);
+  assert.equal(ranked.attachProfile({}, 'nope', null).error, 'Unknown profile');
+
+  startGame(ranked, room, 11);
+  assert.equal(room.rankedGame.format, 'base/3-4');
+  playOut(ranked, room);
+  const rec = ranked.games.at(-1);
+  assert.ok(rec, 'game recorded');
+  assert.deepEqual(rec.players, [a.id, b.id, 'bot:normal', 'bot:hard']);
+  assert.equal(rec.ranks[rec.winner], 1);
+  assert.ok(rec.vps[rec.winner] >= 10);
+  assert.ok(room.rankedResult[0] && room.rankedResult[2] === null, 'result shown for humans only');
+  const lines = fs.readFileSync(path.join(dir, 'games.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(lines.length, 1);
+  const st = ranked.profileStats(a.id);
+  assert.equal(st.games, 1);
+  assert.equal(st.formats['base/3-4'].games, 1);
+  assert.equal(st.history.length, 1);
+  ok('ranked game recorded from real bot play');
+
+  // ratings survive a restart (replayed from games.jsonl)
+  const again = createRanked({ dir, totalVp, quiet: true });
+  assert.equal(again.profileStats(a.id).formats['base/3-4'].mu, st.formats['base/3-4'].mu);
+  ok('ratings replay identically after restart');
+
+  // void removes the game from ratings
+  again.voidGame(rec.id, 'test');
+  assert.equal(again.profileStats(a.id).games, 0);
+  assert.equal(again.leaderboard().rows.length, 0);
+  again.unvoidGame(rec.id);
+  assert.equal(again.profileStats(a.id).games, 1);
+  ok('void and unvoid replay ratings');
+
+  // bans block ranked seats
+  again.ban(b.id, 'test', 1);
+  assert.match(again.attachProfile({}, b.secret, null).error, /banned/);
+  assert.equal(again.leaderboard().rows.some((r) => r.id === b.id), false, 'banned players leave the leaderboard');
+  again.unban(b.id);
+  assert.ok(again.attachProfile({}, b.secret, null).ok);
+  ok('bans');
+}
+
+// ---------------------------------------------------------------- abandon = last place
+{
+  const dir = tmp();
+  const ranked = createRanked({ dir, totalVp, quiet: true });
+  const a = ranked.createProfile('Quitter');
+  const seats = [{ name: 'Quitter', isBot: false }, { name: 'B1', isBot: true, level: 'easy' }, { name: 'B2', isBot: true, level: 'easy' }, { name: 'B3', isBot: true, level: 'easy' }];
+  const room = makeRoom(ranked, seats);
+  ranked.attachProfile(seats[0], a.secret, { headers: {}, socket: { remoteAddress: '9.9.9.9' } });
+  startGame(ranked, room, 5);
+  playOut(ranked, room, { onStep: (k) => { if (k === 50) { ranked.onBotTakeover(room, 0); seats[0].isBot = true; seats[0].botFor = true; } } });
+  const rec = ranked.games.at(-1);
+  assert.equal(rec.abandons.length, 1);
+  assert.equal(rec.ranks[0], 4, 'the player who left finishes last');
+  ok('abandon counts as last place');
+}
+
+// ---------------------------------------------------------------- watchlist on synthetic records
+{
+  const base = (id, players, winner, extra = {}) => ({
+    id, format: 'base/3-4', players, winner, vps: players.map((_, i) => (i === winner ? 10 : 5)), ranks: players.map((_, i) => (i === winner ? 1 : 2)),
+    vpTarget: 10, trades: [], steals: [], abandons: [], devices: players.map((_, i) => `d${i}`), values: { wood: 1, brick: 1, wool: 1, grain: 1, stone: 1 }, ...extra,
+  });
+  const games = [];
+  for (let k = 0; k < 5; k++) {
+    games.push(base(`g${k}`, ['A', 'B', 'C', 'bot:hard'], 1, {
+      trades: [{ turn: 10, from: 0, to: 1, give: { stone: 3 }, get: {}, vpFrom: 4, vpTo: 6, maxOtherVp: 5 }],
+      steals: Array.from({ length: 2 }, () => ({ turn: 5, thief: 0, victim: 2 })),
+    }));
+  }
+  games.push(base('g9', ['A', 'C', 'D', 'bot:hard'], 2, { devices: ['x', 'y', 'x', null] }));
+  games.push(base('g10', ['C', 'A', 'bot:easy', 'bot:hard'], 0, { trades: [{ turn: 40, from: 1, to: 0, give: { grain: 2, stone: 1 }, get: { wool: 1 }, vpFrom: 5, vpTo: 9, maxOtherVp: 6 }] }));
+  const types = new Set(scan(games, {}).map((f) => f.type));
+  for (const t of ['feeding', 'win-trading', 'gift-trade', 'never-robs', 'same-device', 'kingmaking']) assert.ok(types.has(t), `flags ${t}`);
+  ok(`watchlist flags: ${[...types].join(', ')}`);
+}
+
+// ---------------------------------------------------------------- formats
+{
+  assert.equal(formatOf(normalizeConfig({}), 4), 'base/3-4');
+  assert.equal(formatOf(normalizeConfig({ modules: { seafarers: true, seaMap: 'islands' } }), 5), 'seafarers+map=islands/5-6');
+  ok('formats');
+}
+
+// ---------------------------------------------------------------- HTTP API
+{
+  const ranked = createRanked({ dir: tmp(), totalVp, quiet: true, adminToken: 'secret-admin-token' });
+  const srv = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    if (!(await ranked.http(req, res, url))) { res.writeHead(404); res.end(); }
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}/api/ranked`;
+  const j = async (p, opt) => { const r = await fetch(base + p, opt); return [r.status, await r.json()]; };
+  const post = (body, headers = {}) => ({ method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const [, prof] = await j('/profile', post({ name: 'Cy' }));
+  assert.ok(prof.id && prof.secret);
+  const [, me] = await j('/me', post({ secret: prof.secret, name: 'Cyrus' }));
+  assert.equal(me.name, 'Cyrus');
+  const [lbStatus, lb] = await j('/leaderboard');
+  assert.equal(lbStatus, 200); assert.equal(lb.format, 'base/3-4');
+  assert.equal((await j('/admin/report'))[0], 403, 'admin needs the token');
+  const [rs] = await j('/admin/ban', post({ id: prof.id, reason: 'x' }, { 'x-admin-token': 'secret-admin-token' }));
+  assert.equal(rs, 200);
+  const [, rep] = await j('/admin/report?token=secret-admin-token');
+  assert.equal(rep.bans[0].id, prof.id);
+  srv.close();
+  ok('HTTP API');
+}
+
+console.log(`RANKED OK (${n} checks)`);

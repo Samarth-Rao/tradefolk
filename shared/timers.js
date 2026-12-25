@@ -1,0 +1,22 @@
+// Decision timers: presets scale the base seconds per phase.
+export const TIMER_PRESETS = { off: 0, relaxed: 2, normal: 1, fast: 0.5 };
+export const TIMER_NAMES = Object.keys(TIMER_PRESETS);
+const BASE = { roll: 10, main: 120, setup: 60, discard: 45, robber: 30, steal: 20, gold: 30, window: 20 };
+export function decisionKey(s) {
+  if (!s || s.phase === 'over') return 'over';
+  if (s.phase === 'main') return `${s.turn}|main|${s.current}`;
+  return `${s.turn}|${s.phase}|${s.current}|${JSON.stringify(s.pending ?? null)}`;
+}
+// With timers off, a safety net still moves a game nobody is playing: this long per decision.
+// It is never shown; the screen only counts down for the timer presets.
+export const AFK_MS = 5 * 60 * 1000;
+/** When an idle player's default move is made: the timer, or the safety net when timers are off. */
+export function deadline(s, preset = 'normal') {
+  if (!s || s.phase === 'over') return null;
+  return timeLimit(s, preset) ?? AFK_MS;
+}
+export function timeLimit(s, preset = 'normal') {
+  const k = TIMER_PRESETS[preset];
+  if (!k || !s || s.phase === 'over') return null;
+  return Math.round((BASE[s.phase] ?? 45) * k * 1000);
+}

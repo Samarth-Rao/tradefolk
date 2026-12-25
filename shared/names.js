@@ -1,0 +1,238 @@
+// ============================================================================
+//  NAMES — the single place every in-game name comes from.
+//
+//  Change any value on the right and it changes everywhere: the board, buttons,
+//  cards, the game log and the Rules tab. Restart the server (and reload the
+//  page) after editing. Keep the keys on the left as they are — the code uses
+//  them. Text elsewhere refers to these by key: "{road}", "{city+s}" (plural),
+//  "{a:settlement}" ("a Settlement"), so nothing else needs changing.
+//
+//  A value can be a plain string ("Settlement"), or [singular, plural] when the
+//  plural isn't just "+s" (["City", "Cities"]).
+// ============================================================================
+
+export const NAMES = {
+  game: 'Tradefolk',
+
+  // ---- Resources ----------------------------------------------------------
+  wood: ['Lumber', 'Lumber'],
+  brick: ['Brick', 'Brick'],
+  wool: ['Sheep', 'Sheep'],
+  grain: ['Wheat', 'Wheat'],
+  stone: ['Ore', 'Ore'],
+
+  // ---- Terrain ------------------------------------------------------------
+  forest: 'Forest',
+  hills: 'Hills',
+  pasture: 'Pasture',
+  fields: 'Fields',
+  mountains: 'Mountains',
+  desert: 'Desert',
+  gold: 'Gold Field',
+  sea: 'Sea',
+  fog: 'Fog',
+
+  // ---- Base game ----------------------------------------------------------
+  road: 'Road',
+  settlement: 'Settlement',
+  city: ['City', 'Cities'],
+  robber: ['Robber', 'Robbers'],
+  harbor: 'Port',
+  bank: 'Bank',
+  devCard: 'Development Card',
+  devCardShort: 'Dev Card', // the build button, where the full name doesn't fit
+  soldier: 'Soldier',
+  roadBuilding: 'Road Building',
+  yearOfPlenty: ['Year of Plenty', 'Years of Plenty'],
+  monopoly: ['Monopoly', 'Monopolies'],
+  victoryPoint: 'Victory Point',
+  vp: 'VP',
+  longestRoad: 'Longest Road',
+  largestArmy: 'Largest Army',
+  specialBuild: 'Extra Build',
+  harbormaster: 'Port Master',
+
+  // ---- Seafaring expansion ------------------------------------------------
+  seafarers: 'Seafaring',
+  ship: 'Ship',
+  pirate: 'Pirate',
+  islandBonus: 'Island Bonus',
+  mapIslands: 'New Islands',
+  mapFog: 'Fog Islands',
+
+  // ---- Knights expansion --------------------------------------------------
+  knights: ['Knights', 'Knights'],
+  paper: ['Paper', 'Paper'],
+  cloth: ['Cloth', 'Cloth'],
+  coin: ['Coin', 'Coins'],
+  knight: 'Knight',
+  basicKnight: 'Basic Knight',
+  strongKnight: 'Strong Knight',
+  mightyKnight: 'Mighty Knight',
+  wall: 'City Wall',
+  metropolis: ['Metropolis', 'Metropolises'],
+  barbarians: ['Barbarians', 'Barbarians'],
+  defender: 'Defender',
+  progressCard: 'Progress Card',
+  commodity: ['Commodity', 'Commodities'],
+  trade: ['Trade', 'Trade'],
+  politics: ['Politics', 'Politics'],
+  science: ['Science', 'Science'],
+  tradingHouse: 'Trading House',
+  fortress: ['Fortress', 'Fortresses'],
+  aqueduct: 'Aqueduct',
+  merchant: 'Merchant',
+  // Progress cards — science
+  alchemist: 'Alchemist',
+  crane: 'Crane',
+  engineer: 'Engineer',
+  inventor: 'Inventor',
+  irrigation: 'Irrigation',
+  medicine: 'Medicine',
+  mining: 'Mining',
+  printer: 'Printing Press',
+  pcRoadBuilding: 'Road Crew',
+  smith: 'Blacksmith',
+  // Progress cards — trade
+  commercialHarbor: 'Port Deal',
+  masterMerchant: 'Master Merchant',
+  merchantCard: 'Merchant',
+  merchantFleet: 'Merchant Fleet',
+  resourceMonopoly: ['Resource Monopoly', 'Resource Monopolies'],
+  tradeMonopoly: ['Trade Monopoly', 'Trade Monopolies'],
+  // Progress cards — politics
+  bishop: 'Bishop',
+  constitution: 'Constitution',
+  deserter: 'Deserter',
+  diplomat: 'Diplomat',
+  intrigue: 'Intrigue',
+  saboteur: 'Saboteur',
+  spy: ['Spy', 'Spies'],
+  warlord: 'Warlord',
+  wedding: 'Wedding',
+
+  // ---- Bot strength (lobby) -------------------------------------------------
+  botEasy: 'Easy',
+  botMedium: 'Medium',
+  botHard: 'Hard',
+  botLevel: 'Level', // "Level 7"
+  botClassic: 'Classic', // the older bots: "Classic Hard"
+  botMax: 'Max', // SamBot's strongest setting, in the full level menu
+  botExpert: 'Expert', // the lobby's quick choice for Max
+
+  // ---- Trader scenarios ----------------------------------------------------
+  // Values may use other names in {braces}, e.g. "{robber} Flees".
+  fishing: 'Fishing',
+  fish: ['Fish', 'Fish'],
+  fishingGround: 'Fishing Ground',
+  lake: 'Lake',
+  oldBoot: 'Old Boot',
+  rivers: 'Rivers',
+  river: 'River',
+  bridge: 'Bridge',
+  swamp: 'Swamp',
+  goldCoin: ['Gold', 'Gold'],
+  richest: 'Richest Settler',
+  poorest: 'Poorest Settler',
+  caravans: 'Caravans',
+  caravan: 'Caravan',
+  oasis: ['Oasis', 'Oases'],
+  camel: 'Camel',
+  raids: 'Barbarian Raids',
+  castle: 'Castle',
+  barbarian: 'Barbarian',
+  prisoner: 'Prisoner',
+  raidKnight: 'Knight',
+  knighthood: 'Knighthood',
+  swiftKnight: 'Swift Knight',
+  treason: 'Treason',
+  capture: 'Capture',
+  raidIntrigue: 'Intrigue',
+  wagons: 'Merchant Wagons',
+  wagon: 'Wagon',
+  quarry: ['Quarry', 'Quarries'],
+  glassworks: ['Glassworks', 'Glassworks'],
+  tools: ['Tools', 'Tools'],
+  sand: ['Sand', 'Sand'],
+  marble: ['Marble', 'Marble'],
+  glass: ['Glass', 'Glass'],
+  baggage: 'Baggage Train',
+  swiftJourney: 'Swift Journey',
+  // Event cards (replace the dice)
+  events: 'Event Cards',
+  eventCard: 'Event Card',
+  robberAttacks: '{robber} Attacks',
+  epidemic: 'Epidemic',
+  earthquake: 'Earthquake',
+  goodNeighbors: 'Good Neighbors',
+  tournament: 'Tournament',
+  tradeAdvantage: 'Trade Advantage',
+  calmSeas: ['Calm Seas', 'Calm Seas'],
+  robberFlees: '{robber} Flees',
+  neighborlyHelp: 'Helpful Neighbor',
+  conflict: 'Conflict',
+  plentifulYear: 'Plentiful Year',
+  goodTimes: ['A Beautiful Day', 'A Beautiful Day'],
+  newYear: 'New Year',
+
+  // ---- Exploration expansion ----------------------------------------------
+  explorers: 'Exploration',
+  harborSettlement: 'Port {settlement}',
+  settler: 'Settler',
+  crew: 'Crew',
+  spice: ['Spice', 'Spice'],
+  fishHaul: 'Fish Haul',
+  pirateLair: 'Pirate Lair',
+  council: 'Port Council',
+  spiceVillage: 'Spice Village',
+  lairsMission: 'Pirate Hunter',
+  fishMission: 'Best Fisher',
+  spiceMission: 'Spice Trader',
+  swiftVoyage: 'Swift Sailing',
+  pirateBonus: 'Pirate Fighter',
+  fastGold: 'Quick Gold',
+  scLandHo: 'Land Ho!',
+  scLairs: 'Pirate Lairs',
+  scFish: '{fish} for the Council',
+  scSpices: '{spice} for the Council',
+  scFull: 'Full Voyage',
+};
+
+// ---------------------------------------------------------------------------
+// Helpers (no need to edit below this line)
+// ---------------------------------------------------------------------------
+
+const expand = (v) => (v.includes('{') ? t(v) : v);
+
+function forms(key) {
+  let v = NAMES[key];
+  if (v == null) return [key, key + 's'];
+  if (Array.isArray(v)) return v.map(expand);
+  v = expand(v);
+  if (/[^aeiou]y$/i.test(v)) return [v, v.slice(0, -1) + 'ies'];
+  if (/(s|x|z|ch|sh)$/i.test(v)) return [v, v + 'es'];
+  return [v, v + 's'];
+}
+
+/** Display name for a key. N('city') -> "City", N('city', 2) -> "Cities". */
+export function N(key, count = 1) {
+  const [one, many] = forms(key);
+  return count === 1 ? one : many;
+}
+
+/** Plural form. */
+export const Np = (key) => forms(key)[1];
+
+/**
+ * Fill a template: "{robber}" -> name, "{city+s}" -> plural,
+ * "{a:settlement}" -> "a Settlement" / "an Ore", "{A:devCard}" -> "A Development Card" (sentence start).
+ * Write articles this way, never "a {name}", so they stay right when a name changes.
+ */
+export function t(str) {
+  return String(str).replace(/\{([aA]:)?([A-Za-z0-9]+)(\+s)?\}/g, (_, art, key, pl) => {
+    const word = pl ? Np(key) : N(key);
+    if (!art) return word;
+    const a = /^[aeiou]/i.test(word) ? 'an ' : 'a ';
+    return (art === 'A:' ? a[0].toUpperCase() + a.slice(1) : a) + word;
+  });
+}

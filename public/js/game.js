@@ -1,0 +1,732 @@
+// In-game UI. mountGame(rootEl,{send,toast}) -> {update(payload)}
+// Every player-visible term comes from /shared/names.js (N / t). Module UI is generic (see docs/MODULES.md).
+import { createBoard } from './board.js';
+import { gicon } from './gicons.js';
+import { resourceIcon } from './art.js';
+import { card, miniCard } from './cards.js';
+import { legalSettlements, legalRoads, legalShips, legalCities, movableShips, legalRobberHexes, shipTargets, canAfford } from '/shared/rules.js';
+import { RES, DEV_TEXT, VARIANTS } from '/shared/constants.js';
+import { N, t } from '/shared/names.js';
+import { uiIcon, iconFor } from './icons.js';
+import { renderPanel } from './panels.js';
+import { openRules, togglePoints, openMenu } from './modals.js';
+import { dieFace, eventFace } from './glyph.js';
+import { tradeWindow } from '/shared/trade-clock.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+const ROLL = /\brolls (\d+)/;
+const diceFaces = (a, b) => dieFace(a, 'red') + dieFace(b, 'yel');
+// Set innerHTML only when it changed: most updates touch one or two sections.
+const put = (node, html) => { if (node.__h === html) return false; node.__h = html; node.innerHTML = html; return true; };
+// Same for a list of sibling elements (player cards, tiles): only the changed ones are replaced.
+// full: the markup to use when the list changes length (the elements plus any text between them).
+function putList(node, list, full) {
+  const kids = node.children, old = node.__l;
+  if (!old || old.length !== list.length || kids.length !== list.length) { node.__l = list; node.__h = null; node.innerHTML = full ?? list.join(''); return true; }
+  let changed = false;
+  for (let i = 0; i < list.length; i++) if (old[i] !== list[i]) { kids[i].outerHTML = list[i]; changed = true; }
+  node.__l = list; return changed;
+}
+// Smallest number of old entries to drop so the rest lines up with the start of the new list (log is capped).
+function overlap(old, now) {
+  for (let k = 0; k < old.length; k++) {
+    if (old.length - k > now.length) continue;
+    let ok = true;
+    for (let j = 0; j < old.length - k && ok; j++) ok = old[k + j] === now[j];
+    if (ok) return k;
+  }
+  return old.length;
+}
+// art.js icon names predate the renames
+const ICON_ALIAS = { devCard: 'card' };
+function icon(name, size = 18) {
+  const svg = resourceIcon(ICON_ALIAS[name] || name, size);
+  if (!/<svg[^>]*><\/svg>/.test(svg)) return svg;
+  return `<i class="gl" style="font-size:${Math.max(9, size - 8)}px">${esc(N(name)[0] || '?')}</i>`;
+}
+const chip = (r, n, cls = '') => `<span class="chip ${cls}" title="${esc(N(r))}">${icon(r, 18)}<b>${n}</b></span>`;
+const costHtml = c => Object.entries(c || {}).filter(([, n]) => n).map(([r, n]) => chip(r, n)).join('');
+const costText = c => Object.entries(c || {}).filter(([, n]) => n).map(([r, n]) => `${n} ${N(r, n)}`).join(' + ');
+const oid = o => (o !== null && typeof o === 'object' ? o.value : o);
+const olabel = o => (o !== null && typeof o === 'object' ? o.label : String(o));
+const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
+// Module stats on player cards: improvement tracks become 5-step bars, progress cards a card back, the rest chips.
+const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
+
+export function mountGame(rootEl, { send, toast }) {
+  rootEl.classList.add('hx-game');
+  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="Menu" aria-label="Menu">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="Rules" aria-label="Rules">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="Points" aria-label="Points">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><div class="g-dice"></div><div class="g-stat"></div></div></main>
+  <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="Chat">${uiIcon('chat', 16)}<span>Chat</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="Say..." aria-label="Chat message"><button aria-label="Send">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
+  <footer class="g-bar"></footer>
+  <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="Players and log">${uiIcon('cards', 18)}</button>`;
+  const $ = s => rootEl.querySelector(s);
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), form: $('.g-chatform') };
+  // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
+  const alive = () => rootEl.contains(el.bar);
+  let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = 0, tradeOpen = false, sideSig = null;
+  const syncBody = () => { document.body.classList.toggle('in-game', !rootEl.hidden); sideSig = null; if (V && !rootEl.hidden) fitSide(); };
+  const seen = new MutationObserver(() => { if (alive()) syncBody(); else seen.disconnect(); });
+  seen.observe(rootEl, { attributes: true, attributeFilter: ['hidden'] }); syncBody();
+
+  let rsel = null;
+  let popK = null, pick = { key: '', sel: {} }, pickFrom = null, pickTotal = null, pickTypes = null, trayH = '', pk = null, descs = [];
+  let pt = { give: {}, get: {} };
+  let counterFor = null; // id of the offer being countered in the trade panel
+  const tclock = {}; // this screen's copy of the trade clock, for the countdown bars
+  const board = createBoard(el.board, { onClick: c => onBoard(c) });
+
+  const myTurn = () => V && me != null && V.current === me;
+  const builder = () => V.phase === 'window' && V.pending ? V.pending.order[V.pending.idx] : null;
+  const canBuildNow = () => V && me != null && ((V.phase === 'main' && myTurn()) || (V.phase === 'window' && builder() === me));
+  const nm = p => V.players[p] ? V.players[p].name : '?';
+  const pcol = p => V.players[p]?.color || '#999';
+  const paleCol = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 190; };
+  const hand = () => V.hand || {};
+  const resTypes = () => V.res || RES;
+  const costOf = k => (V.costs && V.costs[k]) || {};
+
+  // ---------- generic pick state machine ----------
+  const regDesc = d => { descs.push(d); return descs.length - 1; };
+  function startDesc(d) {
+    if (!d || d.enabled === false) return;
+    if (!d.picks || !d.picks.length) { pk = null; return send(d.action); }
+    pk = { d, i: 0, vals: {} }; pick = { key: '', sel: {} }; render();
+  }
+  const curPick = () => (pk ? pk.d.picks[pk.i] : null);
+  function advance(val) {
+    const p = curPick(); pk.vals[p.key] = val; pk.i++;
+    if (pk.i >= pk.d.picks.length) { const a = { ...pk.d.action, ...pk.vals }; pk = null; pick = { key: '', sel: {} }; send(a); }
+    render();
+  }
+  const cancelAll = () => { pk = null; mode = null; pick = { key: '', sel: {} }; };
+
+  // ---------- board context ----------
+  function legalFor(kind) {
+    const f = { road: legalRoads, ship: legalShips, settlement: legalSettlements, city: legalCities }[kind];
+    return f ? f(V, me) : [];
+  }
+  const kindType = k => (k === 'road' || k === 'ship') ? 'edges' : 'vertices';
+  function ctx() {
+    const hl = { vertices: [], edges: [], hexes: [] };
+    if (!V || me == null || V.phase === 'over') return { hl };
+    const ph = V.phase, sea = V.config.modules.seafarers;
+    const cp = curPick();
+    if (cp && ['vertex', 'edge', 'hex'].includes(cp.kind)) {
+      const ids = (cp.options || []).map(oid);
+      hl[cp.kind === 'vertex' ? 'vertices' : cp.kind === 'edge' ? 'edges' : 'hexes'] = ids;
+      return { hl, on: c => { if (c.type === cp.kind && ids.includes(c.id)) advance(c.id); } };
+    }
+    if (ph === 'setup' && myTurn()) {
+      if (V.pending.step === 'settlement') { hl.vertices = legalSettlements(V, me); return { hl, on: c => c.type === 'vertex' && send({ type: 'placeSettlement', vertex: c.id }) }; }
+      const r = legalRoads(V, me), s = sea ? legalShips(V, me) : [];
+      hl.edges = [...r, ...s];
+      return { hl, on: c => c.type === 'edge' && send({ type: s.includes(c.id) && !r.includes(c.id) ? 'placeShip' : 'placeRoad', edge: c.id }) };
+    }
+    if (ph === 'robber' && myTurn()) { const lg = legalRobberHexes(V, me); if (rsel != null && !lg.includes(rsel)) rsel = null; hl.hexes = rsel != null ? [rsel] : lg; return { hl, on: c => { if (c.type === 'hex' && rsel == null && lg.includes(c.id)) { rsel = c.id; render(); } } }; }
+    if (ph === 'roadBuilding' && myTurn()) {
+      const r = legalRoads(V, me), s = sea ? legalShips(V, me) : [];
+      hl.edges = [...r, ...s];
+      return { hl, on: c => c.type === 'edge' && send({ type: 'build', kind: r.includes(c.id) ? 'road' : 'ship', at: c.id }) };
+    }
+    if (mode && canBuildNow()) {
+      if (mode.kind === 'move') {
+        if (mode.from == null) { hl.edges = movableShips(V, me); return { hl, on: c => { if (c.type === 'edge' && hl.edges.includes(c.id)) { mode = { kind: 'move', from: c.id }; render(); } } }; }
+        hl.edges = shipTargets(V, me, mode.from);
+        return { hl, on: c => { if (c.type !== 'edge') return; if (hl.edges.includes(c.id)) { send({ type: 'moveShip', from: mode.from, to: c.id }); mode = null; render(); } else if (movableShips(V, me).includes(c.id)) { mode = { kind: 'move', from: c.id }; render(); } } };
+      }
+      if (BUILD_KINDS.includes(mode.kind)) {
+        const ids = legalFor(mode.kind); hl[kindType(mode.kind)] = ids;
+        return { hl, on: c => { if (c.type === (kindType(mode.kind) === 'edges' ? 'edge' : 'vertex') && ids.includes(c.id)) { send({ type: 'build', kind: mode.kind, at: c.id }); mode = null; render(); } } };
+      }
+    }
+    return { hl };
+  }
+  function onBoard(c) { const x = ctx(); x.on && x.on(c); }
+
+  // ---------- log ----------
+  // Names, resource amounts and pieces in log lines become colored names, card chips and piece icons.
+  let logFmt = null;
+  function logFormatter() {
+    const sig = V.players.map(p => p.name).join('\u0001') + '\u0002' + resTypes().join();
+    if (logFmt && logFmt.sig === sig) return logFmt;
+    const rl = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const resName = {}; resTypes().forEach(r => { resName[N(r).toLowerCase()] = r; resName[N(r, 2).toLowerCase()] = r; });
+    const rn = Object.keys(resName).sort((a, b) => b.length - a.length).map(rl).join('|');
+    const pieces = {}; ['road', 'ship', 'settlement', 'city'].forEach(k => { pieces[N(k).toLowerCase()] = k; pieces[N(k, 2).toLowerCase()] = k; });
+    const pw = Object.keys(pieces).sort((a, b) => b.length - a.length).map(rl).join('|');
+    const names = V.players.map((pl, i) => ({ i, n: pl.name })).filter(x => x.n).sort((a, b) => b.n.length - a.n.length);
+    const tok = new RegExp(`(?<![\\w])(${names.map(x => rl(x.n)).join('|') || '(?!)'})(?![\\w])|(\\d+ (?:${rn})\\b)|\\b(${pw})\\b`, 'gi');
+    return (logFmt = { sig, resName, pieces, names, tok });
+  }
+  // dk: '' (no roll), '#' (older roll: plain number) or 'a,b' (the current roll: dice faces).
+  function logLine(l, dk, fresh) {
+    const { resName, pieces, names, tok } = logFormatter();
+    const chip = (r, n) => { const k = Math.min(n, 5); return `<span class="lchips">${miniCard(r, undefined, { w: 18, h: 25 }).repeat(k)}${n > 5 ? `<b>×${n}</b>` : ''}</span>`; };
+    const hasP = l.p != null && l.p >= 0 && V.players[l.p];
+    const col = hasP ? pcol(l.p) : '';
+    let text = l.text, pre = '';
+    if (hasP && V.players[l.p].name && text.startsWith(V.players[l.p].name)) {
+      const pl = V.players[l.p];
+      pre = `${(pl.isBot || (P.room.seats || [])[l.p]?.isBot) ? `<span class="lbot">${uiIcon('robot', 14)}</span>` : ''}<b class="pn" style="--pc:${esc(col)}">${esc(pl.name)}</b>`;
+      text = text.slice(pl.name.length);
+    }
+    let body = '', last = 0, m;
+    tok.lastIndex = 0;
+    while ((m = tok.exec(text))) {
+      body += esc(text.slice(last, m.index)); last = tok.lastIndex;
+      if (m[1]) { const x = names.find(q => q.n === m[1]); body += x ? `<b class="pn" style="--pc:${esc(pcol(x.i))}">${esc(m[1])}</b>` : esc(m[1]); }
+      else if (m[2]) {
+        const [n, ...w] = m[2].split(' ');
+        const punct = /^[.,;:!?]/.exec(text.slice(last)); // keep the comma or period on the chip's line
+        if (punct) last += 1;
+        body += punct ? `<span class="nw">${chip(resName[w.join(' ').toLowerCase()], +n)}${punct[0]}</span>` : chip(resName[w.join(' ').toLowerCase()], +n);
+      }
+      else body += `${esc(m[3])}<span class="lpiece" style="color:${esc(col || 'inherit')}">${uiIcon(pieces[m[3].toLowerCase()], 18)}</span>`;
+    }
+    body += esc(text.slice(last));
+    let dice = '';
+    if (dk) dice = dk !== '#' ? `<span class="dice lsm">${diceFaces(...dk.split(',').map(Number))}</span>` : `<span class="ldie">${ROLL.exec(l.text)[1]}</span>`;
+    return `<div class="ll${dk ? ' lroll' : ''}${fresh ? ' fresh' : ''}"${hasP ? ` style="border-left-color:${esc(col)}"` : ''}>${pre}${body}${dice}</div>`;
+  }
+  // The log only grows (and drops its oldest lines past 80): append new lines, restyle the previous roll.
+  // It follows new lines while scrolled to the bottom; scroll events keep that flag, so no layout is read here.
+  let logKeys = [], logDk = [], logSig = null, seenKeys = null, scrollLog = false, logPinned = true;
+  const atBottom = () => el.body.scrollTop + el.body.clientHeight >= el.body.scrollHeight - 30;
+  el.body.addEventListener('scroll', () => { if (tab === 'log' && !scrollLog) logPinned = atBottom(); }, { passive: true });
+  const pinLog = () => { if (scrollLog) return; scrollLog = true; requestAnimationFrame(() => { scrollLog = false; logPinned = true; el.body.scrollTop = el.body.scrollHeight; }); };
+  const logKey = l => l.turn + '|' + l.p + '|' + l.text;
+  function renderLog(force) {
+    const log = V.log, keys = log.map(logKey), body = el.body;
+    let lastRoll = -1;
+    for (let i = log.length - 1; i >= 0 && lastRoll < 0; i--) if (ROLL.test(log[i].text)) lastRoll = i;
+    const dk = log.map((l, i) => { const m = ROLL.exec(l.text); return !m ? '' : i === lastRoll && V.dice && +m[1] === V.dice[0] + V.dice[1] ? V.dice.join() : '#'; });
+    const sig = logFormatter().sig + V.players.map((p, i) => p.color + (p.isBot || (P.room.seats || [])[i]?.isBot ? 1 : 0)).join();
+    const n = logKeys.length, k = sig === logSig ? overlap(logKeys, keys) : n, kept = n - k;
+    const changed = k > 0 || keys.length > kept || dk.some((d, j) => j < kept && d !== logDk[k + j]);
+    if (!changed && !force) return;
+    if (k === n) body.innerHTML = log.map((l, i) => logLine(l, dk[i], n === 0 && i === log.length - 1)).join('');
+    else {
+      for (let i = 0; i < k; i++) body.firstElementChild.remove();
+      for (let j = 0; j < kept; j++) if (dk[j] !== logDk[k + j]) body.children[j].outerHTML = logLine(log[j], dk[j]);
+      if (log.length > kept) body.insertAdjacentHTML('beforeend', log.slice(kept).map((l, j) => logLine(l, dk[kept + j], true)).join(''));
+    }
+    logKeys = keys; logDk = dk; logSig = sig;
+    if (logPinned || force) pinLog();
+  }
+  // Your own refusals in the log ("can't ...") also pop up as a toast.
+  function toastNew() {
+    const keys = V.log.map(logKey);
+    if (seenKeys) V.log.slice(seenKeys.length - overlap(seenKeys, keys)).forEach(l => { if (l.p === me && /can't|cannot|illegal|not enough/i.test(l.text)) toast(l.text); });
+    seenKeys = keys;
+  }
+
+  // ---------- players ----------
+  function renderPlayers() {
+    const seats = P.room.seats || [], host = P.room.hostSeat === me && me != null, aw = V.awards || {};
+    const pcard = i => {
+      const p = V.players[i], s = seats[i] || {}, bot = p.isBot || s.isBot, vp = i === me ? V.vpTotal : p.vp;
+      const hasA = k => aw[k] === i;
+      const st = (ic, val, tip, cls = '') => `<span class="st ${cls}" title="${esc(tip)}">${ic}<b>${esc(val)}</b></span>`;
+      const tg = p.tags || [], imp = tg.filter(g => IMP[g.icon]), prog = tg.find(g => g.icon === 'progress');
+      const impHtml = imp.length ? `<span class="imp" title="${esc(imp.map(g => `${g.hint}: ${g.value}`).join(', '))}" aria-label="${esc(imp.map(g => `${g.hint} ${g.value}`).join(', '))}">${imp.map(g => `<i style="--c:${IMP[g.icon]}">${[1, 2, 3, 4, 5].map(k => `<u class="${k <= g.value ? 'on' : ''}"></u>`).join('')}</i>`).join('')}</span>` : '';
+      const chipTag = g => {
+        if (g.icon === 'knight' && /\//.test(String(g.value))) { const [a, b] = String(g.value).split('/'); return st(iconFor('knight', 16), a, `${g.hint || ''} (${a} of ${b})`); }
+        return st(iconFor(g.icon, 16), g.value, g.hint || '');
+      };
+      const tags = tg.filter(g => !IMP[g.icon] && g !== prog).map(chipTag).join('');
+      const progHtml = (w, h) => prog ? `<span class="pcd prog" title="${esc(prog.hint || '')}">${card(null, { w, h, back: 'action', count: prog.value })}</span>` : '';
+      const aria = `${p.name}: ${p.handCount} cards${V.devEnabled ? `, ${p.devCount} ${N('devCard', p.devCount).toLowerCase()}, ${N('largestArmy').toLowerCase()} ${p.soldiers}` : ''}, ${N('longestRoad').toLowerCase()} ${p.roadLen || 0}, ${vp} ${N('vp')}`;
+      const two = V.players.length > 4, cw = two ? 30 : 34, ch = two ? 42 : 46;
+      const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(t(VARIANTS.harbormaster.label))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
+      return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" role="group" aria-label="${esc(aria)}">
+        <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(N('vp'))}" aria-label="${vp} victory points">${uiIcon('trophy', 18)}<b>${vp}</b></span></div>
+        <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? '<span class="tt">turn</span>' : ''}${host && i !== me && !(p.isBot && s.isBot) ? `<button class="ib" title="${s.isBot ? 'Give seat back' : 'Bot takes over'}" aria-label="${s.isBot ? 'Give seat back' : 'Bot takes over'}" data-a="bot" data-d="${i}">${uiIcon('robot', 14)}</button>` : ''}</div>
+        <div class="pc-st"><span class="pcd" title="Cards in hand">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
+    };
+    const order = V.players.map((_, i) => i).filter(i => i !== me);
+    el.players.classList.toggle('two', V.players.length > 4);
+    const cards = order.map(pcard);
+    if (me != null) cards.push(pcard(me));
+    const changed = putList(el.players, cards);
+    // Bank: up to 3 stacked cards per pile, one fewer each time a third of the starting supply is gone,
+    // so you get a rough read like at a real table. Exact numbers only if the player turns them on (gear menu).
+    const bk = V.bank || {}, showCounts = localStorage.getItem('hx_bankCounts') === '1';
+    const fallbackMax = V.players.length <= 4 ? 19 : V.players.length <= 6 ? 24 : 29;
+    const pile = (n, max, face, tip) => {
+      const k = n <= 0 ? 0 : Math.max(1, Math.min(3, Math.ceil((3 * n) / Math.max(max || 0, n, 1))));
+      const cards = Array.from({ length: Math.max(k, 1) }, (_, x) => `<span class="bp" style="left:${x * 4}px;top:${(2 - x) * 3}px">${face(showCounts && x === k - 1 ? n : undefined)}</span>`).join('');
+      return `<span class="mc pile${k ? '' : ' empty'}" style="--k:${Math.max(k, 1)}" title="${esc(tip)}${n ? '' : ': none left'}">${cards}</span>`;
+    };
+    // Row 1: base resources + action deck. Row 2: the expansion's own goods (commodities, fish, ...).
+    const BASE_RES = ['wood', 'brick', 'wool', 'grain', 'stone'];
+    const resPile = r => pile(bk[r] ?? 0, V.bankMax?.[r] ?? fallbackMax, c => miniCard(r, c, { w: 34, h: 48 }), N(r));
+    const row1 = resTypes().filter(r => BASE_RES.includes(r)).map(resPile).join('') +
+      (V.devEnabled ? pile(V.deckCount, V.deckMax ?? V.deckCount, c => card(null, { w: 34, h: 48, back: 'action', count: c }), N('devCard', 2)) : '');
+    // Goods sit under the resource they come from (paper under wood, ...); others fill from the left.
+    const base = resTypes().filter(r => BASE_RES.includes(r)), cols = base.length + (V.devEnabled ? 1 : 0);
+    const SRC = { paper: 'wood', cloth: 'wool', coin: 'stone' };
+    let free = 1;
+    const row2 = resTypes().filter(r => !BASE_RES.includes(r)).map(r => {
+      const c = SRC[r] && base.includes(SRC[r]) ? base.indexOf(SRC[r]) + 1 : free++;
+      return resPile(r).replace('class="mc pile', `style="grid-column:${c}" class="mc pile`);
+    }).join('');
+    return put(el.bank, `<span class="bk-i" title="${esc(N('bank'))}">${uiIcon('bank', 22)}</span><div class="bk-rows" style="--cols:${Math.max(cols, 1)}"><div class="bk-row">${row1}</div>${row2 ? `<div class="bk-row">${row2}</div>` : ''}</div>`) || changed;
+  }
+
+  // Fall back to compact sizes when the roomy cards would squeeze the log under its minimum.
+  // Measured again only when the column's content or the window changes.
+  function fitSide() {
+    const r = el.right, body = el.body, was = r.classList.contains('compact');
+    r.classList.remove('compact');
+    requestAnimationFrame(() => {
+      if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
+      if (r.classList.contains('compact') !== was && tab === 'log' && logPinned) body.scrollTop = body.scrollHeight;
+    });
+  }
+  const onResize = () => { if (!alive()) return window.removeEventListener('resize', onResize); if (V) fitSide(); };
+  window.addEventListener('resize', onResize);
+
+  // ---------- banner ----------
+  // Third person for others ("Ada is placing a Road"), imperative for you ("Place a Road").
+  function waitText(forMe) {
+    const ph = V.phase, pd = V.pending || {}, who = nm(V.current);
+    const names = o => Object.keys(o || {}).map(k => nm(+k)).join(', ');
+    const piece = t('{a:' + (pd.step === 'road' ? 'road' : (pd.kind || 'settlement')) + '}');
+    switch (ph) {
+      case 'setup': return forMe ? `Place ${piece}` : `${who} is placing ${piece}`;
+      case 'roll': return forMe ? 'Roll the dice' : `${who} is rolling`;
+      case 'discard': return forMe ? `Discard ${pd.need[me]} cards` : `Discarding: ${names(pd.need)}`;
+      case 'robber': return forMe ? t('Move the {robber}' + (pd.allowSea ? ' or {pirate}' : '')) : t(`${who} is moving the {robber}`);
+      case 'steal': return forMe ? 'Pick whom to rob' : `${who} is choosing whom to rob`;
+      case 'gold': return `${N('gold')}: ${names(pd.need)} picking`;
+      case 'main': if (V.paired) return forMe ? `Paired turn (with ${nm(V.paired.from)})` : `${who}'s paired turn`;
+        return forMe ? 'Your turn' : `${who}'s turn`;
+      case 'roadBuilding': return forMe ? `Place ${pd.left} free ${N('road', pd.left)}` : `${who} is placing free ${N('road', 2)}`;
+      case 'window': return `${N('specialBuild')}: ${nm(builder())}`;
+      case 'over': return `${nm(V.winner)} wins!`;
+    }
+    if (V.ui && V.ui.prompt) return V.ui.prompt.text ? t(V.ui.prompt.text) : ph;
+    return forMe ? 'Your move' : `${who}'s move`;
+  }
+  const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastDice = null, tumbling = false;
+  const evFace = f => {
+    const lab = f ? (f === 'ship' ? `${N('barbarian')} ${N('ship')}` : N(f)) : 'not rolled';
+    return eventFace(f || 'ship').replace('<span class="die ev', `<span title="Event die: ${esc(lab)}" aria-label="Event die: ${esc(lab)}" class="die ev`);
+  };
+  const dieHtml = (a, b, ef) => `${diceFaces(a, b)}${V.mod && V.mod.knights ? evFace(ef === undefined ? V.mod.knights.event : ef) : ''}`;
+  function renderStatus() {
+    const mine = me != null && V.phase !== 'over' && (myTurn() || (V.phase === 'discard' && V.pending?.need?.[me]));
+    const txt = mine ? waitText(true) : waitText();
+    const who = V.phase === 'over' ? V.winner : V.current;
+    el.stat.classList.toggle('mine', !!mine);
+    put(el.stat, `<div class="s-box" style="--pc:${esc(pcol(who))}"><span class="av s-av">${esc((nm(who) || '?')[0].toUpperCase())}</span><span class="b-txt" role="status" aria-live="polite">${esc(txt)}</span></div><div class="s-tm b-tm" hidden title="Time left">${uiIcon('hourglass', 20)}<b></b><i><u></u></i></div>`);
+  }
+  let diceAttr = null;
+  function renderDice() {
+    const d = V.dice, can = me != null && V.phase === 'roll' && myTurn();
+    const attr = can ? 'can' : d ? `Last roll: ${d[0] + d[1]}` : 'Not rolled yet';
+    if (attr !== diceAttr) {
+      diceAttr = attr;
+      el.dice.classList.toggle('can', can);
+      if (can) { el.dice.dataset.a = 'roll'; el.dice.tabIndex = 0; el.dice.setAttribute('role', 'button'); el.dice.setAttribute('aria-label', 'Roll the dice'); el.dice.title = 'Roll the dice'; }
+      else { delete el.dice.dataset.a; el.dice.removeAttribute('tabindex'); el.dice.removeAttribute('role'); el.dice.removeAttribute('aria-label'); el.dice.title = attr; }
+    }
+    const rolls = V.log.filter(x => ROLL.test(x.text)).length;
+    const key = d ? d.join() + ':' + rolls + ':' + (V.mod && V.mod.knights ? V.mod.knights.event : '') : '';
+    if (key && key !== lastDice && lastDice !== null && !reduced()) {
+      lastDice = key; tumbling = true; el.dice.classList.add('tumble');
+      const t0 = Date.now(), iv = setInterval(() => {
+        if (Date.now() - t0 > 700) { clearInterval(iv); tumbling = false; el.dice.classList.remove('tumble'); if (V) renderDice(); return; }
+        put(el.dice, dieHtml(1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6), ['ship', 'science', 'trade', 'politics'][Math.floor(Math.random() * 4)]));
+      }, 90);
+      return;
+    }
+    lastDice = key || lastDice || '';
+    if (tumbling) return;
+    put(el.dice, dieHtml(d ? d[0] : 6, d ? d[1] : 6) + (d ? `<span class="sr" aria-live="polite">Rolled ${d[0] + d[1]}</span>` : ''));
+  }
+
+  function tick() {
+    const tm = P && P.timer, box = el.stat.querySelector('.b-tm');
+    if (!box) return;
+    if (!tm || !V || V.phase === 'over') { box.hidden = true; return; }
+    const ms = Math.max(0, tm.endsAt - tm.now - (Date.now() - P.__rx));
+    const s = Math.ceil(ms / 1000);
+    box.hidden = false; box.classList.toggle('low', s <= 10);
+    // The bar shrinks with a transform: the compositor animates it, no layout or paint per frame.
+    const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, w = `scaleX(${Math.min(1, ms / tm.total).toFixed(4)})`, u = box.lastChild.firstChild, bt = box.querySelector('b');
+    if (bt.textContent !== txt) bt.textContent = txt;
+    if (u.style.transform !== w) u.style.transform = w;
+  }
+  const clock = setInterval(() => { if (!alive()) return clearInterval(clock); if (rootEl.isConnected) tick(); }, 250);
+
+  // ---------- prompts ----------
+  // total null = any amount (>0). from = 'hand' | 'bank' caps each type.
+  // Hand picks: click cards in your hand; chosen cards sit in the tray above it and go back on click.
+  // Bank picks: click the cards shown in the tray. Either way the tray HTML lands in trayH.
+  const fanS = (type, n) => { const k = Math.min(n, 10); return Array.from({ length: k }, (_, x) => `<span class="fc1" style="left:${x * 5}px">${card(type, { w: 42, h: 60, count: x === k - 1 ? n : undefined })}</span>`).join(''); };
+  const selRow = (sel, k) => {
+    const rs = resTypes().filter(r => sel[r] > 0);
+    return rs.length ? rs.map(r => `<button class="stk sm" style="width:${42 + 5 * (Math.min(sel[r], 10) - 1)}px" data-a="hun" data-k="${k}" data-d="${r}" title="Put back" aria-label="Put back ${esc(N(r))}">${fanS(r, sel[r])}</button>`).join('') : '<span class="tr-hint">Click your cards below</span>';
+  };
+  const bankCard = (r, n, add, sub, extra = '') => `<span class="tr-c ${n ? 'on' : ''}"><button class="tr-b" data-a="${add}" data-d="${r}" ${extra} title="${esc(N(r))}" aria-label="${esc(N(r))}">${card(r, { w: 40, h: 56, count: n || undefined })}</button>${n ? `<button class="mini tr-m" data-a="${sub}" data-d="${r}" ${extra} aria-label="Remove ${esc(N(r))}">-</button>` : ''}</span>`;
+  const handSel = () => (pick.key && pickFrom === 'hand') ? { sel: pick.sel, total: pickTotal, types: pickTypes, k: 'pick' }
+    : (tradeOpen && me != null && !pick.key) ? { sel: pt.give, total: null, types: null, k: 'give' } : null;
+  // total null = any amount (>0). from = 'hand' | 'bank' caps each type.
+  function picker(key, total, items, label, confirmAttr, from, force) {
+    if (pick.key !== key) pick = { key, sel: {} };
+    pickFrom = from || null; pickTotal = total; pickTypes = from === 'hand' && !force ? items : null;
+    const n = sum(pick.sel), ok = total == null ? n > 0 : n === total;
+    const body = from === 'hand' ? `<div class="tr-sel">${selRow(pick.sel, 'pick')}</div>`
+      : `<div class="tr-row">${items.map(r => bankCard(r, pick.sel[r] || 0, 'pp', 'pm', `data-t="${total ?? 99}"`)).join('')}</div>`;
+    trayH = `<div class="tbox panel tray"><div class="tr-h"><b>${esc(label)}</b><span class="tr-n">${n}${total == null ? '' : '/' + total}</span></div>${body}
+      <div class="tr-go"><button class="btn pri" data-a="${confirmAttr}" ${ok ? '' : 'disabled'}>${force ? 'Discard' : 'Confirm'}</button>${force ? '' : ' <button class="btn" data-a="cancel">Cancel</button>'}</div></div>`;
+    return '';
+  }
+  function descBtn(d, cls = '') {
+    const ok = d.enabled !== false && (!d.cost || canAfford(hand(), d.cost));
+    return `<button class="btn ${cls}" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(t(d.hint || ''))}">${esc(t(d.label))}${d.cost ? ' ' + costHtml(d.cost) : ''}</button>`;
+  }
+  function pickPrompt() {
+    const cp = curPick(), lab = esc(t(cp.label || cp.key)), cancel = ' <button class="btn" data-a="cancel">Cancel (Esc)</button>';
+    if (['vertex', 'edge', 'hex'].includes(cp.kind)) return `<b>${lab}</b> <span class="dim">(click a highlighted spot)</span>${cancel}`;
+    if (cp.kind === 'player' || cp.kind === 'choice') {
+      const opts = cp.options || (cp.kind === 'player' ? V.players.map((_, i) => i).filter(i => i !== me) : []);
+      return `<b>${lab}</b> ${opts.map((o, i) => `<button class="btn" data-a="pkopt" data-d="${i}" ${cp.kind === 'player' ? `style="border-left:6px solid ${esc(pcol(oid(o)))}"` : ''}>${esc(cp.kind === 'player' && typeof o !== 'object' ? nm(o) : t(olabel(o)))}</button>`).join('')}${cancel}`;
+    }
+    if (cp.kind === 'cards') {
+      const types = cp.types || resTypes(), from = cp.from === 'bank' ? 'bank' : 'hand';
+      const src = from === 'bank' ? V.bank : hand();
+      return picker('pk' + pk.i + cp.key, cp.count ?? null, types.filter(r => from === 'bank' || (src[r] || 0) > 0), t(cp.label || cp.key), 'pkcards', from);
+    }
+    return cancel;
+  }
+  function renderPrompt() {
+    let h = '', picking = false;
+    trayH = '';
+    const ph = V.phase, pd = V.pending || {};
+    if (me != null) {
+      if (pk) { h = pickPrompt(); picking = true; }
+      else if (ph === 'discard' && pd.need?.[me]) { h = picker('discard' + pd.need[me], pd.need[me], resTypes().filter(r => hand()[r] > 0), `Discard ${pd.need[me]}`, 'discard', 'hand', true); picking = true; }
+      else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: take ${pd.need[me]}`, 'gold', 'bank'); picking = true; }
+      else if (ph === 'steal' && myTurn()) h = `<b>Rob whom?</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
+      else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b>${esc(t('Move the {robber} here?'))}</b> <button class="btn pri" data-a="rconfirm">Confirm</button> <button class="btn" data-a="rcancel">Cancel</button>` : `<b>${esc(t('Click a highlighted hex to move the {robber}' + (pd.allowSea ? ' or {pirate}' : '') + '.'))}</b>`;
+      else if (ph === 'setup' && myTurn()) h = `<b>Place your ${esc(t('{' + (V.pending.step === 'road' ? 'road' : (V.pending.kind || 'settlement')) + '}'))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ' (2nd placement is a City here)' : ''}.</b>`;
+      else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(N('roadBuilding'))}: place ${pd.left} free ${esc(N('road'))}${V.config.modules.seafarers ? '/' + esc(N('ship')) : ''}.</b> <button class="btn" data-a="skip">Skip</button>`;
+      else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> build if you wish. <button class="btn pri" data-a="wdone">Done</button>`;
+      else if (mode?.kind === 'yop' && canBuildNow()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: take 2`, 'yop', 'bank'); picking = true; }
+      else if (mode?.kind === 'monopoly' && canBuildNow()) h = `<b>${esc(N('monopoly'))}: name a resource</b> ${RES.map(r => `<button class="btn" data-a="mono" data-d="${r}">${icon(r, 18)}${esc(N(r))}</button>`).join('')} <button class="btn" data-a="cancel">Cancel (Esc)</button>`;
+      else if (mode && canBuildNow()) h = `<b>${mode.kind === 'move' ? (mode.from == null ? esc(t('Pick {a:ship} to move')) : 'Pick destination') : esc('Place ' + t('{a:' + mode.kind + '}'))}</b> <button class="btn" data-a="cancel">Cancel (Esc)</button>`;
+      else if (V.ui && V.ui.prompt) {
+        const up = V.ui.prompt;
+        h = `<b>${esc(t(up.text || ''))}</b> ${(up.actions || []).map(d => descBtn(d, 'pri')).join(' ')}`;
+      }
+    }
+    if (!picking) pick = { key: '', sel: {} };
+    put(el.prompt, h); el.prompt.classList.toggle('on', !!h);
+  }
+
+  // ---------- bottom bar ----------
+  const chev = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg>';
+  const fan = (type, n, opts) => {
+    const k = Math.min(n, 10);
+    return Array.from({ length: k }, (_, x) => `<span class="fc1" style="left:${x * 6}px">${card(type, { w: 56, h: 80, ...opts, count: x === k - 1 ? n : undefined })}</span>`).join('');
+  };
+  function costCards(ck) {
+    const hd = hand(); let h = '';
+    for (const [r, n] of Object.entries(ck || {})) for (let x = 0; x < n; x++) h += `<span class="${x < (hd[r] || 0) ? '' : 'miss'}">${card(r, { w: 34, h: 48 })}</span>`;
+    return h;
+  }
+  function renderBar() {
+    if (me == null) { el.hand = null; put(el.bar, `<span class="spec">${uiIcon('book', 18)}</span>`); return; }
+    if (!el.hand) {
+      put(el.bar, '<div class="b-hand"></div>\n      <div class="b-acts "></div>');
+      [el.hand, el.acts] = el.bar.children;
+    }
+    const hd = hand(), tf = V.turnFlags || {}, m = V.config.modules;
+    const groups = {};
+    (V.dev || []).forEach(c => { (groups[c.type] ||= { n: 0, ok: 0 }).n++; if (c.turn < V.turn) groups[c.type].ok++; });
+    const main = V.phase === 'main';
+    const pl = V.players[me].piecesLeft || {};
+    const hs = handSel(), full = hs && hs.total != null && sum(hs.sel) >= hs.total, rates = V.rates || {};
+    const handList = resTypes().filter(r => hd[r] > 0).map(r => {
+      if (!hs) return `<div class="stk" style="width:${56 + 6 * (Math.min(hd[r], 10) - 1)}px" title="${esc(N(r))}: ${hd[r]}" aria-label="${esc(N(r))}: ${hd[r]}">${fan(r, hd[r])}</div>`;
+      const left = hd[r] - (hs.sel[r] || 0), can = left > 0 && !full && (!hs.types || hs.types.includes(r));
+      return `<button class="stk hs ${can ? 'can' : ''}" style="width:${56 + 6 * (Math.max(1, Math.min(left, 10)) - 1)}px" data-a="hsel" data-d="${r}" ${can ? '' : 'disabled'} title="${esc(N(r))}: ${left}" aria-label="Choose ${esc(N(r))}, ${left} left">${left > 0 ? fan(r, left) : '<span class="slot"></span>'}${hs.k === 'give' && rates[r] ? `<em class="rate">${rates[r]}:1</em>` : ''}</button>`;
+    });
+    const cardList = Object.entries(groups).map(([k, g]) => {
+      const playable = k !== 'victoryPoint';
+      const can = playable && myTurn() && g.ok > 0 && !(tf.devPlayed >= 1) && (main || V.phase === 'roll') && !pk;
+      const w = `style="width:${56 + 6 * (Math.min(g.n, 10) - 1)}px"`, f = fan(k, g.n, { label: N(k) });
+      if (!playable) return `<div class="stk" ${w} title="${esc(N('victoryPoint'))} card: hidden until you win">${f}</div>`;
+      return `<button class="stk ac ${can ? 'can' : ''}" ${w} data-a="play" data-d="${k}" ${can ? '' : 'disabled'} title="${esc(N(k) + ': ' + t(DEV_TEXT[k] || ''))}">${f}</button>`;
+    });
+    const bn = canBuildNow();
+    // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
+    const tile = (a, d, ic, label, { on = true, badge = null, act = false, pri = false, cost = null, why = '', short = '' } = {}) =>
+      `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc(on ? label : (why ? label + ': ' + why : label))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${badge} left">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
+    const why = (k, ck, spots = true) => !bn ? 'not now' : !canAfford(hd, ck) ? 'missing resources' : spots && legalFor(k).length === 0 ? 'no legal spot' : '';
+    // Piece icons are the board pieces, in this player's colour.
+    const PIECE_ICONS = new Set(['road', 'ship', 'settlement', 'city', 'knight', 'wall']);
+    const mine = (k) => PIECE_ICONS.has(k) ? `<span class="tpc" style="color:${esc(pcol(me))}">${uiIcon(k, 34)}</span>` : uiIcon(k, 34);
+    const kinds = ['road', ...(m.seafarers ? ['ship'] : []), 'settlement', 'city'];
+    const bb = kinds.map(k => {
+      const ck = costOf(k), w = why(k, ck);
+      return tile('build', k, mine(k), N(k), { on: !w, act: mode?.kind === k, badge: pl[k], cost: ck, why: w });
+    });
+    const mv = m.seafarers && bn && !tf.shipMoved && movableShips(V, me).length > 0;
+    const dc = costOf('devCard');
+    const dw = !bn ? 'not now' : !canAfford(hd, dc) ? 'missing resources' : V.deckCount <= 0 ? 'deck empty' : '';
+    const endOk = main && myTurn();
+    const nn = (k, f) => { let v; try { v = N(k); } catch (e) { } return v && v !== k ? v : f; };
+    const G = n => gicon(n, { size: 34 }), U = n => mine(n);
+    const TILE = {
+      'knights.recruit': ['knight', nn('knight', 'Knight'), () => U('knight')], 'knights.promote': ['knight'], 'knights.activate': ['knight'], 'knights.move': ['knight'], 'knights.chase': ['knight'], 'knights.displace': ['knight'],
+      'raids.move': ['knight'], 'knights.wall': ['wall', nn('wall', 'Wall'), () => U('wall')], 'knights.improve': ['improve', 'Improve', () => U('improve')],
+      'rivers.bridge': ['bridge', nn('bridge', 'Bridge'), () => G('bridge')],
+      'rivers.buyGold': ['gold', nn('goldCoin', 'Gold'), () => G('coins')], 'rivers.exchange': ['gold'], 'raids.sell': ['gold'], 'raids.gold': ['gold'], 'wagons.goldRes': ['gold'], 'explorers.buy': ['gold'], 'explorers.sell': ['gold'],
+      'raids.buy': ['acard', nn('devCard', 'Action card'), () => uiIcon('devCard', 34)], 'wagons.buy': ['acard'],
+      'wagons.move': ['wagon', nn('wagon', 'Wagon'), () => G('wagon')], 'wagons.upgrade': ['upgrade', 'Upgrade', () => G('tools')], 'wagons.drive': ['drive', 'Drive off', () => G('barbarian')],
+      'explorers.buildShip': ['eship', nn('ship', 'Ship'), () => U('ship')], 'explorers.buildSettler': ['settler', nn('settler', 'Settler'), () => U('settlement')], 'explorers.buildCrew': ['crew', nn('crew', 'Crew'), () => U('soldier')], 'explorers.harbor': ['harbor', nn('harbor', 'Harbor'), () => U('anchor')],
+      'events.repair': ['repair', 'Repair', () => U('road')],
+    };
+    // Name and icon per tile key, whichever action type of the group shows up first.
+    const meta = {}, tg = {}, cardDescs = [];
+    for (const e of Object.values(TILE)) if (e.length > 1) meta[e[0]] = e;
+    for (const d of (V.ui && V.ui.actions) || []) {
+      const ty = d.action && d.action.type || '';
+      if (d.group === 'cards' || /\.play$/.test(ty)) { cardDescs.push(d); continue; }
+      const m = TILE[ty] || [ty];
+      (tg[m[0]] ||= { k: m[0], list: [] }).list.push(d);
+    }
+    const dok = d => d.enabled !== false && (!d.cost || canAfford(hd, d.cost));
+    const modList = Object.values(tg).map(g => {
+      const m = meta[g.k] || [g.k, t(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
+      const okL = g.list.filter(dok), bad = g.list.find(d => !dok(d));
+      const why = okL.length ? '' : (bad && bad.hint ? t(bad.hint) : 'not now');
+      const ic = m[2]();
+      if (g.list.length === 1) {
+        const d = g.list[0];
+        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), cost: d.cost, why });
+      }
+      const open = popK === g.k;
+      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(t(d.hint || ''))}"><span>${esc(t(d.label))}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
+      return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open, why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
+    });
+    const nT = Object.keys(tg).length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
+    const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(t(d.label) + (d.hint ? ': ' + t(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(t(d.label))}</span></button>`; });
+    // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
+    putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
+    const trade = tile('trade', '', uiIcon('trade', 34), 'Trade', { on: V.phase !== 'over', act: tradeOpen });
+    const dev = V.devEnabled ? tile('buydev', '', uiIcon('devCard', 34), N('devCard'), { on: !dw, badge: V.deckCount, cost: dc, why: dw, short: N('devCardShort') }) : '';
+    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), 'Move ' + N('ship').toLowerCase(), { on: mv, act: mode?.kind === 'move', why: `no ${N('ship').toLowerCase()} can move` }) : '';
+    const end = tile('end', '', chev, 'End turn', { on: endOk, pri: endOk, why: 'not your turn' });
+    const cls = `b-acts ${nT > 9 ? 'sm' : ''}`;
+    if (el.acts.className !== cls) el.acts.className = cls;
+    putList(el.acts, [...modList, trade, dev, ...bb, move, end].filter(Boolean), `${modList.join('')}${trade}\n      ${dev}\n      ${bb.join('')}${move}\n      ${end}`);
+  }
+
+  // ---------- side tabs ----------
+  let chatShown = null;
+  function renderSide(force) {
+    const tabs = ['log', ...((V.panels || []).length ? ['mods'] : [])];
+    if (!tabs.includes(tab)) tab = 'log';
+    let changed = put(el.tabs, tabs.length > 1 ? tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-d="${k}">${{ log: 'Log', mods: 'Expansions' }[k]}</button>`).join('') : '');
+    const disp = tabs.length > 1 ? '' : 'none';
+    if (el.tabs.style.display !== disp) el.tabs.style.display = disp;
+    const chat = P.room.chat || [], opened = chatOpen && chatShown === false;
+    if (chatOpen !== chatShown) { chatShown = chatOpen; el.chatbox.classList.toggle('shut', !chatOpen); changed = true; }
+    if (chatOpen) chatSeen = chat.length;
+    const un = chat.length - chatSeen;
+    el.cbadge.hidden = un <= 0; if (el.cbadge.textContent !== String(un)) el.cbadge.textContent = un;
+    if (put(el.msgs, chat.map(c => `<div class="ll"><b class="pn" style="--pc:${esc(pcol(c.seat))}">${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')) || opened) el.msgs.scrollTop = el.msgs.scrollHeight;
+    if (tab === 'log') {
+      if (el.body.__h != null) { el.body.__h = null; logKeys = []; el.body.innerHTML = ''; }
+      renderLog(force);
+    } else { logKeys = []; put(el.body, (V.panels || []).map(renderPanel).join('')); }
+    toastNew();
+    return changed;
+  }
+
+  // ---------- trade ----------
+  const CLOCK = '\u0000clock';
+  function renderTrade() {
+    const tr = V.trade, f = [];
+    const rs = resTypes();
+    if (trayH) f.push(trayH);
+    if (tradeOpen && me != null && !trayH) {
+      const rates = V.rates || {}, hd = hand(), give = pt.give, get = pt.get;
+      const myT = myTurn() && V.phase === 'main';
+      const gT = rs.filter(r => give[r] > 0), xT = rs.filter(r => get[r] > 0);
+      let credit = 0, bankOk = myT && gT.length > 0 && xT.length > 0;
+      for (const r of gT) { const rt = rates[r] || 4; if (give[r] % rt) bankOk = false; credit += give[r] / rt; }
+      if (credit !== sum(get) || rs.some(r => give[r] && get[r]) || (V.bank && xT.some(r => (V.bank[r] || 0) < get[r]))) bankOk = false;
+      const pairedMe = !!(V.paired && V.paired.to === me);
+      const fair = sum(give) && sum(get) && !rs.some(r => give[r] && get[r]) && rs.every(r => (give[r] || 0) <= (hd[r] || 0));
+      const canOffer = myT && !pairedMe && !tr && fair;
+      const countering = counterFor != null && tr && tr.id === counterFor;
+      const note = countering ? '' : !myT ? 'Only on your turn.' : pairedMe ? '<p class="dim">Paired turn: {bank} and {harbor} trades only.</p>'.replace(/\{(\w+)\}/g, (_, k) => esc(N(k))) : '';
+      const go = countering ? `<button class="btn pri" data-a="docounter" ${fair ? '' : 'disabled'}>Send counter</button>`
+        : `<button class="btn" data-a="dobank3" ${bankOk ? '' : 'disabled'}>${esc(N('bank'))}${gT.length === 1 ? ` ${rates[gT[0]] || 4}:1` : ''}</button>
+          <button class="btn pri" data-a="dooffer" ${canOffer ? '' : 'disabled'} title="Offer to everyone">Offer</button>`;
+      f.push(`<div class="tbox panel trade tray"><div class="tr-h"><b>${countering ? 'Counter' : 'Trade'}</b><button class="mini" data-a="tclose" aria-label="Close trade">x</button></div>
+        <div class="tr-body"><div class="tr-rows">
+          <div class="tr-row"><b class="tr-l">You get</b>${rs.map(r => bankCard(r, get[r] || 0, 'tp', 'tm', 'data-k="get"')).join('')}</div>
+          <div class="tr-row"><b class="tr-l">You give</b><div class="tr-sel">${selRow(give, 'give')}</div></div>
+        </div><div class="tr-go col">
+          ${go}
+        </div></div>${note && !note.startsWith('<') ? `<p class="dim">${note}</p>` : note}</div>`);
+    }
+    // Trade offers go to everyone. Each player accepts, declines or counters (and can change it while the
+    // offer is up); the offerer picks a partner from those who said yes. Bars show the answer window and grace.
+    const tw = tr ? tradeWindow(tclock, V) : null;
+    const clock = tw && tw.left != null ? `<div class="tr-clock ${tw.kind}" style="animation-duration:${tw.total}ms;animation-delay:${CLOCK}"></div>` : '';
+    if (tr && me != null) {
+      const cost = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 34, h: 48 })).join('');
+      if (tr.from === me) {
+        const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
+          const r = tr.responses?.[i], c = r === 'counter' && tr.counters?.[i];
+          const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
+          const lab = { yes: 'Yes', no: 'No', ctr: 'Counter', wait: '\u2026' }[st];
+          const can = st === 'yes' || st === 'ctr';
+          return `<button class="who st-${st}" data-a="confirm" data-d="${i}" ${can ? '' : 'disabled'} title="${can ? `Trade with ${esc(nm(i))}` : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
+        }).join('');
+        const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
+        f.push(`<div class="tbox panel offer-out"><b>Your offer</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div>${clock}
+          <div class="who-list">${rows}</div>${anyYes ? '<p class="dim">Pick who to trade with.</p>' : ''}<button class="btn" data-a="tcancel">Cancel</button></div>`);
+      } else {
+        const r = tr.responses?.[me], mine = r === 'counter' && tr.counters?.[me];
+        const canPay = rs.every(x => (hand()[x] || 0) >= (tr.get[x] || 0));
+        f.push(`<div class="tbox panel offer-in"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clock}
+          <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${canPay ? '' : 'disabled'}>Accept</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline">Decline</button><button class="btn${mine ? ' on' : ''}" data-a="counter">Counter</button></div>
+          ${mine ? `<div class="row dim">Your counter: ${cost(mine.get)} <span>for</span> ${cost(mine.give)}</div>` : r ? '<p class="dim">You can change your answer while the offer is up.</p>' : ''}</div>`);
+      }
+    }
+    if (V.phase === 'over') {
+      const res = P.room.ranked && P.room.ranked.result;
+      const rkDelta = i => { const x = res && res[i]; if (!x) return ''; const d = x.after - x.before; return ` <a class="rk-d ${d >= 0 ? 'up' : 'down'}" href="/profile/${encodeURIComponent(x.pid)}" title="Rating">${x.after} <small>${d >= 0 ? '+' : '−'}${Math.abs(d)}</small></a>`; };
+      const rank = V.players.map((p, i) => ({ i, vp: V.players[i].vpTotal ?? (i === me ? V.vpTotal : p.vp) })).sort((a, b) => (b.i === V.winner) - (a.i === V.winner) || b.vp - a.vp);
+      f.push(`<div class="over panel"><h2>${esc(nm(V.winner))} wins!</h2>${rank.map(r => `<div class="row"><span class="b-dot" style="background:${esc(pcol(r.i))}"></span> ${esc(nm(r.i))} <b>${r.vp} ${esc(N('vp'))}</b>${rkDelta(r.i)}</div>`).join('')}${P.room.hostSeat === me ? `<p><button class="btn" data-a="rematch">Rematch (back to lobby)</button></p>` : `<p class="dim">The host can start a rematch.</p>`}</div>`);
+    }
+    // The clock's delay changes every update; the panel is rebuilt (and the delay recomputed) only when something else changed.
+    const h = f.join('');
+    if (el.float.__k !== h) { el.float.__k = h; put(el.float, h.replace(CLOCK, tw && tw.left != null ? `-${((tw.total - tw.left) / 1000).toFixed(2)}s` : '0s')); }
+  }
+
+  // ---------- events ----------
+  const adj = (o, r, d, max) => { o[r] = Math.max(0, Math.min(max ?? 99, (o[r] || 0) + d)); };
+  rootEl.addEventListener('click', e => {
+    if (!alive()) return;
+    if (popK != null && !e.target.closest('.pop,[data-a="pop"]')) { popK = null; render(); }
+    const b = e.target.closest('[data-a]'); if (!b || b.disabled || !V) return;
+    const a = b.dataset.a, d = b.dataset.d, keep = render;
+    switch (a) {
+      case 'drawer': rootEl.classList.toggle('open-' + d); return;
+      case 'bot': return send({ type: 'host.bot', seat: +d });
+      case 'gear': {
+        const on = localStorage.getItem('hx_bankCounts') === '1';
+        return openMenu(b, [{ label: 'Points', onClick: () => togglePoints(b, V) }, { label: on ? `Hide ${N('bank').toLowerCase()} counts` : `Show ${N('bank').toLowerCase()} counts`, onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: 'Home', onClick: () => { location.href = '/'; } }]);
+      }
+      case 'book': return openRules(V);
+      case 'info': return togglePoints(b, V);
+      case 'chatfold': chatOpen = !chatOpen; return render();
+      case 'tab': tab = d; return render(true);
+      case 'rematch': return send({ type: 'lobby.reset' });
+      case 'roll': return send({ type: 'roll' });
+      case 'end': cancelAll(); return send({ type: 'endTurn' });
+      case 'build': mode = mode?.kind === d ? null : { kind: d }; return keep();
+      case 'moveship': mode = mode?.kind === 'move' ? null : { kind: 'move', from: null }; return keep();
+      case 'rconfirm': { const hx = rsel; rsel = null; return hx == null ? keep() : send({ type: 'moveRobber', hex: hx }); }
+      case 'rcancel': rsel = null; return keep();
+      case 'cancel': cancelAll(); return keep();
+      case 'buydev': return send({ type: 'buyDev' });
+      case 'play':
+        if (d === 'yearOfPlenty' || d === 'monopoly') { mode = { kind: d === 'yearOfPlenty' ? 'yop' : 'monopoly' }; pick = { key: '', sel: {} }; return keep(); }
+        return send({ type: 'playDev', card: d });
+      case 'pp': case 'pm': {
+        const tot = +b.dataset.t;
+        const cap = pickFrom === 'hand' ? hand()[d] : pickFrom === 'bank' ? V.bank[d] : 99;
+        if (a === 'pp' && sum(pick.sel) >= tot) return; adj(pick.sel, d, a === 'pp' ? 1 : -1, cap); return keep();
+      }
+      case 'discard': return send({ type: 'discard', cards: { ...pick.sel } });
+      case 'gold': return send({ type: 'chooseGold', cards: { ...pick.sel } });
+      case 'yop': { const c = { ...pick.sel }; mode = null; return send({ type: 'playDev', card: 'yearOfPlenty', cards: c }); }
+      case 'mono': mode = null; return send({ type: 'playDev', card: 'monopoly', res: d });
+      case 'pkcards': return advance(Object.fromEntries(Object.entries(pick.sel).filter(([, n]) => n > 0)));
+      case 'pkopt': { const cp = curPick(), opts = cp.options || V.players.map((_, i) => i).filter(i => i !== me); return advance(oid(opts[+d])); }
+      case 'pop': popK = popK === d ? null : d; return keep();
+      case 'desc': popK = null; return startDesc(descs[+d]);
+      case 'steal': return send({ type: 'steal', victim: +d });
+      case 'skip': return send({ type: 'skip' });
+      case 'wdone': mode = null; return send({ type: 'windowDone' });
+      case 'trade': tradeOpen = true; return keep();
+      case 'tclose': tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; return keep();
+      case 'hsel': {
+        const hs = handSel(); if (!hs) return;
+        const left = (hand()[d] || 0) - (hs.sel[d] || 0);
+        if (left <= 0 || (hs.types && !hs.types.includes(d)) || (hs.total != null && sum(hs.sel) >= hs.total)) return;
+        hs.sel[d] = (hs.sel[d] || 0) + 1; return keep();
+      }
+      case 'hun': { const o = b.dataset.k === 'give' ? pt.give : pick.sel; if (o[d] > 0) o[d]--; return keep(); }
+      case 'dobank3': {
+        const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
+        send({ type: 'bankTrade', give: clean(pt.give), get: clean(pt.get) }); pt = { give: {}, get: {} }; return keep();
+      }
+      case 'tp': case 'tm': { const o = pt[b.dataset.k]; adj(o, d, a === 'tp' ? 1 : -1, b.dataset.k === 'give' ? hand()[d] : 9); return keep(); }
+      case 'dooffer': {
+        const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
+        send({ type: 'offerTrade', give: clean(pt.give), get: clean(pt.get) });
+        pt = { give: {}, get: {} }; tradeOpen = false; return keep();
+      }
+      case 'counter': { // open the trade panel with the offer turned around, ready to edit
+        const tr = V.trade; if (!tr) return;
+        const hd = hand();
+        counterFor = tr.id; tradeOpen = true;
+        pt = { give: Object.fromEntries(Object.entries(tr.get).map(([r, n]) => [r, Math.min(n, hd[r] || 0)])), get: { ...tr.give } };
+        return keep();
+      }
+      case 'docounter': {
+        const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
+        send({ type: 'counterTrade', give: clean(pt.give), get: clean(pt.get) });
+        pt = { give: {}, get: {} }; tradeOpen = false; counterFor = null; return keep();
+      }
+      case 'accept': return send({ type: 'respondTrade', accept: true });
+      case 'decline': return send({ type: 'respondTrade', accept: false });
+      case 'confirm': return send({ type: 'confirmTrade', with: +d });
+      case 'tcancel': return send({ type: 'cancelTrade' });
+    }
+  });
+  let lp = null;
+  rootEl.addEventListener('touchstart', e => { const t = e.target.closest('.tile'); if (t) lp = setTimeout(() => { t.classList.add('lp'); setTimeout(() => t.classList.remove('lp'), 2500); }, 450); }, { passive: true });
+  rootEl.addEventListener('touchend', () => clearTimeout(lp));
+  rootEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el.dice && el.dice.dataset.a) { e.preventDefault(); send({ type: 'roll' }); } });
+  el.form.addEventListener('submit', e => {
+    e.preventDefault(); const i = el.form.querySelector('input'), v = i.value.trim();
+    if (v) { send({ type: 'chat', text: v }); i.value = ''; }
+  });
+  document.addEventListener('keydown', function onKey(e) {
+    if (!alive()) return document.removeEventListener('keydown', onKey);
+    if (!rootEl.isConnected || e.key !== 'Escape') return;
+    if (popK != null) popK = null; else if (tradeOpen) { tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
+    if (V) render();
+  });
+
+  function render(force) {
+    if (!V) return;
+    me = V.you ?? P.you ?? null;
+    if (mode && !canBuildNow()) mode = null;
+    if (pk && me == null) pk = null;
+    descs = [];
+    const hd0 = hand();
+    for (const r in pt.give) pt.give[r] = Math.min(pt.give[r], hd0[r] || 0);
+    if (counterFor != null && (!V.trade || V.trade.id !== counterFor)) { counterFor = null; tradeOpen = false; pt = { give: {}, get: {} }; }
+    // Side first: the log reads its scroll position before anything else is written.
+    const side = renderSide(force);
+    if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
+    renderStatus(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade();
+    board.render(V, ctx().hl);
+  }
+  return { update(payload) { P = payload; P.__rx = Date.now(); if (payload.view && payload.view.phase !== 'robber') rsel = null; V = payload.view; if (V) render(); } };
+}

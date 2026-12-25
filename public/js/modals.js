@@ -1,0 +1,114 @@
+// Rules modal, points popover and dropdown menu. CSS is injected once.
+import { N, t } from '/shared/names.js';
+import { VARIANTS } from '/shared/constants.js';
+import { MODULE_LIST } from '/shared/mods/index.js';
+import { rulebookTabs, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
+import { glyph } from './glyph.js';
+import { uiIcon } from './icons.js';
+
+const ic = (n, s = 18) => { try { return uiIcon(n, s) || ''; } catch { return ''; } };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const CSS = `
+.mdl-back{position:fixed;inset:0;z-index:50;background:rgba(18,12,6,.65);display:flex;align-items:center;justify-content:center;padding:14px}
+.mdl{background:#efe3c8;border:2px solid #3b2f22;border-radius:12px;width:min(900px,100%);height:min(640px,92vh);display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden;color:#3b2f22}
+.mdl-top{display:flex;align-items:center;gap:6px;background:#2a2118;padding:8px 10px;overflow:hidden}
+.mdl-tabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#6b5a44 transparent}
+.mdl-tab{font:inherit;white-space:nowrap;border:1px solid transparent;background:none;color:#d9c9a5;padding:6px 12px;border-radius:7px 7px 0 0;cursor:pointer}
+.mdl-tab.on{background:#efe3c8;color:#3b2f22;font-weight:bold}
+.mdl-x{font:inherit;background:#efe3c8;border:2px solid #fff;border-radius:50%;color:#3b2f22;cursor:pointer;min-width:44px;min-height:44px;justify-content:center;align-items:center;display:flex;flex:none}.mdl-tab,.mdl-nav button{min-height:44px}
+.mdl-body{display:flex;flex:1;min-height:0}
+.mdl-nav{width:210px;flex:none;background:#e4d3ad;border-right:1px solid #b9a578;overflow-y:auto;padding:8px 0}
+.mdl-nav button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;font:inherit;background:none;border:0;padding:8px 14px;cursor:pointer;color:#3b2f22}
+.mdl-nav button.on{background:#efe3c8;font-weight:bold;box-shadow:inset 3px 0 #a4161a}
+.mdl-main{flex:1;overflow-y:auto;padding:16px 22px}
+.mdl-main h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:1.3rem}
+.mdl-main p,.mdl-main li{margin:.4em 0}
+.mdl-main ul{padding-left:20px}
+.mdl-credit{margin-top:2em!important;font-size:.75rem;opacity:.6}
+@media(max-width:640px){.mdl-body{flex-direction:column}.mdl-nav{width:auto;display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid #b9a578;padding:0}.mdl-nav button{white-space:nowrap;width:auto}}
+.pts{position:fixed;z-index:60;background:#efe3c8;border:1px solid #3b2f22;border-radius:10px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);min-width:210px;max-width:290px;color:#3b2f22;font-size:.92rem}
+.pts b.h{display:block;margin-bottom:6px;font-size:1rem}
+.pts .r{display:flex;align-items:center;gap:8px;padding:3px 0}.pts .r span{flex:1}.pts .r em{font-style:normal;font-weight:bold;color:#a4161a}
+.pts .x{margin-top:6px;padding-top:6px;border-top:1px dashed #b9a578;font-size:.85rem}
+.dd{position:fixed;z-index:60;background:#efe3c8;border:1px solid #3b2f22;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5);min-width:150px;padding:4px;display:flex;flex-direction:column}
+.dd button{font:inherit;text-align:left;background:none;border:0;padding:8px 12px;border-radius:5px;cursor:pointer;color:#3b2f22}
+.dd button:hover{background:#e4d3ad}.dd button.danger{color:#a4161a}
+`;
+function css() { if (document.getElementById('mdl-css')) return; const s = document.createElement('style'); s.id = 'mdl-css'; s.textContent = CSS + RULEBOOK_CSS; document.head.append(s); }
+
+export function openRules(V, startTab) {
+  css();
+  const all = rulebookTabs(V);
+  let tab = startTab && all.some((x) => x[0] === startTab) ? startTab : 'base', sec = 0;
+  const back = document.createElement('div'); back.className = 'mdl-back';
+  const prev = document.activeElement;
+  const close = () => { back.remove(); document.removeEventListener('keydown', key); prev?.focus?.(); };
+  const key = (e) => {
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return;
+    const f = [...back.querySelectorAll('button')]; if (!f.length) return;
+    const a = document.activeElement, i = f.indexOf(a);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+  };
+  const draw = () => {
+    const [, , pages, ctx] = all.find((x) => x[0] === tab);
+    if (sec >= pages.length) sec = 0;
+    const pg = pages[sec] || {};
+    back.innerHTML = `<div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-h" tabindex="-1"><div class="mdl-top"><div class="mdl-tabs">${all.map(([id, l]) => `<button class="mdl-tab${id === tab ? ' on' : ''}" data-tab="${esc(id)}">${esc(l)}</button>`).join('')}</div><button class="mdl-x" aria-label="Close" title="Close">${ic('close', 22) || '&times;'}</button></div>
+    <div class="mdl-body"><nav class="mdl-nav">${pages.map((p, k) => `<button data-sec="${k}" class="${k === sec ? 'on' : ''}">${glyph(p.g, 22)}<span>${esc(t(p.title))}</span></button>`).join('')}</nav><div class="mdl-main"><h3 id="mdl-h">${glyph(pg.g, 30)} ${esc(t(pg.title || ''))}</h3>${renderPage(pg, ctx)}<p class="mdl-credit">Some symbols: game-icons.net (Lorc, Delapouite, Sbed, Faithtoken), CC BY 3.0.</p></div></div></div>`;
+  };
+  // Keep the open tab in view in the tab strip (it scrolls sideways when every expansion is listed).
+  const showTab = () => { const strip = back.querySelector('.mdl-tabs'), on = back.querySelector('.mdl-tab.on'); if (strip && on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - 40); };
+  back.addEventListener('click', (e) => {
+    if (e.target === back || e.target.closest('.mdl-x')) return close();
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; sec = 0; draw(); showTab(); return; }
+    const sb = e.target.closest('[data-sec]'); if (sb) { sec = +sb.dataset.sec; draw(); back.querySelector('.mdl-main').scrollTop = 0; }
+  });
+  document.addEventListener('keydown', key);
+  draw(); document.body.append(back); back.querySelector('.mdl-x')?.focus({ preventScroll: true });
+  showTab();
+}
+
+function place(pop, anchor) {
+  const r = anchor.getBoundingClientRect();
+  document.body.append(pop);
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = Math.min(Math.max(8, r.left), innerWidth - w - 8);
+  let y = r.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+let openPop = null;
+function dismissable(pop, anchor) {
+  openPop?.close();
+  const off = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => { pop.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', key); if (openPop && openPop.pop === pop) openPop = null; };
+  setTimeout(() => document.addEventListener('pointerdown', off, true));
+  document.addEventListener('keydown', key);
+  openPop = { pop, close };
+}
+
+export function togglePoints(anchor, V) {
+  css();
+  if (openPop && openPop.pop.classList.contains('pts')) { openPop.close(); return; }
+  const v = V.config.variants || {}, m = V.config.modules;
+  const row = (i, l, n) => `<div class="r">${ic(i, 18)}<span>${esc(l)}</span><em>+${n}</em></div>`;
+  const rows = modulePoints(V);
+  const extra = rows.map((r) => `<div class="r">${glyph(r.g, 20)}<span>${esc(t(r.label))}</span><em>${esc(r.vp)}</em></div>`).join('') +
+    MODULE_LIST.filter((i) => m[i.id] && i.vp != null && typeof i.points !== 'function').map((i) => `<div class="x"><b>${esc(N(i.id))}</b>: ${esc(t(i.text || ''))}</div>`).join('');
+  const pop = document.createElement('div'); pop.className = 'pts';
+  pop.innerHTML = `<b class="h">Reach ${esc(V.vpTarget)} ${N('vp')} to win</b>${row('settlement', N('settlement'), 1)}${row('city', N('city'), 2)}${V.devEnabled !== false ? row('vpCard', N('victoryPoint'), 1) : ''}${row('longestRoad', N('longestRoad'), 2)}${V.devEnabled !== false ? row('soldier', N('largestArmy'), 2) : ''}${v.harbormaster ? row('ship', t(VARIANTS.harbormaster.label), 2) : ''}${extra}`;
+  place(pop, anchor); dismissable(pop, anchor);
+}
+
+export function openMenu(anchor, items) {
+  css();
+  const pop = document.createElement('div'); pop.className = 'dd';
+  for (const it of items) {
+    const b = document.createElement('button'); b.textContent = it.label; if (it.danger) b.className = 'danger';
+    b.onclick = () => { openPop?.close(); it.onClick?.(); };
+    pop.append(b);
+  }
+  place(pop, anchor); dismissable(pop, anchor);
+}

@@ -1,0 +1,9 @@
+# One-click always-on hosting on Render's free tier: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: tradefolk
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /api/info

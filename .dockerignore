@@ -1,0 +1,8 @@
+data
+.git
+test
+*.pdf
+docs/rulebooks
+catanai
+node_modules
+.DS_Store

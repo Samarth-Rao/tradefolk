@@ -1,0 +1,82 @@
+// Offline practice: the whole engine + bots run in the browser. Saved to localStorage so you can resume.
+import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '/shared/engine.js';
+import { botAction, DEFAULT_BOT } from '/shared/bot.js';
+import { PLAYER_COLORS } from '/shared/constants.js';
+import { decisionKey, timeLimit, deadline } from '/shared/timers.js';
+import { tradeTick, holdCancel } from '/shared/trade-clock.js';
+import { mountGame } from './game.js';
+
+const KEY = 'hx_practice';
+const BOT_NAMES = ['Ada', 'Brom', 'Cass', 'Dov', 'Eli', 'Fen', 'Gus'];
+
+export const hasSavedPractice = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return !!(s && s.phase !== 'over'); } catch { return false; } };
+
+export function startPractice(root, { name, bots, config, resume, toast, level = DEFAULT_BOT }) {
+  let s = null;
+  if (resume) { try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; } }
+  if (!s) {
+    const players = [{ name: name || 'Player', color: PLAYER_COLORS[0].hex }];
+    for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + BOT_NAMES[i], color: PLAYER_COLORS[i + 1].hex, isBot: true });
+    s = createGame(config, players);
+  }
+  window.__hx = s; // handy for debugging in the console
+  const gameId = 'practice:' + Date.now().toString(36); // keeps SamBot's per-game memory apart
+  const chat = [];
+  let dead = false, timer = null;
+  const room = () => ({ id: 'PRACTICE', hostSeat: 0, config: s.config, started: true, chat,
+    seats: s.players.map((p, i) => ({ seat: i, name: p.name, color: p.color, isBot: i > 0, connected: true })) });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* quota */ } };
+  let clk = { key: null, start: Date.now() };
+  const timerInfo = () => {
+    const key = decisionKey(s); if (key !== clk.key) clk = { key, start: Date.now() };
+    const total = timeLimit(s, s.config.timer ?? 'normal');
+    return total ? { endsAt: clk.start + total, total, now: Date.now() } : null;
+  };
+  const render = () => { if (!dead) api.update({ room: room(), you: 0, view: viewFor(s, 0), timer: timerInfo() }); };
+  const tclock = {};
+  const expiry = setInterval(() => {
+    if (dead) return clearInterval(expiry);
+    if (s.phase === 'over') return;
+    let moved = false;
+    // Trade offers: silent players are declined, and an offer nobody wants is withdrawn after a grace period.
+    for (const [p, a] of tradeTick(tclock, s)) if (!applyAction(s, p, a).error) moved = true;
+    // The game never waits forever: your default move when time runs out (or after the safety net with timers off).
+    timerInfo();
+    const lim = deadline(s, s.config.timer ?? 'normal');
+    if (lim && Date.now() >= clk.start + lim && whoMustAct(s).includes(0)) {
+      const fb = fallbackAction(s, 0); if (fb && !applyAction(s, 0, fb).error) moved = true;
+    }
+    if (moved) { save(); render(); schedule(); }
+  }, 1000);
+  const send = (a) => {
+    if (a.type === 'chat') { chat.push({ seat: 0, name: s.players[0].name, text: String(a.text).slice(0, 300), ts: Date.now() }); render(); return; }
+    if (a.type === 'lobby.reset') { localStorage.removeItem(KEY); location.href = '/practice'; return; }
+    if (a.type.startsWith('host.') || a.type.startsWith('lobby.')) return;
+    const r = applyAction(s, 0, a);
+    if (r.error) toast(r.error);
+    save(); render(); schedule();
+  };
+  const api = mountGame(root, { send, toast });
+  function schedule() {
+    if (timer || dead) return;
+    timer = setTimeout(() => { timer = null; step(); }, 550);
+  }
+  function step() {
+    if (dead || s.phase === 'over') return;
+    // With a trade offer open, bots that still owe an answer go before the one who made it.
+    const who = whoMustAct(s), tr = s.phase === 'main' && s.trade;
+    const p = (tr ? who.filter((i) => i !== tr.from).concat(who.includes(tr.from) ? [tr.from] : []) : who).find((i) => i !== 0);
+    if (p === undefined) return;
+    let r = { error: 'none' };
+    try {
+      const a = botAction(viewFor(s, p), p, level, { gameId });
+      const held = a && a.type === 'cancelTrade' && holdCancel(tclock, s, p); // answers can still change
+      if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
+      if (a) r = applyAction(s, p, a);
+    } catch (e) { console.error(e); }
+    if (r.error) { const fb = fallbackAction(s, p); if (fb) applyAction(s, p, fb); }
+    save(); render(); schedule();
+  }
+  render(); schedule();
+  return { stop() { dead = true; clearTimeout(timer); clearInterval(expiry); } };
+}
