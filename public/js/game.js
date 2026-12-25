@@ -56,12 +56,12 @@ const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
 export function mountGame(rootEl, { send, toast }) {
   rootEl.classList.add('hx-game');
-  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="Menu" aria-label="Menu">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="Rules" aria-label="Rules">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="Points" aria-label="Points">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><div class="g-dice"></div><div class="g-stat"></div></div></main>
+  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="Menu" aria-label="Menu">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="Rules" aria-label="Rules">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="Points" aria-label="Points">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="Chat">${uiIcon('chat', 16)}<span>Chat</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="Say..." aria-label="Chat message"><button aria-label="Send">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="Players and log">${uiIcon('cards', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
   let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = 0, tradeOpen = false, sideSig = null;
@@ -73,6 +73,7 @@ export function mountGame(rootEl, { send, toast }) {
   let popK = null, pick = { key: '', sel: {} }, pickFrom = null, pickTotal = null, pickTypes = null, trayH = '', pk = null, descs = [];
   let pt = { give: {}, get: {} };
   let counterFor = null; // id of the offer being countered in the trade panel
+  let heardOffer = null; // id of the last incoming offer, so its arrival cue plays once
   const tclock = {}; // this screen's copy of the trade clock, for the countdown bars
   const board = createBoard(el.board, { onClick: c => onBoard(c) });
 
@@ -601,7 +602,14 @@ export function mountGame(rootEl, { send, toast }) {
       } else {
         const r = tr.responses?.[me], mine = r === 'counter' && tr.counters?.[me];
         const canPay = rs.every(x => (hand()[x] || 0) >= (tr.get[x] || 0));
-        f.push(`<div class="tbox panel offer-in"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clock}
+        // A new offer slides in with a short lantern glow (once per offer) and is read out to screen readers.
+        const fresh = heardOffer !== tr.id;
+        if (fresh) {
+          heardOffer = tr.id;
+          const words = o => Object.entries(o || {}).filter(([, n]) => n).map(([x, n]) => `${n} ${N(x, n)}`).join(', ');
+          el.say.textContent = `${nm(tr.from)} offers ${words(tr.give)} for ${words(tr.get)}.`;
+        }
+        f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clock}
           <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${canPay ? '' : 'disabled'}>Accept</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline">Decline</button><button class="btn${mine ? ' on' : ''}" data-a="counter">Counter</button></div>
           ${mine ? `<div class="row dim">Your counter: ${cost(mine.get)} <span>for</span> ${cost(mine.give)}</div>` : r ? '<p class="dim">You can change your answer while the offer is up.</p>' : ''}</div>`);
       }

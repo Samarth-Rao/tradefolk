@@ -384,9 +384,15 @@ export const botLabel = (id) => (BOT_PRESETS.find((l) => l.id === id) || BOT_LEV
 // opts.gameId: a stable id per game, so SamBot's per-game memory never mixes two games.
 export function botAction(view, p, level = 'normal', opts = {}) {
   if (!view || view.phase === 'over') return null;
-  const key = p + ':' + view.turn;
+  // Moves this turn, per game and seat: one server runs many rooms, and their counts must not mix.
+  const pre = `${opts.gameId ?? ''}|${p}|`;
+  const key = pre + view.turn;
   let st = counts.get(key);
-  if (!st) { for (const k of counts.keys()) if (k.startsWith(p + ':')) counts.delete(k); st = { n: 0 }; counts.set(key, st); }
+  if (!st) {
+    for (const k of counts.keys()) if (k.startsWith(pre)) counts.delete(k);
+    if (counts.size > 4000) for (const k of [...counts.keys()].slice(0, 1000)) counts.delete(k); // games that ended
+    st = { n: 0 }; counts.set(key, st);
+  }
   if (st.n >= 30) {
     st.n++;
     if (view.phase === 'window') return { type: 'windowDone' };

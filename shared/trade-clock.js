@@ -32,11 +32,16 @@ export function tradeTick(clock, s, now = Date.now()) {
   return [];
 }
 
-/** True when a bot withdrawing its own offer should wait: nobody has said yes, but answers can still change. */
-export function holdCancel(clock, s, p, now = Date.now()) {
+/** True when a bot withdrawing its own offer should wait: nobody has said yes, but answers can still change.
+ *  isBot(seat) says who is a bot (the server passes its seats; the default reads the game's players). */
+export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.players[i]?.isBot) {
   const st = sync(clock, s, now);
   if (!st || st.tr.from !== p || st.yes) return false;
-  return st.pending.length > 0 || now - clock.doneAt < TRADE_GRACE_MS;
+  if (st.pending.length) return true;
+  // The grace period lets a person turn a decline into an accept. Bots never change an answer,
+  // so when everyone else is a bot there is nothing to wait for.
+  const people = s.players.some((_, i) => i !== p && !isBot(i));
+  return people && now - clock.doneAt < TRADE_GRACE_MS;
 }
 
 /** For the screen: which window is running and how much of it is left, in ms. */

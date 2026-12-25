@@ -84,6 +84,21 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   ok('trade clock: auto-decline, grace, held cancels');
 }
 
+{ // a bot's cancel skips the grace period when only bots could answer
+  const s = mainPhase(), me = s.current, clock = {}, t = 1000;
+  s.players.forEach((pl) => { pl.isBot = true; });
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  const others = [0, 1, 2, 3].filter((i) => i !== me);
+  act(s, others[0], { type: 'respondTrade', accept: false });
+  assert.equal(holdCancel(clock, s, me, t), true, 'still waits for bots that have not answered');
+  for (const i of others.slice(1)) act(s, i, { type: 'respondTrade', accept: false });
+  assert.equal(holdCancel(clock, s, me, t + 10), false, 'all bots said no: the cancel goes through at once');
+  const botsBut1 = (i) => i !== others[1]; // seat others[1] is a person
+  assert.equal(holdCancel(clock, s, me, t + 20, botsBut1), true, 'a person who said no can still change it');
+  assert.equal(holdCancel(clock, s, me, t + 10 + TRADE_GRACE_MS, botsBut1), false, 'until the grace period ends');
+  ok('trade clock: no grace hold at an all-bot table');
+}
+
 { // 7-8 player targets
   const base = normalizeConfig({}), kn = normalizeConfig({ modules: { knights: true } }), ex = normalizeConfig({ modules: { explorers: true } });
   assert.deepEqual([4, 6, 7, 8].map((k) => defaultVpTarget(base, k)), [10, 10, 9, 8]);

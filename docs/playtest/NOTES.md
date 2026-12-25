@@ -40,7 +40,7 @@ Condensed findings from the 2026-12-23 playtests (accessibility, first-time, mul
 - Rolling 7 with Robber locked shows nothing.
 - Setup round 2 says "Place a City" without explanation.
 - Bot Brom log lines show a blank name.
-- Incoming trade is a small icon-only card: no sound, flash or "to you" text.
+- Incoming trade is a small icon-only card: no sound, flash or "to you" text. (2026-12-25: now slides in with a short glow and is read out to screen readers; still no sound.)
 - Sender trade modal: greyed Bank tab, close X drawn as a tab, unnamed icons, no owned counts.
 - Trade Confirm is tiny; the accepter gets no "waiting" note.
 - Start Game disabled with no reason; below the fold with Knights options.

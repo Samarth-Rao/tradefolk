@@ -199,7 +199,7 @@ function kickBots(room) {
       let a = null;
       try { a = botAction(viewFor(room.game, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId }); } catch (e) { console.error('bot', e); }
       if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
-      if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p)) return; // answers can still change
+      if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot)) return; // answers can still change
       let r = a ? ranked.apply(room, p, a, applyAction) : null;
       if (!r || r.error) {
         if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
