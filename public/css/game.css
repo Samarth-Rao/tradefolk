@@ -339,8 +339,8 @@ body.in-game{overflow:hidden}
 .over .rk-d{margin-left:8px;font-weight:700;text-decoration:none;color:#3a2a14;font-variant-numeric:tabular-nums}
 .over .rk-d small{font-size:12px;margin-left:2px}.over .rk-d.up small{color:#2f7a2f}.over .rk-d.down small{color:#a83a2a}
 .tray .tr-h .mini{min-height:0;height:24px;width:24px;padding:0;line-height:1}
-/* a bot's offer closes after about 6 seconds */
-.tr-clock{height:4px;border-radius:2px;background:#a8763a;margin:6px 0 4px;transform-origin:left;animation:tr-clock 6s linear forwards}
+/* the answer window for a trade offer (the real length is set inline from shared/trade-clock.js) */
+.tr-clock{height:4px;border-radius:2px;background:#a8763a;margin:6px 0 4px;transform-origin:left;animation:tr-clock 10s linear forwards}
 .tr-clock.grace{background:#8a8a8a}
 /* trade offers: answers and picking a partner */
 .offer-in.arrive{animation:offer-in .45s ease-out,offer-glow 1.1s ease-out .2s 2}

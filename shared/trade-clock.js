@@ -6,7 +6,7 @@
 // become an accept), then it is withdrawn. If anyone accepted or countered, the offer stays until
 // the player who made it picks a partner or cancels.
 
-export const TRADE_ANSWER_MS = 6000;
+export const TRADE_ANSWER_MS = 10000;
 export const TRADE_GRACE_MS = 3000;
 
 const answered = (r) => r === 'accept' || r === 'counter';

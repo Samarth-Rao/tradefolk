@@ -120,8 +120,8 @@ SamBot (`shared/sambot/`) is an optional add-on: the public repo ships without i
 and Hard from the Classic bots.
 
 - **Levels 1 to 10 (SamBot).** A learned model with a short search over its own turn. It counts cards,
-  makes trade offers to everyone at the table and answers theirs. An offer stays open about 6 seconds (3 once someone has
-  accepted). Easy, Medium, Hard and Expert are Levels 3, 7, 10 and Max for now; change `BOT_PRESETS` in `shared/bot.js` after playtesting.
+  makes trade offers to everyone at the table and answers theirs. Anyone who hasn't answered an offer after 10 seconds declines it.
+  Once everyone has said no, the offer stays up 3 more seconds in case someone changes their mind. Easy, Medium, Hard and Expert are Levels 3, 7, 10 and Max for now; change `BOT_PRESETS` in `shared/bot.js` after playtesting.
   SamBot plays every expansion. Any expansion choice it has no answer for goes to Classic Hard.
 - **Max.** SamBot's strongest setting: it plays only to win and trades harder (at most 4 offers a turn). The lobby's Expert
   button picks it. In ranked games every SamBot level is told the players' ratings.
