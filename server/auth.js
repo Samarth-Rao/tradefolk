@@ -14,6 +14,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { nameOk, NAME_REFUSED } from './name-filter.js';
 import { allow, clientIp, isHttps, originOk, cleanText, retryAfter } from './security.js';
 
 export const PROVIDERS = {
@@ -124,7 +125,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
     const key = provider + ':' + profile.sub;
     let a = accounts[byLogin.get(key)];
     if (!a) {
-      a = { id: rand(9), provider, sub: profile.sub, name: cleanText(profile.name, NAME_MAX) || 'Player', created: Date.now(), seen: Date.now() };
+      a = { id: rand(9), provider, sub: profile.sub, name: (nameOk(cleanText(profile.name, NAME_MAX)) && cleanText(profile.name, NAME_MAX)) || 'Player', created: Date.now(), seen: Date.now() };
       accounts[a.id] = a; byLogin.set(key, a.id);
     }
     save();
@@ -205,6 +206,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
       const b = await readBody(req).catch(() => ({}));
       const name = cleanText(b.name, NAME_MAX);
       if (!name) return json(res, 400, { error: 'empty name' }), true;
+      if (!nameOk(name)) return json(res, 400, { error: NAME_REFUSED }), true;
       a.name = name; save();
       return json(res, 200, { account: publicAccount(a) }), true;
     }

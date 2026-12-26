@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
+import { nameOk, NAME_REFUSED } from './server/name-filter.js';
 import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { N, SITE } from './shared/names.js';
@@ -59,7 +60,9 @@ function newId() {
     if (!rooms.has(s)) return s;
   }
 }
-const cleanName = (n, d) => cleanText(n, 20) || d;
+const cleanName = (n, d) => { const c = cleanText(n, 20); return c && nameOk(c) ? c : d; };
+const badName = (n) => !nameOk(cleanText(n, 20)); // refused with a message where the person can pick another
+const acctName = (acct, d) => cleanName(acct?.name, d);
 // Names at one table are unique, so a log line always means one player: a repeat gets a number ("Sam 2"), and so does
 // a name that is only a joining word of the log. Their spaces are no-break spaces, which look the same but keep a name
 // such as "Dances with Wolves" in one piece when SamBot reads "trades ... with ... for ..." (shared/sambot/tracker.js).
@@ -328,7 +331,7 @@ function serverAction(room, seat, a) {
     if (!s.isBot && room.game) ranked.onBotTakeover(room, a.seat);
     s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
   }
-  if (t === 'lobby.name') { room.seats[seat].name = uniqueName(room, cleanName(a.name, room.seats[seat].name), seat); return { ok: true }; }
+  if (t === 'lobby.name') { if (badName(a.name)) return { error: NAME_REFUSED }; room.seats[seat].name = uniqueName(room, cleanName(a.name, room.seats[seat].name), seat); return { ok: true }; }
   if (t === 'lobby.color') {
     if (room.game) return { error: 'started' };
     if (!COLORS.includes(a.color)) return { error: 'bad color' };   // colours are drawn into the board's SVG: only the palette
@@ -367,7 +370,7 @@ function serverAction(room, seat, a) {
   if (t === 'lobby.start') {
     if (room.seats.length < 2 || room.seats.length > 8) return { error: 'need 2-8 seats' };
     const rerr = ranked.lobbyCheck(room); if (rerr) return { error: rerr };
-    room.seats.forEach((s, i) => { s.name = uniqueName(room, s.name, i); }); // rooms saved before names were unique
+    room.seats.forEach((s, i) => { s.name = uniqueName(room, cleanName(s.name, 'Player ' + (i + 1)), i); }); // rooms saved before names were checked
     try { room.game = createGame(room.config, room.seats.map(s => ({ name: s.name, color: s.color, isBot: s.isBot }))); }
     catch (e) { console.error(e); return { error: 'could not create game: ' + e.message }; }
     room.gameId = room.id + ':' + Date.now().toString(36); // keeps SamBot's per-game memory apart
@@ -492,16 +495,17 @@ const server = http.createServer(async (req, res) => {
       if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl() });
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {
+        const b = await body(req);
+        if (badName(b.name)) return send(res, 400, { error: NAME_REFUSED }); // before the limit, so trying another name costs nothing
         if (!allow('createRoom', ip)) return tooMany(res, 'createRoom', ip, 'too many new rooms, wait a few minutes');
         const mine = lobbiesByIp.get(ip);
         if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game) mine.delete(id); }
         if (mine && mine.size >= MAX_LOBBIES_PER_IP) return send(res, 429, { error: 'you have too many rooms waiting to start' });
         if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'the server is full right now, try again later' });
-        const b = await body(req);
         const acct = auth.accountOf(req);
         const id = newId();
         const room = { id, seats: [], config: defConfig(), game: null, chat: [], updated: Date.now() };
-        const seat = addSeat(room, cleanName(b.name, acct?.name || 'Host'), false);
+        const seat = addSeat(room, cleanName(b.name, acctName(acct, 'Host')), false);
         lastSeen.set(room.seats[seat], Date.now());
         if (acct) room.seats[seat].acct = acct.id;
         if (b.profile) ranked.attachProfile(room.seats[seat], b.profile, req);
@@ -523,6 +527,7 @@ const server = http.createServer(async (req, res) => {
         if (s >= 0) { if (b.name) room.seats[s].name = uniqueName(room, cleanName(b.name, room.seats[s].name), s); broadcast(room); return send(res, 200, { token: room.seats[s].token, seat: s }); }
         if (room.game) return send(res, 403, { error: 'game already started' });
         if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
+        if (badName(b.name)) return send(res, 400, { error: NAME_REFUSED });
         if (room.pass) {
           if (!allow('roomPass', ip + ':' + room.id)) return tooMany(res, 'roomPass', ip + ':' + room.id, 'too many password tries, wait a minute');
           if (!(await passOk(room, b.password))) return send(res, 403, { error: b.password ? 'Wrong password' : 'This table needs a password', locked: true });
@@ -530,7 +535,7 @@ const server = http.createServer(async (req, res) => {
           if (room.game) return send(res, 403, { error: 'game already started' });
           if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
         }
-        const seat = addSeat(room, cleanName(b.name, acct?.name || 'Player ' + (room.seats.length + 1)), false);
+        const seat = addSeat(room, cleanName(b.name, acctName(acct, 'Player ' + (room.seats.length + 1))), false);
         if (acct) room.seats[seat].acct = acct.id;
         if (b.profile) { const pr = ranked.attachProfile(room.seats[seat], b.profile, req); if (pr.error && room.ranked) { room.seats.pop(); return send(res, 403, { error: pr.error }); } }
         broadcast(room);

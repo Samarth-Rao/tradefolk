@@ -1,0 +1,79 @@
+# Words that player names may not contain. CONTENT WARNING: slurs and swearing in many languages, kept only to block them.
+# Used by server/name-filter.js, on the server only. Better too strict than too lax. Sections:
+#   any     blocked anywhere in a name, spaces and disguises removed
+#   edge    blocked at the start or end of a word
+#   word    blocked as a whole word (or with -s, -es, -ed, -er, -ing, -y)
+#   native  as typed, for other scripts and accented words: blocked anywhere
+#   nativeword  the same, as whole words only
+#   allow   innocent words that would be caught (whole words, or whole runs for "allowany")
+
+[any]
+fuck fck fvck phuck motherf mofo shit bullsh cunt bitch biatch slut nigger nigga nigg niglet nigro faggot fagot asshole arsehole asslick assfuck asswipe
+asshat dumbass jackass fatass badass bigass kissmyass pussy pussies penis vagina vulva dildo blowjob handjob rimjob footjob boobjob jizz cumshot cumslut
+cumdump creampie gangbang bukkake bollock masturbat fapping orgasm ejacul clitor scrotum testicle ballsack nutsack ballsdeep deeznuts deepthroat threesome
+foreskin smegma queef molest pedophil paedophil pedofil paedo rapist incest bestiality zoophil hentai futanari lolicon shotacon hitler heilh siegheil nazism
+neonazi holocaust gestapo auschwitz whitepower whitepride kukluxklan 1488 sixmillion gasthejew killjew killalljew killblack killgay binladen alqaeda tranny
+trannie shemale ladyboy retard spastic mongoloid lesbo beaner wetback raghead towelhead cameljockey sandnig pikey gypo golliwog jigaboo porchmonkey
+junglebunny zipperhead slanteye chingchong halfbreed whitetrash killyourself killurself hangyourself selfharm cocaine methhead cokehead milf dilf gilf bdsm
+hooker prostitut stripper escortgirl onlyfan suckmy suckadick eatmyass sexslave sexy sexual sextape cybersex analsex oralsex buttsex buttplug butthole
+buttfuck camgirl xvideo xhamster redtube hijodeputa hijueputa hijaputa putamadre putita putona gilipoll cojone pendej chingad chingat culiao mamahuev mamaguev
+maricon marica conchatumadre conchetumare carajo pinche zorra follar follada malparid gonorrea mierda cabron boludo pelotud soplapoll tetona putain encul
+connard connasse salope batard bougnoul youpin negress pouffiasse branleu couille tapette pédé fdp suceuse scheisse scheiss arschloch arschfick fotze
+hurensohn wichser wichsen schwuchtel missgeburt schlampe muschi kanake drecksau ficken ficker fickdich titten caralho porra foder fodase fodasse buceta
+boceta viado piroca punheta arrombad cuzao filhodaputa filhadaputa merda desgraca xoxota siririca xereca cazzo vaffancul stronz puttana coglion pompin figadi
+frocio frocia ricchion bastard mignott zoccola negher klootzak kutwijf kankerlijer kankerhoer godverdomme neuken flikker mongool tyfus hoerenzoon teringlijer
+kurwa kurwy pierdol pierdal jebac jebany jebie pizda pizdu dziwka skurwys spierdal wypierdal ciota zajeb blyat blyad bliat pizdec mudak pidor pidar
+pidoras zalupa cyka yebat nahui nahuy nahuj dolboeb gondon ublyud orospu siktir sikerim sikeyim amcik yarrak yarak gotveren pezeveng pustt madarchod maderchod
+behenchod bhenchod bahenchod benchod chutiy chootiy bhosdi bhosad bhosda gaand harami haramzad jhaat randwa sharmut sharmout sharmoot kosomak kosommak kusumak
+kosomk manyak manyouk zebbi puki pukimak kontol memek ngentot jancok bangsat bajingan pepek putangina tangina putanginamo tarantado pokpok kantot kantut ditme
+helvete fittan fitta kuksug knulla knull horunge javlar jävla rovhull kusse perkele vittu saatana kyrpa faszom kurva picsa bazdmeg basszameg muie futut
+futui labagiu jebat mrdat jebem pička kurac malaka gamoto gamimeno poutana arxidi ssibal shibal sibal gaesaekki byungsin jiral chinko chinpo yariman caonima
+sharbi wocao diunei diulei pukgai fuking fuker fukin fukyou fukoff crackhead crackwhore bendover mikehunt mikehawk hughjass jennytalia moelester dixienormus
+ligma suicide heroinaddict nazis bignazi nohomo homofag porno pornst pornhub
+cumlord cumdumpster
+
+[edge]
+ass cock dick cum cums twat wank fag fags fagg dyke paedo tits titty titties tities boobs kkk chink gook kike spick pakis horny nudes sex sexx bugger
+bastard hoe puto putes salaud queer wog schwanz arsch neger jew jews gipsy kut pik kanker cul zob pen1s stoner crack suka huy xuy huya blya bitch hamas
+terrorist genocid murder jihadi pisser porn whore boner
+
+[word]
+ass a55 asses arse cock cocks dick dicks cum tit tits rape rapes anal anus sex sexe porno pron hoe thot thots dyke dykes homos fag fags gay3 lez lezzo coon
+coons chink chinks gook gooks kike kikes spic spics wop gringo kraut paki jap japs nip nips tard tards spaz mong tranny sambo gyppo goy abo abos boong bj hj
+bdsm nsfw milf thc lsd mdma ketamine opium fentanyl xanax coke meth weed joint blunt bong crackpipe kys kms ntm fdp tmtc pd pédé pede conne cona cono pija
+pinga pene penes concha coger cojer joder jode chupa chupame puta puto putas putos teta tetas culo culos cu cus rola pau pica pika fode foda bicha corno vadia
+piranha cadela fica figa tette sega troia froci negro negra negros kut lul pik hoer tyf tering flikker kanker suka sucz cipa cip dupa huj cwel zyd blya bla
+huy xuy zhid hohol khokhol churka manda sik sikik aq bsdk lund lawda land chod chodu gandu gaandu chamar bhangi kutta kutti saala kuss kus zib neek khawal
+kontol babi anjing asu pantek titi puke pekpek bobo buoi dcm dkm vcl clgt dmm fitta kuken pikk hitler adolf himmler goebbels goering mengele stalin polpot
+heil sieg kkk fuk amina hora ebal ebat semen sperm merde nique geci buzi curva verga huora luder lodu lauda lavda perek ahba skata mouni chinga jebi chuj
+raping fetish erection bondage picka kahpe ibne gavat kuso manko jiba shabi gago neger dume diteme burat fitte fasz kokot pizde concheto redskin suicid culero
+minchia kimak cipka heroin bite pute polla prick isis hure coño pito chatte fick simp gand chocho votze kont chut jihad lynch vape naked nude boob raped nazi
+hoes penor turd incel sexi piss klux pedo cuck amk dago homo
+pula nutte anuses
+
+[native]
+хуй хуе хуё хуя хуи хую пизд ебать ебат ебан ебал ебуч ебло ебла еблан уеб уёб заеб заёб выеб выёб ёбан поеб наеб отъеб бляд блят муда мудо пидор пидар пидр
+педик гандон гондон шлюх залуп дроч сучк сучар ублюд хохл чурк черножоп нигер нигг гитлер нацист долбо жоп срать говн манда целк минет порно секс изнасил
+педофил суицид курва пізд єбат їбат підар довбо кацап жидв йоб 傻逼 傻屄 傻b 煞笔 操你 肏 草泥马 鸡巴 雞巴 他妈 他媽 妈的 媽的 你妈 你媽 尼玛 婊 屌 贱人 賤人 贱货 强奸 強姦 妓 嫖 支那 黑鬼 阴道 陰道 阴茎 陰莖 自慰 手淫
+做爱 做愛 色情 裸 性交 口交 肛 卖淫 操逼 日你 王八蛋 希特勒 纳粹 納粹 自杀 自殺 撚 閪 扑街 仆街 冚家 屄 ちんこ ちんぽ ちんちん チンコ チンポ まんこ マンコ おまんこ セックス ファック レイプ きちがい キチガイ 気違い 死ね 氏ね 殺す ヤリマン やりまん ビッチ オナニー おなに
+フェラ 中出し 痴漢 売春 援交 ペニス ヴァギナ 精液 射精 アナル エロ ニガー チョン ヒトラー ナチス ロリコン クソ くそ 씨발 시발 씨팔 시팔 씨바 ㅅㅂ ㅆㅂ 병신 ㅂㅅ 븅신 개새 새끼 좆 좃 존나 졸라 보지 자지 섹스 강간 창녀 걸레 니미 느금마 니애미 엠창 지랄 ㅈㄹ 썅 쌍년
+미친년 미친놈 년놈 깜둥이 짱깨 쪽바리 히틀러 나치 자살 야동 포르노 후장 딸딸 شرموط شراميط قحب عاهر منيوك منيك متناك كسمك كسامك كسختك كساختك طيز لوطي نيكك انيك ينيك زبي ابنالكلب هتلر سكس
+اغتصاب کیر کون جنده کونی گایید זונה זונות שרמוט כוסאמק כוסעמק מניאק מזדיין זיון לזיין כושי היטלר נאצי סקס אונס קוקסינל चूतिय चुतिय चूत मादरचोद बहनचोद भेनचोद
+भोसड भोसडी भोसड़ी रंडी रण्डी लंड लण्ड लौड़ा लौड़े लौडा गांड गाण्ड हरामी हरामज़ाद चोद झाट सेक्स চুদ মাগি মাগী খানকি বোকাচোদ গুদ ধোন பொட்டை புண்டை சுன்னி ஓத்தா
+தேவடியா கூதி లంజ పూకు మొడ్డ దెంగు ควย เย็ด เหี้ย สัส ส้นตีน กะหรี่ ร่าน แตด เงี่ยน ไอ้สัตว์ อีดอก địt đụ đéo lồn cặc buồi đĩ điếm hiếp chó đẻ μαλακ γαμω γαμώ
+γαμημ γαμησ πουταν πούστ πουστ μουνι μουνί μουνό σκατ καριόλ καριολ αρχίδ αρχιδ χίτλερ göt sikt sikiş amcık orospu piç yarrağ yarak ibne kahpe coño cabrón
+maricón ñonga pédé enculé bâtard scheiße möse nègre negão cuzão viadão punhet jävl hóra kurvá píč pička piča
+
+[nativeword]
+бля сука суки сук жид жиды хач хачи гей чмо хер ебу ебёт ебет єбу нах нахуй كس زب نيك خول عير كسك كسه عرص عبد כוס זין चूत कुत्ते कमीने หี สัด 操 日 屁 逼 鸡 性 av 糞
+년 놈 좆 amı বাল ёб
+
+[allow]
+aass bass bassett cass class classic assam assad assaf assef hassan massey lass lassie glass grass brass mass moss passe asset assets assassin assist assume
+associate assembly asseline cassidy cassie cassandra montenegro therapist therapists psychotherapist yoshito yoshitaka yoshita yoshitomo toshitaka toshito
+kinoshita yamashita matsushita miyashita morishita takeshita hoshito shiitake shiitakes harshit harshita akshita akshit dikshit rakshit rakshita lakshita
+dishita ishita mishita nishita rishita krishita nishit fukuda fukushima fukui penistone scunthorpe hancock peacock babcock hitchcock woodcock cockburn
+cockatoo cockatiel cockpit cockney alcock dickens dickinson dickson dickerson dickie medick vandyke torpedo torpedoes swank twain pushit mankoto chatter
+crackle cracker crackers firecracker firecrackers analyst analysts pinched pinches picante vergara horace horatio nazir nazim nazia heroine spice spicy
+bassist bassoon fickle niger nigeria nigerian niggle nigel wankel
+amina aminata lauda laudato babis pulaski hunter anusha anushka shital shitala ashit cockrell cocker lapidary pinchers

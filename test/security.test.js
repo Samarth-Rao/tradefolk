@@ -323,6 +323,20 @@ async function fakeFetch(url, opt = {}) {
     assert.equal((await nNames())[1], 'x'.repeat(18) + ' 3', 'a name still in the log is not free during the game');
     ok('names are unique at a table');
 
+    // Offensive names are refused wherever one can be set; a seat already held is kept.
+    const [badMake, badMsg] = await postJ('/api/rooms', { name: 'Hitler' }, from('192.0.2.40'));
+    assert.deepEqual([badMake, /pick another/.test(badMsg.error)], [400, true]);
+    for (let i = 0; i < 8; i++) await postJ('/api/rooms', { name: 'H1tl3r' }, from('192.0.2.40'));
+    const [mk, fr] = await postJ('/api/rooms', { name: 'Fine' }, from('192.0.2.40'));
+    assert.equal(mk, 200, 'refused names do not use up new rooms');
+    const fJoin = (b) => postJ(`/api/rooms/${fr.roomId}/join`, b, from('192.0.2.41'));
+    assert.equal((await fJoin({ name: 'f u c k' }))[0], 400);
+    const fName = async () => (await j(`/api/rooms/${fr.roomId}/state?token=${fr.token}`))[1].room.seats.map((s) => s.name);
+    assert.match((await postJ(`/api/rooms/${fr.roomId}/action`, { token: fr.token, action: { type: 'lobby.name', name: 'Sh1t' } }))[1].error, /pick another/);
+    assert.equal((await fJoin({ name: 'Sh1t', token: fr.token }))[1].seat, 0, 'rejoining still works');
+    assert.deepEqual(await fName(), ['Fine']);
+    ok('offensive names are refused');
+
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;
     assert.ok(roomLimited, 'room creation is rate limited');
