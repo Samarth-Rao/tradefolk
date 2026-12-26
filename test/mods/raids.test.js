@@ -23,6 +23,17 @@ const toMain = (s, p = 0) => { s.phase = 'main'; s.current = p; s.turn = 5; s.pe
   assert.equal(s.pending.kind, 'settlement');
 }
 
+// prisoners taken in the fights at the end of my turn win the game at once
+{
+  const s = mk(), m = s.mod.raids; toMain(s);
+  s.vpTarget = 3; m.prisoners[0] = 5; s.players[0].hand = {};
+  const h = m.coast.find((x) => m.barb[x]), H = s.board.hexes[h];
+  m.barb[h] = 1; for (const e of H.sides.slice(0, 2)) m.knights[e] = { p: 0, kind: 'knight', moved: null };
+  assert.ok(applyAction(s, 0, { type: 'endTurn' }).ok !== false);
+  assert.equal(m.prisoners[0], 6);
+  assert.equal(s.phase, 'over'); assert.equal(s.winner, 0);
+}
+
 // second setup settlement is a city; building lands a barbarian; no action cards / Largest Army
 {
   const s = mk(2);

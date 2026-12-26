@@ -82,7 +82,8 @@ export function normalizeConfig(config = {}) {
     const missing = (info.requires || []).some((r) => !modules[r]);
     if (clash || missing) modules[info.id] = false; else kept.push(info);
   }
-  const variants = { friendlyRobber: !!v.friendlyRobber, harbormaster: !!v.harbormaster, specialBuild: !!v.specialBuild };
+  const variants = { friendlyRobber: !!v.friendlyRobber, harbormaster: !!v.harbormaster && !modules.explorers, // no harbors on the Explorers boards
+    specialBuild: !!v.specialBuild };
   const vp = Number(config.vpTarget);
   let map = null;
   if (typeof config.map === 'string' && config.map.length <= 1500) {
@@ -764,6 +765,8 @@ function dispatch(s, p, a) {
     case 'endTurn': {
       setTrades(s, []);
       if (hookAny(s, 'beforeEndTurn', p)) return OK;
+      recompute(s); checkWin(s); // points from the end-of-turn step (Raids prisoners) win at once
+      if (s.phase === 'over') return OK;
       finishTurn(s);
       return OK;
     }

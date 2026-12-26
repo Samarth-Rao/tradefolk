@@ -65,6 +65,7 @@ function board(gen, { cfg, n, rng }) {
   home.forEach(([q, r], i) => add(q, r, rl[i], { number: nums.get(hexKey(q, r)), home: true }));
   const areas = layout(Z.R, Z.per, rng);
   const plan = [], numbered = [];
+  const shoalNo = new Map(); let dice = []; // fishRoll uses one die: 1 to 6, every number once before any repeats
   areas.forEach((hexes, ai) => {
     const list = shuffle(hexes.slice(), rng);
     let i = 0;
@@ -74,13 +75,13 @@ function board(gen, { cfg, n, rng }) {
     const tr = resourceList(terr.length, rng);
     terr.forEach((h, k) => { plan.push([h, ai, tr[k], null]); numbered.push(h); });
     lairs.forEach((h) => { plan.push([h, ai, 'gold', 'lair']); numbered.push(h); });
-    shoals.forEach((h) => { plan.push([h, ai, 'sea', 'shoal']); numbered.push(h); });
+    shoals.forEach((h) => { plan.push([h, ai, 'sea', 'shoal']); if (!dice.length) dice = shuffle([1, 2, 3, 4, 5, 6], rng); shoalNo.set(hexKey(...h), dice.pop()); });
     spices.forEach((h) => plan.push([h, ai, 'desert', 'spice']));
     seas.forEach((h) => plan.push([h, ai, 'sea', null]));
   });
   const an = assignWeighted(numbered, rng);
   for (const [[q, r], ai, terrain, kind] of plan) {
-    const number = an.get(hexKey(q, r));
+    const number = kind === 'shoal' ? shoalNo.get(hexKey(q, r)) : an.get(hexKey(q, r));
     add(q, r, 'fog', { hidden: { terrain, number: number && (terrain !== 'sea' || kind === 'shoal') ? number : null, kind, area: ai } });
   }
   add(Z.R + 1, 0, 'sea', { council: true });

@@ -14,6 +14,7 @@ for (const sc of ['landHo', 'lairs', 'fish', 'spices', 'full']) {
   assert.ok(s.board.hexes.some((h) => h.terrain === 'fog'));
   assert.equal(Object.keys(m.secret).filter((k) => m.secret[k].kind === 'lair').length, sc === 'landHo' || sc === 'spices' ? 0 : 6);
   assert.equal(Object.keys(m.secret).filter((k) => m.secret[k].kind === 'shoal').length, sc === 'fish' || sc === 'spices' || sc === 'full' ? 6 : 0);
+  if (sc === 'fish' || sc === 'spices' || sc === 'full') assert.deepEqual(Object.keys(m.secret).filter((k) => m.secret[k].kind === 'shoal').map((k) => s.hidden[k].number).sort(), [1, 2, 3, 4, 5, 6]); // one die decides where fish appear
   assert.equal(s.devDeck.length >= 0, true);
 }
 // 8 players get bigger areas and more lairs
