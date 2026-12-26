@@ -6,6 +6,12 @@
 //        voided games already removed.
 // ctx:   { names: {pid: name} }
 
+// engine-match flag: share of scored decisions (placements, robber, steal, discards) that match SamBot
+// level 10 max, over a profile's last games. Calibrated in catanai/research/enginematch (calib2):
+// copying SamBot 91% (level 7-9: 82-88%); Tradefolk's bots 39-45%; human-like bots 35-37%. Over 10 games
+// (~130 decisions) an honest player near 45% has a spread of about 4 points, so 75% is far outside it.
+export const MATCH = { games: 10, minDecisions: 100, flag: 0.75, high: 0.85, typical: 0.45 };
+
 const HUMAN = (pid) => typeof pid === 'string' && !pid.startsWith('bot:');
 const sum = (o) => Object.values(o || {}).reduce((t, x) => t + (x || 0), 0);
 const worth = (cards, values) => Object.entries(cards || {}).reduce((t, [r, n]) => t + (n || 0) * (values?.[r] ?? 1), 0);
@@ -31,7 +37,7 @@ export function scan(games, ctx = {}) {
   };
   const perProfile = new Map(); // pid -> { games, wins, abandons:[], surprise:[], fastGames }
   const prof = (pid) => {
-    if (!perProfile.has(pid)) perProfile.set(pid, { games: 0, wins: 0, abandons: [], surprise: [], recent: [] });
+    if (!perProfile.has(pid)) perProfile.set(pid, { games: 0, wins: 0, abandons: [], surprise: [], recent: [], match: [] });
     return perProfile.get(pid);
   };
 
@@ -55,6 +61,7 @@ export function scan(games, ctx = {}) {
       if (g.winner === i) p.wins++;
       p.recent.push(g.id);
       if (g.surprise?.[i]) p.surprise.push({ game: g.id, ...g.surprise[i] });
+      if (g.match?.[i]?.n) p.match.push({ game: g.id, n: g.match[i].n, hit: g.match[i].hit });
       const ms = g.medianMs?.[i];
       if (ms != null && (g.decisions?.[i] || 0) >= 40 && ms < 700) {
         out.push(flag('fast-play', 'low', [pid], [g.id], `${name(pid)} took ${ms} ms per decision on average over ${g.decisions[i]} decisions.`));
@@ -163,6 +170,13 @@ export function scan(games, ctx = {}) {
       const z = diff / sd;
       if (z >= 3) out.push(flag('above-rating', 'low', [pid], last.map((s) => s.game), `${name(pid)} has finished far above their rating for ${last.length} games (z = ${z.toFixed(1)}). Fast improvement or a stronger player on the account.`));
       if (z <= -3) out.push(flag('below-rating', 'low', [pid], last.map((s) => s.game), `${name(pid)} has finished far below their rating for ${last.length} games (z = ${z.toFixed(1)}). Possibly throwing games.`));
+    }
+    // --- engine match (engine-match.js): agrees with SamBot far more than people do, over many decisions
+    const lastM = p.match.slice(-MATCH.games);
+    const mn = lastM.reduce((t, m) => t + m.n, 0), mh = lastM.reduce((t, m) => t + m.hit, 0);
+    if (mn >= MATCH.minDecisions && mh / mn >= MATCH.flag) {
+      out.push(flag('engine-match', mh / mn >= MATCH.high ? 'high' : 'medium', [pid], lastM.map((m) => m.game),
+        `${name(pid)} made SamBot's choice in ${Math.round((100 * mh) / mn)}% of ${mn} decisions over ${lastM.length} games (hard bots: about ${Math.round(100 * MATCH.typical)}%).`));
     }
   }
   const rank = { high: 0, medium: 1, low: 2 };

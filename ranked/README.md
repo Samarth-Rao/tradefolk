@@ -9,6 +9,7 @@ for suspicious patterns, bans and voids. No dependencies. Tests: `node test/rank
   the same scale as the bots.
 - `index.js`: `createRanked({ dir, totalVp })`: profiles, lobby checks, game recording, rating
   replay, stats and history, leaderboard, admin actions, HTTP API.
+- `engine-match.js`: for each choice a person makes in a ranked game, whether SamBot (level 10, max) would make the same one. The chess-site check for engine help.
 - `watch.js`: watchlist detectors. They only raise flags; an admin decides.
 - `calibrate-bots.js`: plays the bot levels against each other and writes `anchors.json`
   (hard is pinned at 1500, which matches the bot lab's AlphaBeta = 1500 scale). It runs in parallel
@@ -42,6 +43,7 @@ for suspicious patterns, bans and voids. No dependencies. Tests: `node test/rank
 | above-rating / below-rating | results far from what ratings predict over the last 6-10 games |
 | abandons | left 2+ of the last 10 ranked games, worse if in last place |
 | fast-play | under 0.7 s per decision across a whole game |
+| engine-match | over the last 10 games, 75%+ of placements, robber moves, steals and discards are the ones SamBot would make (high at 85%). People and the site's bots agree 35-45%; copying SamBot gives 82-91% (`engine-match.js`) |
 
 ## Server integration (server.js)
 

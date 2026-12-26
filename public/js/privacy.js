@@ -33,7 +33,7 @@ export function privacyView(go) {
 <p>Signing in sets a cookie that keeps you signed in until 30 days after your last visit. We only store a hash of it. You can delete your account at any time from the account menu in the top corner, which removes the account and signs you out on every device.</p>
 
 <h3>Player profile and ranked games</h3>
-<p>The first time you create or join a room, the site makes a player profile used for ratings: a random ID, the name you typed and the date it was made. Each finished ranked game is kept with the players' names, scores and play statistics, such as trades and how long moves took, to work out ratings and catch cheating. The names, ratings and results of ranked players appear on the public leaderboard and profile pages.</p>
+<p>The first time you create or join a room, the site makes a player profile used for ratings: a random ID, the name you typed and the date it was made. Each finished ranked game is kept with the players' names, scores and play statistics (such as trades, how long moves took and how often moves match a strong bot's), to work out ratings and catch cheating. The names, ratings and results of ranked players appear on the public leaderboard and profile pages.</p>
 <p>To spot one person playing under several profiles, the site stores a short fingerprint made from your IP address and browser type with your profile when you join a room, and with each ranked game. It is a one-way hash, so the address can't be read back from it. To have your profile removed, contact us (see below).</p>
 
 <h3>Network information</h3>

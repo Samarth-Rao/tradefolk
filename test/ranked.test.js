@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createGame, applyAction, viewFor, whoMustAct, totalVp, normalizeConfig, fallbackAction } from '../shared/engine.js';
+import { SAM_LEVELS } from '../shared/sambot/index.js';
 import { botAction, resetBot } from '../shared/bot.js';
 import { mulberry } from './helpers.js';
 import { updateRatings, ranksFromVp, newRating } from '../ranked/rating.js';
@@ -156,6 +157,32 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   const types = new Set(scan(games, {}).map((f) => f.type));
   for (const t of ['feeding', 'win-trading', 'gift-trade', 'never-robs', 'same-device', 'kingmaking']) assert.ok(types.has(t), `flags ${t}`);
   ok(`watchlist flags: ${[...types].join(', ')}`);
+}
+
+// ---------------------------------------------------------------- engine match (agreement with SamBot)
+{
+  const g = (id, pid, n, hit) => ({ id, format: 'base/3-4', players: [pid, 'bot:hard', 'bot:hard', 'bot:hard'], winner: 0, vps: [10, 5, 5, 5], ranks: [1, 2, 2, 2], vpTarget: 10, trades: [], steals: [], abandons: [], devices: ['d', null, null, null], match: [{ n, hit, byCat: {} }, null, null, null] });
+  const copier = Array.from({ length: 10 }, (_, k) => g(`c${k}`, 'Copier', 14, 13));
+  const honest = Array.from({ length: 10 }, (_, k) => g(`h${k}`, 'Honest', 14, 8));
+  const flags = scan([...copier, ...honest], {}).filter((f) => f.type === 'engine-match');
+  assert.deepEqual(flags.map((f) => f.profiles[0]), ['Copier'], 'only the copier is flagged');
+  assert.equal(flags[0].severity, 'high');
+  assert.equal(scan(copier.slice(0, 5), {}).filter((f) => f.type === 'engine-match').length, 0, 'too few decisions: no flag');
+  // live: a person's seat in a ranked game gets an agreement tally (skipped in the public export, where
+  // shared/sambot is a stand-in with no levels and samAction() returns undefined)
+  if (!SAM_LEVELS.length) { ok('engine match (flags only: no SamBot in this build)'); } else {
+  const ranked = createRanked({ dir: tmp(), totalVp, quiet: true });
+  const a = ranked.createProfile('Live');
+  const seats = [{ name: 'Live', isBot: false }, { name: 'B1', isBot: true, level: 'easy' }, { name: 'B2', isBot: true, level: 'easy' }, { name: 'B3', isBot: true, level: 'easy' }];
+  const room = makeRoom(ranked, seats);
+  ranked.attachProfile(seats[0], a.secret, { headers: {}, socket: { remoteAddress: '7.7.7.7' } });
+  startGame(ranked, room, 11);
+  playOut(ranked, room);
+  const rec = ranked.games.at(-1);
+  assert.ok(rec.match[0] && rec.match[0].n > 0, 'the person has scored decisions');
+  assert.equal(rec.match[1], null, 'bots are not scored');
+  ok(`engine match (live game: ${rec.match[0].hit}/${rec.match[0].n} agree)`);
+  }
 }
 
 // ---------------------------------------------------------------- formats

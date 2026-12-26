@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import { clientIp } from '../server/security.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
 import { scan } from './watch.js';
+import { scoreDecision, newTally, addScore } from './engine-match.js';
 import { TERRAIN_RES, pips } from '../shared/constants.js';
 
 // Placeholder bot strengths until ranked/calibrate-bots.js writes anchors.json.
@@ -188,6 +189,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       seats: room.seats.map((st) => ({ pid: st.isBot ? `bot:${st.level || 'normal'}` : st.profileId, name: st.name, device: st.isBot ? null : st.device || null })),
       values: resourceValues(s.board),
       trades: [], steals: [], abandons: [], afk: room.seats.map(() => 0), times: room.seats.map(() => []),
+      match: room.seats.map(() => newTally()), // agreement with SamBot per seat (engine-match.js)
       lastActAt: now(), done: false,
     };
   }
@@ -206,11 +208,14 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     } else if (action?.type === 'steal') {
       ev = ['steal', { turn: s.turn, thief: p, victim: action.victim }];
     }
+    const seat = room.seats[p];
+    const person = seat && !seat.isBot && !seat.botFor && !auto;
+    const sc = person && g.match ? scoreDecision(s, p, action, g.id) : null; // before the move: SamBot sees the same position
     const t = now();
     const r = applyFn(s, p, action);
     if (r && !r.error) {
       if (ev) g[ev[0] === 'trade' ? 'trades' : 'steals'].push(ev[1]);
-      const seat = room.seats[p];
+      if (sc) addScore(g.match[p], sc);
       if (auto) g.afk[p]++;
       else if (seat && !seat.isBot && !seat.botFor) g.times[p].push(Math.min(120000, t - g.lastActAt));
       g.lastActAt = t;
@@ -261,6 +266,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       trades: g.trades, steals: g.steals, abandons: g.abandons, afk: g.afk,
       medianMs: g.times.map(median), decisions: g.times.map((x) => x.length),
       devices: g.seats.map((x) => x.device), values: g.values,
+      match: g.match ? g.match.map((m, i) => (g.seats[i].pid.startsWith('bot:') || !m.n ? null : m)) : undefined,
       surprise: players.map((pid, i) => (pid.startsWith('bot:') ? null : surprise(before, ranks, i))),
       durationMs: now() - g.startedAt,
     };
