@@ -181,7 +181,7 @@ async function fakeFetch(url, opt = {}) {
 {
   const port = 41000 + Math.floor(Math.random() * 8000);
   const data = tmp();
-  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((ready, fail) => {
       const t = setTimeout(() => fail(new Error('server did not start')), 15000);
@@ -266,6 +266,32 @@ async function fakeFetch(url, opt = {}) {
     assert.equal(rush.filter((x) => x[0] === 200).length, 7, 'seven seats were free');
     assert.equal((await j(`/api/rooms/${hr.roomId}/state?token=${hr.token}`))[1].room.seats.length, 8);
     ok('a rush of joins stops at 8 seats');
+
+    // The host leaves: the next person who is connected can act for them, and only then.
+    const [, ar] = await postJ('/api/rooms', { name: 'Absent' }, from('192.0.2.20'));
+    const [, g1] = await postJ(`/api/rooms/${ar.roomId}/join`, { name: 'Here' }, from('192.0.2.21'));
+    const aact = (action, token) => postJ(`/api/rooms/${ar.roomId}/action`, { token, action });
+    const hostNow = async () => (await j(`/api/rooms/${ar.roomId}/state?token=${g1.token}`))[1].room.hostSeat;
+    const watch = (token) => { const c = new AbortController(); return fetch(`${B}/api/rooms/${ar.roomId}/stream?token=${token}`, { signal: c.signal }).then(() => () => c.abort()); };
+    const stopHost = await watch(ar.token), stopGuest = await watch(g1.token);
+    assert.equal((await aact({ type: 'lobby.addBot' }, g1.token))[1].error, 'host only', 'not while the host is here');
+    stopHost();
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await hostNow(), 0, 'a short drop changes nothing');
+    await new Promise((r) => setTimeout(r, 1700));
+    assert.equal(await hostNow(), 1, 'the person still here takes over');
+    assert.equal((await aact({ type: 'lobby.addBot' }, g1.token))[0], 200);
+    const stopBack = await watch(ar.token);
+    assert.equal(await hostNow(), 0, 'the host gets it back');
+    assert.equal((await aact({ type: 'lobby.kick', seat: 0 }, g1.token))[1].error, 'host only');
+    stopBack();
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.equal((await aact({ type: 'lobby.kick', seat: 1 }, g1.token))[1].error, 'bad seat', 'nobody can remove themselves');
+    assert.equal((await aact({ type: 'lobby.kick', seat: 0 }, g1.token))[0], 200, 'an absent host can be removed');
+    const [, left] = await j(`/api/rooms/${ar.roomId}/state?token=${g1.token}`);
+    assert.deepEqual([left.you, left.room.hostSeat, left.room.seats.length], [0, 0, 2], 'and the acting host becomes the host');
+    stopGuest();
+    ok('an absent host is stood in for, and gets the role back');
 
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;

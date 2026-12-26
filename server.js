@@ -131,11 +131,34 @@ async function passOk(room, pw) {
 // What someone without a seat learns about a locked room: that it exists and is locked, nothing else.
 const lockedPeek = (room) => ({ locked: true, room: { id: room.id, locked: true, started: !!room.game, players: room.seats.length } });
 
+// ---- The host is seat 0. If they have been gone for HOST_AWAY_MS, the first person still here acts as host, so
+// the table can start, play again or remove the empty seat. The host gets the role back when they return.
+const HOST_AWAY_MS = Number(process.env.HOST_AWAY_MS) || 60e3;
+const BOOT = Date.now();
+const lastSeen = new WeakMap();   // seat -> when its player last asked for anything (memory only)
+const hostShown = new Map();      // roomId -> the host seat everyone was last told
+function hostOf(room) {
+  const online = new Set();
+  for (const c of streams.get(room.id) || []) online.add(c.seat);
+  const here = (st, i) => !st.isBot && (online.has(i) || Date.now() - (lastSeen.get(st) ?? BOOT) < HOST_AWAY_MS);
+  if (room.seats[0] && here(room.seats[0], 0)) return 0;
+  // Whoever takes over must be connected right now, not just recently.
+  const next = room.seats.findIndex((st, i) => !st.isBot && online.has(i));
+  return next < 0 ? 0 : next;
+}
+// Once a second, only for rooms someone is watching: tell them when the host changed.
+setInterval(() => {
+  for (const id of streams.keys()) {
+    const r = rooms.get(id);
+    if (r && hostShown.has(id) && hostShown.get(id) !== hostOf(r)) broadcast(r);
+  }
+}, 1000).unref();
+
 // The room part of a payload, the same for every seat.
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: 0, seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, chat: room.chat, ranked: ranked.roomInfo(room) };
+  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, chat: room.chat, ranked: ranked.roomInfo(room) };
 }
 // A seat's view, not copied (it shares objects with the game, so it is serialized right away). board: false leaves the board out.
 function viewOf(room, seat, board = true) {
@@ -148,6 +171,7 @@ function payload(room, seat) {
 function broadcast(room) {
   room.updated = Date.now();
   roomJson.delete(room);
+  hostShown.set(room.id, hostOf(room));
   const set = streams.get(room.id);
   if (set && set.size) {
     // Same JSON as payload(room, seat), with the shared parts serialized once and each view once per seat.
@@ -178,7 +202,11 @@ function pushTo(c, room, head, tail, views) {
     c.res.write(`${head}${JSON.stringify(c.seat)},"view":${view}${tail}`);
   } catch {}
 }
-const seatOf = (room, token) => token ? room.seats.findIndex(s => s.token === token) : -1;
+function seatOf(room, token) {
+  const i = token ? room.seats.findIndex(s => s.token === token) : -1;
+  if (i >= 0) lastSeen.set(room.seats[i], Date.now());
+  return i;
+}
 
 // ---- bots
 function kickBots(room) {
@@ -257,7 +285,7 @@ try {
 }
 setInterval(() => {
   const n = Date.now();
-  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); } // lobbies nobody started go after a day
+  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); } // lobbies nobody started go after a day
 }, 36e5).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); auth.flush(); process.exit(0); });
 
@@ -265,7 +293,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); auth.flu
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
 const seatAt = (room, i) => (Number.isInteger(i) && i >= 0 && i < room.seats.length ? room.seats[i] : null);
 function serverAction(room, seat, a) {
-  const host = seat === 0;
+  const host = seat === hostOf(room);
   const t = a.type;
   if (t === 'chat') {
     const text = cleanText(a.text, 300);
@@ -317,7 +345,7 @@ function serverAction(room, seat, a) {
     addSeat(room, free.length ? free[Math.floor(Math.random() * free.length)] : 'Bot ' + room.seats.length, true, level); return { ok: true };
   }
   if (t === 'lobby.kick') {
-    const i = a.seat; if (!Number.isInteger(i) || i < 1 || i >= room.seats.length) return { error: 'bad seat' };
+    const i = a.seat; if (!seatAt(room, i) || i === seat) return { error: 'bad seat' };
     room.seats.splice(i, 1);
     const set = streams.get(room.id);
     if (set) for (const c of [...set]) { if (c.seat === i) { try { c.res.end(); } catch {} set.delete(c); } else if (c.seat > i) c.seat--; }
@@ -460,6 +488,7 @@ const server = http.createServer(async (req, res) => {
         const id = newId();
         const room = { id, seats: [], config: defConfig(), game: null, chat: [], updated: Date.now() };
         const seat = addSeat(room, cleanName(b.name, acct?.name || 'Host'), false);
+        lastSeen.set(room.seats[seat], Date.now());
         if (acct) room.seats[seat].acct = acct.id;
         if (b.profile) ranked.attachProfile(room.seats[seat], b.profile, req);
         rooms.set(id, room); scheduleSave();
@@ -512,6 +541,7 @@ const server = http.createServer(async (req, res) => {
         const hb = setInterval(() => { try { res.write(':hb\n\n'); } catch {} }, 15000);
         req.on('close', () => {
           clearInterval(hb); set.delete(c);
+          if (room.seats[c.seat]) lastSeen.set(room.seats[c.seat], Date.now()); // gone from now on
           streamsPerIp.give(ip); streamsPerRoom.give(room.id);
           if (!set.size && streams.get(room.id) === set) streams.delete(room.id);
           if (c.seat != null && !online(c.seat)) broadcast(room); // only when the seat went offline
@@ -527,7 +557,7 @@ const server = http.createServer(async (req, res) => {
         const a = b.action;
         if (!a || typeof a !== 'object' || typeof a.type !== 'string' || a.type.length > 40) return send(res, 400, { error: 'bad action' });
         if (a.type === 'lobby.password') { // host only; an empty password unlocks the room
-          if (seat !== 0) return send(res, 403, { error: 'host only' });
+          if (seat !== hostOf(room)) return send(res, 403, { error: 'host only' });
           const pw = typeof a.password === 'string' ? a.password : '';
           if (pw.length > 64) return send(res, 400, { error: 'Use 64 characters at most' });
           if (pw) room.pass = await hashPass(pw); else delete room.pass;
