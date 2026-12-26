@@ -13,8 +13,9 @@ export const lang = () => code;
 export function L(en, vars) {
   const own = dict && Object.hasOwn(dict, en) ? dict[en] : null;
   if (!vars) return own ?? t(en);
-  return (own ?? en).replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m));
+  return (own ?? en).replace(/\{(?:[aA]:)?(\w+)(?:\+s)?\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : own ? m : t(m)));
 }
+L.has = (en) => !!dict && Object.hasOwn(dict, en);
 
 async function load(next) {
   if (!LANGS.some(([c]) => c === next)) next = 'en';
@@ -56,7 +57,7 @@ export function langMenu(root, onChange, onFail) {
     // "Language" is said in English too, so someone lost in the wrong language can still find it.
     const label = code === 'en' ? 'Language' : `${L('Language')} / Language`;
     btn.setAttribute('aria-label', `${label}: ${now().textContent}`); btn.title = label; list.setAttribute('aria-label', label);
-    note.hidden = code === 'en'; note.textContent = L('The game itself is still in English.');
+    note.hidden = code === 'en'; note.textContent = L('Expansion details, the rules and a few pages are still in English.');
     for (const b of items) b.setAttribute('aria-checked', String(b === now()));
   }
   function open(on) { list.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (on) now().focus(); }

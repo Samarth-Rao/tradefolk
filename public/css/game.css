@@ -130,7 +130,7 @@
 body.in-game .sign{display:none}
 body.in-game #main{padding:0;margin:0;max-width:none}
 body.in-game{overflow:hidden}
-.hx-game{grid-template-columns:1fr 400px;grid-template-rows:1fr 110px;grid-template-areas:"c r" "b r";height:100vh}
+.hx-game{grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:1fr 110px;grid-template-areas:"c r" "b r";height:100vh}
 .g-right{grid-area:r;padding:6px;gap:6px;overflow:hidden}
 .g-tabs{order:0}.g-tabbody{order:1;flex:1 1 0;min-height:60px}.g-chat{order:2}.g-bank{order:3}.g-players{order:4}
 .g-right .g-tabbody{border-radius:8px}
@@ -152,7 +152,7 @@ body.in-game{overflow:hidden}
 .b-acts{display:flex;gap:8px;margin-left:auto;align-items:flex-end;flex:none}
 .tile{width:84px;height:84px;min-height:84px;min-width:84px;padding:0;gap:2px;justify-content:center;font-size:11px;position:relative}
 .tile .ti{display:grid;place-items:center;height:36px;overflow:visible}.tile .ti svg{width:34px;height:34px;display:block}
-.tile .tl{max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
+.tile .tl{max-width:78px;overflow:hidden;text-overflow:ellipsis;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.1}
 
 .tile .tip{display:none;position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);gap:3px;padding:6px;background:#2b2825ee;border:1px solid var(--brass);border-radius:4px;pointer-events:none}
 .tile:hover .tip,.tile:focus-visible .tip,.tile.lp .tip{display:flex}
@@ -323,6 +323,7 @@ body.in-game{overflow:hidden}
 .tray .tr-h{gap:14px}
 .tr-n{font-weight:700;color:#6a4a20;font-variant-numeric:tabular-nums}
 .tr-body{display:flex;gap:12px;align-items:stretch}
+.tray .tr-l:lang(ru){width:84px}
 .tr-rows{display:flex;flex-direction:column;gap:2px}
 .tray .tr-row{align-items:center;margin:2px 0}.tray .tr-l{padding-top:0;width:64px}
 .tr-sel{display:flex;gap:10px;align-items:flex-end;min-height:62px;padding:2px 0}
@@ -375,6 +376,9 @@ body.in-game{overflow:hidden}
 .tile .cnt::before{content:"\00d7";margin-right:1px;font-weight:400}
 .g-players.two .rc{transform:none;margin-right:0}
 .g-right.compact .g-players .rc{transform:none;margin-right:0}
+/* Still too tall (an expansion's second row of cards, a low window): smaller cards, and the panel scrolls as a last resort. */
+.g-right.compact .g-players .pcd,.g-right.compact .g-players.two .pcd{zoom:.8}
+.g-right.compact{overflow-y:auto;scrollbar-width:thin}
 .s-tm{background:var(--parch);border:2px solid #b9a67c;border-radius:22px;box-shadow:0 3px 8px #0006;padding:4px 12px 4px 9px;min-width:0;flex-direction:row;align-items:center;gap:4px;color:var(--ink);font-size:16px;font-weight:700;align-self:stretch}
 .s-tm.low{color:#a3341a}
 .s-tm i{display:none}.s-tm svg{flex:none}
@@ -395,6 +399,7 @@ body.in-game{overflow:hidden}
  .b-hand{flex:none;min-height:66px;padding:6px 4px 0}
  .b-acts{margin-left:0;overflow-x:auto;gap:4px;padding-bottom:2px}
  .tile{width:62px;min-width:62px;height:70px;min-height:70px}
+ .tr-body{flex-wrap:wrap}.tr-go.col{flex:1;flex-direction:row;justify-content:flex-start}
  .tile[data-a=end]{position:sticky;right:0;z-index:2;margin-left:auto;box-shadow:-10px 0 10px -6px #000c}
 }
 

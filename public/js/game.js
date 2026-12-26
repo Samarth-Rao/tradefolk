@@ -6,7 +6,9 @@ import { resourceIcon } from './art.js';
 import { card, miniCard } from './cards.js';
 import { legalSettlements, legalRoads, legalShips, legalCities, movableShips, legalRobberHexes, shipTargets, canAfford } from '/shared/rules.js';
 import { RES, DEV_TEXT, VARIANTS, OPEN_OFFER_CAP } from '/shared/constants.js';
-import { N, t } from '/shared/names.js';
+import { N as EN, t } from '/shared/names.js';
+import { L } from './i18n.js';
+import { N, say, low, logParts, goodsOf, term } from './say.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
 import { openRules, togglePoints, openMenu } from './modals.js';
@@ -47,7 +49,7 @@ function icon(name, size = 18) {
 }
 const chip = (r, n, cls = '') => `<span class="chip ${cls}" title="${esc(N(r))}">${icon(r, 18)}<b>${n}</b></span>`;
 const costHtml = c => Object.entries(c || {}).filter(([, n]) => n).map(([r, n]) => chip(r, n)).join('');
-const costText = c => Object.entries(c || {}).filter(([, n]) => n).map(([r, n]) => `${n} ${N(r, n)}`).join(' + ');
+const costText = c => Object.entries(c || {}).filter(([, n]) => n).map(([r, n]) => L('{n} {what}', { n, what: N(r, n) })).join(' + ');
 const oid = o => (o !== null && typeof o === 'object' ? o.value : o);
 const olabel = o => (o !== null && typeof o === 'object' ? o.label : String(o));
 const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
@@ -56,10 +58,10 @@ const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
 export function mountGame(rootEl, { send, toast }) {
   rootEl.classList.add('hx-game');
-  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="Menu" aria-label="Menu">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="Rules" aria-label="Rules">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="Points" aria-label="Points">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
-  <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="Chat">${uiIcon('chat', 16)}<span>Chat</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="Say..." aria-label="Chat message"><button aria-label="Send">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
+  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
+  <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer>
-  <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="Players and log">${uiIcon('cards', 18)}</button>`;
+  <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}">${uiIcon('cards', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
   const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
@@ -153,9 +155,9 @@ export function mountGame(rootEl, { send, toast }) {
     const sig = V.players.map(p => p.name).join('\u0001') + '\u0002' + resTypes().join();
     if (logFmt && logFmt.sig === sig) return logFmt;
     const rl = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const resName = {}; resTypes().forEach(r => { resName[N(r).toLowerCase()] = r; resName[N(r, 2).toLowerCase()] = r; });
+    const resName = {}; resTypes().forEach(r => { resName[EN(r).toLowerCase()] = r; resName[EN(r, 2).toLowerCase()] = r; });
     const rn = Object.keys(resName).sort((a, b) => b.length - a.length).map(rl).join('|');
-    const pieces = {}; ['road', 'ship', 'settlement', 'city'].forEach(k => { pieces[N(k).toLowerCase()] = k; pieces[N(k, 2).toLowerCase()] = k; });
+    const pieces = {}; ['road', 'ship', 'settlement', 'city'].forEach(k => { pieces[EN(k).toLowerCase()] = k; pieces[EN(k, 2).toLowerCase()] = k; });
     const pw = Object.keys(pieces).sort((a, b) => b.length - a.length).map(rl).join('|');
     const names = V.players.map((pl, i) => ({ i, n: pl.name })).filter(x => x.n).sort((a, b) => b.n.length - a.n.length);
     const tok = new RegExp(`(?<![\\w])(${names.map(x => rl(x.n)).join('|') || '(?!)'})(?![\\w])|(\\d+ (?:${rn})\\b)|\\b(${pw})\\b`, 'gi');
@@ -174,6 +176,15 @@ export function mountGame(rootEl, { send, toast }) {
       text = text.slice(pl.name.length);
     }
     let body = '', last = 0, m;
+    const own = logParts(l.text); // another language: the sentence is put together from its parts
+    if (own) {
+      const name = (n) => { const i = V.players.findIndex((p) => p.name === n); return i < 0 ? esc(n) : `<b class="pn" style="--pc:${esc(pcol(i))}">${esc(n)}</b>`; };
+      const show = { who: pre || name(own.vals.who ?? ''), other: name(own.vals.other ?? '') };
+      for (const k of ['cards', 'cards2']) if (own.vals[k]) show[k] = goodsOf(own.vals[k]).map(([r, n]) => chip(r, n)).join(' ') || '0';
+      for (const k of ['terrain', 'res', 'card']) if (own.vals[k]) show[k] = esc(term(own.vals[k]));
+      body = L(own.key, { ...own.vals, game: EN('game'), ...show }).replace(/>([.,;:!?\u3002\uff0c\uff01])/g, '>\u2060$1'); // no line break before the period
+      pre = ''; text = '';
+    }
     tok.lastIndex = 0;
     while ((m = tok.exec(text))) {
       body += esc(text.slice(last, m.index)); last = tok.lastIndex;
@@ -231,20 +242,20 @@ export function mountGame(rootEl, { send, toast }) {
       const hasA = k => aw[k] === i;
       const st = (ic, val, tip, cls = '') => `<span class="st ${cls}" title="${esc(tip)}">${ic}<b>${esc(val)}</b></span>`;
       const tg = p.tags || [], imp = tg.filter(g => IMP[g.icon]), prog = tg.find(g => g.icon === 'progress');
-      const impHtml = imp.length ? `<span class="imp" title="${esc(imp.map(g => `${g.hint}: ${g.value}`).join(', '))}" aria-label="${esc(imp.map(g => `${g.hint} ${g.value}`).join(', '))}">${imp.map(g => `<i style="--c:${IMP[g.icon]}">${[1, 2, 3, 4, 5].map(k => `<u class="${k <= g.value ? 'on' : ''}"></u>`).join('')}</i>`).join('')}</span>` : '';
+      const impHtml = imp.length ? `<span class="imp" title="${esc(imp.map(g => `${say(g.hint)}: ${g.value}`).join(', '))}" aria-label="${esc(imp.map(g => `${say(g.hint)} ${g.value}`).join(', '))}">${imp.map(g => `<i style="--c:${IMP[g.icon]}">${[1, 2, 3, 4, 5].map(k => `<u class="${k <= g.value ? 'on' : ''}"></u>`).join('')}</i>`).join('')}</span>` : '';
       const chipTag = g => {
-        if (g.icon === 'knight' && /\//.test(String(g.value))) { const [a, b] = String(g.value).split('/'); return st(iconFor('knight', 16), a, `${g.hint || ''} (${a} of ${b})`); }
-        return st(iconFor(g.icon, 16), g.value, g.hint || '');
+        if (g.icon === 'knight' && /\//.test(String(g.value))) { const [a, b] = String(g.value).split('/'); return st(iconFor('knight', 16), a, `${say(g.hint || '')} (${a}/${b})`); }
+        return st(iconFor(g.icon, 16), g.value, say(g.hint || ''));
       };
       const tags = tg.filter(g => !IMP[g.icon] && g !== prog).map(chipTag).join('');
-      const progHtml = (w, h) => prog ? `<span class="pcd prog" title="${esc(prog.hint || '')}">${card(null, { w, h, back: 'action', count: prog.value })}</span>` : '';
-      const aria = `${p.name}: ${p.handCount} cards${V.devEnabled ? `, ${p.devCount} ${N('devCard', p.devCount).toLowerCase()}, ${N('largestArmy').toLowerCase()} ${p.soldiers}` : ''}, ${N('longestRoad').toLowerCase()} ${p.roadLen || 0}, ${vp} ${N('vp')}`;
+      const progHtml = (w, h) => prog ? `<span class="pcd prog" title="${esc(say(prog.hint || ''))}">${card(null, { w, h, back: 'action', count: prog.value })}</span>` : '';
+      const aria = `${p.name}: ${L('Cards in hand')} ${p.handCount}${V.devEnabled ? `, ${low(N('devCard', 2))} ${p.devCount}, ${low(N('largestArmy'))} ${p.soldiers}` : ''}, ${low(N('longestRoad'))} ${p.roadLen || 0}, ${vp} ${N('vp')}`;
       const two = V.players.length > 4, cw = two ? 30 : 34, ch = two ? 42 : 46;
-      const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(t(VARIANTS.harbormaster.label))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
+      const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(N('harbormaster'))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
       return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" role="group" aria-label="${esc(aria)}">
-        <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(N('vp'))}" aria-label="${vp} victory points">${uiIcon('trophy', 18)}<b>${vp}</b></span></div>
-        <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? '<span class="tt">turn</span>' : ''}${host && i !== me && !(p.isBot && s.isBot) ? `<button class="ib" title="${s.isBot ? 'Give seat back' : 'Bot takes over'}" aria-label="${s.isBot ? 'Give seat back' : 'Bot takes over'}" data-a="bot" data-d="${i}">${uiIcon('robot', 14)}</button>` : ''}</div>
-        <div class="pc-st"><span class="pcd" title="Cards in hand">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
+        <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(N('vp'))}" aria-label="${esc(N('victoryPoint', 2))}: ${vp}">${uiIcon('trophy', 18)}<b>${vp}</b></span></div>
+        <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${host && i !== me && !(p.isBot && s.isBot) ? `<button class="ib" title="${s.isBot ? L('Give seat back') : L('Bot takes over')}" aria-label="${s.isBot ? L('Give seat back') : L('Bot takes over')}" data-a="bot" data-d="${i}">${uiIcon('robot', 14)}</button>` : ''}</div>
+        <div class="pc-st"><span class="pcd" title="${L('Cards in hand')}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
     };
     const order = V.players.map((_, i) => i).filter(i => i !== me);
     el.players.classList.toggle('two', V.players.length > 4);
@@ -258,7 +269,7 @@ export function mountGame(rootEl, { send, toast }) {
     const pile = (n, max, face, tip) => {
       const k = n <= 0 ? 0 : Math.max(1, Math.min(3, Math.ceil((3 * n) / Math.max(max || 0, n, 1))));
       const cards = Array.from({ length: Math.max(k, 1) }, (_, x) => `<span class="bp" style="left:${x * 4}px;top:${(2 - x) * 3}px">${face(showCounts && x === k - 1 ? n : undefined)}</span>`).join('');
-      return `<span class="mc pile${k ? '' : ' empty'}" style="--k:${Math.max(k, 1)}" title="${esc(tip)}${n ? '' : ': none left'}">${cards}</span>`;
+      return `<span class="mc pile${k ? '' : ' empty'}" style="--k:${Math.max(k, 1)}" title="${esc(tip)}${n ? '' : ': ' + L('none left')}">${cards}</span>`;
     };
     // Row 1: base resources + action deck. Row 2: the expansion's own goods (commodities, fish, ...).
     const BASE_RES = ['wood', 'brick', 'wool', 'grain', 'stone'];
@@ -294,28 +305,27 @@ export function mountGame(rootEl, { send, toast }) {
   function waitText(forMe) {
     const ph = V.phase, pd = V.pending || {}, who = nm(V.current);
     const names = o => Object.keys(o || {}).map(k => nm(+k)).join(', ');
-    const piece = t('{a:' + (pd.step === 'road' ? 'road' : (pd.kind || 'settlement')) + '}');
     switch (ph) {
-      case 'setup': return forMe ? `Place ${piece}` : `${who} is placing ${piece}`;
-      case 'roll': return forMe ? 'Roll the dice' : `${who} is rolling`;
-      case 'discard': return forMe ? `Discard ${pd.need[me]} cards` : `Discarding: ${names(pd.need)}`;
-      case 'robber': return forMe ? t('Move the {robber}' + (pd.allowSea ? ' or {pirate}' : '')) : t(`${who} is moving the {robber}`);
-      case 'steal': return forMe ? 'Pick whom to rob' : `${who} is choosing whom to rob`;
-      case 'gold': return `${N('gold')}: ${names(pd.need)} picking`;
-      case 'main': if (V.paired) return forMe ? `Paired turn (with ${nm(V.paired.from)})` : `${who}'s paired turn`;
-        return forMe ? 'Your turn' : `${who}'s turn`;
-      case 'roadBuilding': return forMe ? `Place ${pd.left} free ${N('road', pd.left)}` : `${who} is placing free ${N('road', 2)}`;
+      case 'setup': return pd.step === 'road' ? (forMe ? L('Place {a:road}') : L('{who} is placing {a:road}', { who })) : pd.kind === 'city' ? (forMe ? L('Place {a:city}') : L('{who} is placing {a:city}', { who })) : forMe ? L('Place {a:settlement}') : L('{who} is placing {a:settlement}', { who });
+      case 'roll': return forMe ? L('Roll the dice') : L('{who} is rolling', { who });
+      case 'discard': return forMe ? L('Discard {n} cards', { n: pd.need[me] }) : L('Discarding: {names}', { names: names(pd.need) });
+      case 'robber': return forMe ? (pd.allowSea ? L('Move the {robber} or {pirate}') : L('Move the {robber}')) : L('{who} is moving the {robber}', { who });
+      case 'steal': return forMe ? L('Pick whom to rob') : L('{who} is choosing whom to rob', { who });
+      case 'gold': return `${N('gold')}: ${names(pd.need)}`;
+      case 'main': if (V.paired) return forMe ? L('Paired turn (with {who})', { who: nm(V.paired.from) }) : L('Paired turn: {who}', { who });
+        return forMe ? L('Your turn') : L('{who}\u2019s turn', { who });
+      case 'roadBuilding': return forMe ? L('Free {road+s} to place: {n}', { n: pd.left }) : L('{who} is placing free {road+s}', { who });
       case 'window': return `${N('specialBuild')}: ${nm(builder())}`;
-      case 'over': return `${nm(V.winner)} wins!`;
+      case 'over': return L('{who} wins!', { who: nm(V.winner) });
     }
-    if (V.ui && V.ui.prompt) return V.ui.prompt.text ? t(V.ui.prompt.text) : ph;
-    return forMe ? 'Your move' : `${who}'s move`;
+    if (V.ui && V.ui.prompt) return V.ui.prompt.text ? say(V.ui.prompt.text) : ph;
+    return forMe ? L('Your turn') : L('{who}\u2019s turn', { who });
   }
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastDice = null, tumbling = false;
   const evFace = f => {
-    const lab = f ? (f === 'ship' ? `${N('barbarian')} ${N('ship')}` : N(f)) : 'not rolled';
-    return eventFace(f || 'ship').replace('<span class="die ev', `<span title="Event die: ${esc(lab)}" aria-label="Event die: ${esc(lab)}" class="die ev`);
+    const lab = f ? (f === 'ship' ? `${N('barbarian')} ${N('ship')}` : N(f)) : L('Not rolled yet');
+    return eventFace(f || 'ship').replace('<span class="die ev', `<span title="${L('Event die')}: ${esc(lab)}" aria-label="${L('Event die')}: ${esc(lab)}" class="die ev`);
   };
   const dieHtml = (a, b, ef) => `${diceFaces(a, b)}${V.mod && V.mod.knights ? evFace(ef === undefined ? V.mod.knights.event : ef) : ''}`;
   function renderStatus() {
@@ -324,17 +334,17 @@ export function mountGame(rootEl, { send, toast }) {
     const who = V.phase === 'over' ? V.winner : V.current;
     el.stat.classList.toggle('mine', !!mine);
     const base = document.body.dataset.title || document.title;
-    document.title = mine ? `Your turn | ${N('game')}` : base; // seen from other tabs
-    put(el.stat, `<div class="s-box" style="--pc:${esc(pcol(who))}"><span class="av s-av">${esc((nm(who) || '?')[0].toUpperCase())}</span><span class="b-txt" role="status" aria-live="polite">${esc(txt)}</span></div><div class="s-tm b-tm" hidden title="Time left">${uiIcon('hourglass', 20)}<b></b><i><u></u></i></div>`);
+    document.title = mine ? `${L('Your turn')} | ${EN('game')}` : base; // seen from other tabs
+    put(el.stat, `<div class="s-box" style="--pc:${esc(pcol(who))}"><span class="av s-av">${esc((nm(who) || '?')[0].toUpperCase())}</span><span class="b-txt" role="status" aria-live="polite">${esc(txt)}</span></div><div class="s-tm b-tm" hidden title="${L('Time left')}">${uiIcon('hourglass', 20)}<b></b><i><u></u></i></div>`);
   }
   let diceAttr = null;
   function renderDice() {
     const d = V.dice, can = me != null && V.phase === 'roll' && myTurn();
-    const attr = can ? 'can' : d ? `Last roll: ${d[0] + d[1]}` : 'Not rolled yet';
+    const attr = can ? 'can' : d ? L('Last roll: {n}', { n: d[0] + d[1] }) : L('Not rolled yet');
     if (attr !== diceAttr) {
       diceAttr = attr;
       el.dice.classList.toggle('can', can);
-      if (can) { el.dice.dataset.a = 'roll'; el.dice.tabIndex = 0; el.dice.setAttribute('role', 'button'); el.dice.setAttribute('aria-label', 'Roll the dice'); el.dice.title = 'Roll the dice'; }
+      if (can) { el.dice.dataset.a = 'roll'; el.dice.tabIndex = 0; el.dice.setAttribute('role', 'button'); el.dice.setAttribute('aria-label', L('Roll the dice')); el.dice.title = L('Roll the dice'); }
       else { delete el.dice.dataset.a; el.dice.removeAttribute('tabindex'); el.dice.removeAttribute('role'); el.dice.removeAttribute('aria-label'); el.dice.title = attr; }
     }
     const rolls = V.log.filter(x => ROLL.test(x.text)).length;
@@ -349,7 +359,7 @@ export function mountGame(rootEl, { send, toast }) {
     }
     lastDice = key || lastDice || '';
     if (tumbling) return;
-    put(el.dice, dieHtml(d ? d[0] : 6, d ? d[1] : 6) + (d ? `<span class="sr" aria-live="polite">Rolled ${d[0] + d[1]}</span>` : ''));
+    put(el.dice, dieHtml(d ? d[0] : 6, d ? d[1] : 6) + (d ? `<span class="sr" aria-live="polite">${L('Last roll: {n}', { n: d[0] + d[1] })}</span>` : ''));
   }
 
   function tick() {
@@ -373,9 +383,9 @@ export function mountGame(rootEl, { send, toast }) {
   const fanS = (type, n) => { const k = Math.min(n, 10); return Array.from({ length: k }, (_, x) => `<span class="fc1" style="left:${x * 5}px">${card(type, { w: 42, h: 60, count: x === k - 1 ? n : undefined })}</span>`).join(''); };
   const selRow = (sel, k) => {
     const rs = resTypes().filter(r => sel[r] > 0);
-    return rs.length ? rs.map(r => `<button class="stk sm" style="width:${42 + 5 * (Math.min(sel[r], 10) - 1)}px" data-a="hun" data-k="${k}" data-d="${r}" title="Put back" aria-label="Put back ${esc(N(r))}">${fanS(r, sel[r])}</button>`).join('') : '<span class="tr-hint">Click your cards below</span>';
+    return rs.length ? rs.map(r => `<button class="stk sm" style="width:${42 + 5 * (Math.min(sel[r], 10) - 1)}px" data-a="hun" data-k="${k}" data-d="${r}" title="${L('Put back')}" aria-label="${L('Put back')}: ${esc(N(r))}">${fanS(r, sel[r])}</button>`).join('') : `<span class="tr-hint">${L('Click your cards below')}</span>`;
   };
-  const bankCard = (r, n, add, sub, extra = '') => `<span class="tr-c ${n ? 'on' : ''}"><button class="tr-b" data-a="${add}" data-d="${r}" ${extra} title="${esc(N(r))}" aria-label="${esc(N(r))}">${card(r, { w: 40, h: 56, count: n || undefined })}</button>${n ? `<button class="mini tr-m" data-a="${sub}" data-d="${r}" ${extra} aria-label="Remove ${esc(N(r))}">-</button>` : ''}</span>`;
+  const bankCard = (r, n, add, sub, extra = '') => `<span class="tr-c ${n ? 'on' : ''}"><button class="tr-b" data-a="${add}" data-d="${r}" ${extra} title="${esc(N(r))}" aria-label="${esc(N(r))}">${card(r, { w: 40, h: 56, count: n || undefined })}</button>${n ? `<button class="mini tr-m" data-a="${sub}" data-d="${r}" ${extra} aria-label="${esc(L('Remove {name}', { name: N(r) }))}">-</button>` : ''}</span>`;
   const handSel = () => (pick.key && pickFrom === 'hand') ? { sel: pick.sel, total: pickTotal, types: pickTypes, k: 'pick' }
     : (tradeOpen && me != null && !pick.key) ? { sel: pt.give, total: null, types: null, k: 'give' } : null;
   // total null = any amount (>0). from = 'hand' | 'bank' caps each type.
@@ -386,24 +396,24 @@ export function mountGame(rootEl, { send, toast }) {
     const body = from === 'hand' ? `<div class="tr-sel">${selRow(pick.sel, 'pick')}</div>`
       : `<div class="tr-row">${items.map(r => bankCard(r, pick.sel[r] || 0, 'pp', 'pm', `data-t="${total ?? 99}"`)).join('')}</div>`;
     trayH = `<div class="tbox panel tray"><div class="tr-h"><b>${esc(label)}</b><span class="tr-n">${n}${total == null ? '' : '/' + total}</span></div>${body}
-      <div class="tr-go"><button class="btn pri" data-a="${confirmAttr}" ${ok ? '' : 'disabled'}>${force ? 'Discard' : 'Confirm'}</button>${force ? '' : ' <button class="btn" data-a="cancel">Cancel</button>'}</div></div>`;
+      <div class="tr-go"><button class="btn pri" data-a="${confirmAttr}" ${ok ? '' : 'disabled'}>${force ? L('Discard') : L('Confirm')}</button>${force ? '' : ` <button class="btn" data-a="cancel">${L('Cancel')}</button>`}</div></div>`;
     return '';
   }
   function descBtn(d, cls = '') {
     const ok = d.enabled !== false && (!d.cost || canAfford(hand(), d.cost));
-    return `<button class="btn ${cls}" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(t(d.hint || ''))}">${esc(t(d.label))}${d.cost ? ' ' + costHtml(d.cost) : ''}</button>`;
+    return `<button class="btn ${cls}" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.hint || ''))}">${esc(say(d.label))}${d.cost ? ' ' + costHtml(d.cost) : ''}</button>`;
   }
   function pickPrompt() {
-    const cp = curPick(), lab = esc(t(cp.label || cp.key)), cancel = ' <button class="btn" data-a="cancel">Cancel (Esc)</button>';
-    if (['vertex', 'edge', 'hex'].includes(cp.kind)) return `<b>${lab}</b> <span class="dim">(click a highlighted spot)</span>${cancel}`;
+    const cp = curPick(), lab = esc(say(cp.label || cp.key)), cancel = ` <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
+    if (['vertex', 'edge', 'hex'].includes(cp.kind)) return `<b>${lab}</b> <span class="dim">(${L('click a highlighted spot')})</span>${cancel}`;
     if (cp.kind === 'player' || cp.kind === 'choice') {
       const opts = cp.options || (cp.kind === 'player' ? V.players.map((_, i) => i).filter(i => i !== me) : []);
-      return `<b>${lab}</b> ${opts.map((o, i) => `<button class="btn" data-a="pkopt" data-d="${i}" ${cp.kind === 'player' ? `style="border-left:6px solid ${esc(pcol(oid(o)))}"` : ''}>${esc(cp.kind === 'player' && typeof o !== 'object' ? nm(o) : t(olabel(o)))}</button>`).join('')}${cancel}`;
+      return `<b>${lab}</b> ${opts.map((o, i) => `<button class="btn" data-a="pkopt" data-d="${i}" ${cp.kind === 'player' ? `style="border-left:6px solid ${esc(pcol(oid(o)))}"` : ''}>${esc(cp.kind === 'player' && typeof o !== 'object' ? nm(o) : say(olabel(o)))}</button>`).join('')}${cancel}`;
     }
     if (cp.kind === 'cards') {
       const types = cp.types || resTypes(), from = cp.from === 'bank' ? 'bank' : 'hand';
       const src = from === 'bank' ? V.bank : hand();
-      return picker('pk' + pk.i + cp.key, cp.count ?? null, types.filter(r => from === 'bank' || (src[r] || 0) > 0), t(cp.label || cp.key), 'pkcards', from);
+      return picker('pk' + pk.i + cp.key, cp.count ?? null, types.filter(r => from === 'bank' || (src[r] || 0) > 0), say(cp.label || cp.key), 'pkcards', from);
     }
     return cancel;
   }
@@ -413,19 +423,19 @@ export function mountGame(rootEl, { send, toast }) {
     const ph = V.phase, pd = V.pending || {};
     if (me != null) {
       if (pk) { h = pickPrompt(); picking = true; }
-      else if (ph === 'discard' && pd.need?.[me]) { h = picker('discard' + pd.need[me], pd.need[me], resTypes().filter(r => hand()[r] > 0), `Discard ${pd.need[me]}`, 'discard', 'hand', true); picking = true; }
-      else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: take ${pd.need[me]}`, 'gold', 'bank'); picking = true; }
-      else if (ph === 'steal' && myTurn()) h = `<b>Rob whom?</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
-      else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b>${esc(t('Move the {robber} here?'))}</b> <button class="btn pri" data-a="rconfirm">Confirm</button> <button class="btn" data-a="rcancel">Cancel</button>` : `<b>${esc(t('Click a highlighted hex to move the {robber}' + (pd.allowSea ? ' or {pirate}' : '') + '.'))}</b>`;
-      else if (ph === 'setup' && myTurn()) h = `<b>Place your ${esc(t('{' + (V.pending.step === 'road' ? 'road' : (V.pending.kind || 'settlement')) + '}'))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ` (2nd placement is ${esc(t('{a:city}'))} here)` : ''}.</b>`;
-      else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(N('roadBuilding'))}: place ${pd.left} free ${esc(N('road'))}${V.config.modules.seafarers ? '/' + esc(N('ship')) : ''}.</b> <button class="btn" data-a="skip">Skip</button>`;
-      else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> build if you wish. <button class="btn pri" data-a="wdone">Done</button>`;
-      else if (mode?.kind === 'yop' && canBuildNow()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: take 2`, 'yop', 'bank'); picking = true; }
-      else if (mode?.kind === 'monopoly' && canBuildNow()) h = `<b>${esc(N('monopoly'))}: name a resource</b> ${RES.map(r => `<button class="btn" data-a="mono" data-d="${r}">${icon(r, 18)}${esc(N(r))}</button>`).join('')} <button class="btn" data-a="cancel">Cancel (Esc)</button>`;
-      else if (mode && canBuildNow()) h = `<b>${mode.kind === 'move' ? (mode.from == null ? esc(t('Pick {a:ship} to move')) : 'Pick destination') : esc('Place ' + t('{a:' + mode.kind + '}'))}</b> <button class="btn" data-a="cancel">Cancel (Esc)</button>`;
+      else if (ph === 'discard' && pd.need?.[me]) { h = picker('discard' + pd.need[me], pd.need[me], resTypes().filter(r => hand()[r] > 0), L('Discard {n} cards', { n: pd.need[me] }), 'discard', 'hand', true); picking = true; }
+      else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: ${L('take {n}', { n: pd.need[me] })}`, 'gold', 'bank'); picking = true; }
+      else if (ph === 'steal' && myTurn()) h = `<b>${L('Rob whom?')}</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
+      else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b>${esc(L('Move the {robber} here?'))}</b> <button class="btn pri" data-a="rconfirm">${L('Confirm')}</button> <button class="btn" data-a="rcancel">${L('Cancel')}</button>` : `<b>${esc(pd.allowSea ? L('Click a highlighted hex to move the {robber} or {pirate}.') : L('Click a highlighted hex to move the {robber}.'))}</b>`;
+      else if (ph === 'setup' && myTurn()) h = `<b>${esc(waitText(true))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ` (${esc(L('your second placement is {a:city} here'))})` : ''}</b>`;
+      else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(V.config.modules.seafarers ? L('Free {road+s} or {ship+s} to place: {n}', { n: pd.left }) : L('Free {road+s} to place: {n}', { n: pd.left }))}</b> <button class="btn" data-a="skip">${L('Skip')}</button>`;
+      else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> ${L('build if you wish.')} <button class="btn pri" data-a="wdone">${L('Done')}</button>`;
+      else if (mode?.kind === 'yop' && canBuildNow()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: ${L('take {n}', { n: 2 })}`, 'yop', 'bank'); picking = true; }
+      else if (mode?.kind === 'monopoly' && canBuildNow()) h = `<b>${esc(N('monopoly'))}: ${L('name a resource')}</b> ${RES.map(r => `<button class="btn" data-a="mono" data-d="${r}">${icon(r, 18)}${esc(N(r))}</button>`).join('')} <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
+      else if (mode && canBuildNow()) h = `<b>${mode.kind === 'move' ? (mode.from == null ? esc(L('Pick {a:ship} to move')) : L('Pick where it goes')) : esc({ road: L('Place {a:road}'), ship: L('Place {a:ship}'), settlement: L('Place {a:settlement}'), city: L('Place {a:city}') }[mode.kind])}</b> <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
       else if (V.ui && V.ui.prompt) {
         const up = V.ui.prompt;
-        h = `<b>${esc(t(up.text || ''))}</b> ${(up.actions || []).map(d => descBtn(d, 'pri')).join(' ')}`;
+        h = `<b>${esc(say(up.text || ''))}</b> ${(up.actions || []).map(d => descBtn(d, 'pri')).join(' ')}`;
       }
     }
     if (!picking) pick = { key: '', sel: {} };
@@ -458,20 +468,20 @@ export function mountGame(rootEl, { send, toast }) {
     const handList = resTypes().filter(r => hd[r] > 0).map(r => {
       if (!hs) return `<div class="stk" style="width:${56 + 6 * (Math.min(hd[r], 10) - 1)}px" title="${esc(N(r))}: ${hd[r]}" aria-label="${esc(N(r))}: ${hd[r]}">${fan(r, hd[r])}</div>`;
       const left = hd[r] - (hs.sel[r] || 0), can = left > 0 && !full && (!hs.types || hs.types.includes(r));
-      return `<button class="stk hs ${can ? 'can' : ''}" style="width:${56 + 6 * (Math.max(1, Math.min(left, 10)) - 1)}px" data-a="hsel" data-d="${r}" ${can ? '' : 'disabled'} title="${esc(N(r))}: ${left}" aria-label="Choose ${esc(N(r))}, ${left} left">${left > 0 ? fan(r, left) : '<span class="slot"></span>'}${hs.k === 'give' && rates[r] ? `<em class="rate">${rates[r]}:1</em>` : ''}</button>`;
+      return `<button class="stk hs ${can ? 'can' : ''}" style="width:${56 + 6 * (Math.max(1, Math.min(left, 10)) - 1)}px" data-a="hsel" data-d="${r}" ${can ? '' : 'disabled'} title="${esc(N(r))}: ${left}" aria-label="${esc(N(r))}: ${left}">${left > 0 ? fan(r, left) : '<span class="slot"></span>'}${hs.k === 'give' && rates[r] ? `<em class="rate">${rates[r]}:1</em>` : ''}</button>`;
     });
     const cardList = Object.entries(groups).map(([k, g]) => {
       const playable = k !== 'victoryPoint';
       const can = playable && myTurn() && g.ok > 0 && !(tf.devPlayed >= 1) && (main || V.phase === 'roll') && !pk;
       const w = `style="width:${56 + 6 * (Math.min(g.n, 10) - 1)}px"`, f = fan(k, g.n, { label: N(k) });
-      if (!playable) return `<div class="stk" ${w} title="${esc(N('victoryPoint'))} card: hidden until you win">${f}</div>`;
-      return `<button class="stk ac ${can ? 'can' : ''}" ${w} data-a="play" data-d="${k}" ${can ? '' : 'disabled'} title="${esc(N(k) + ': ' + t(DEV_TEXT[k] || ''))}">${f}</button>`;
+      if (!playable) return `<div class="stk" ${w} title="${esc(L('{victoryPoint} card: hidden until you win'))}">${f}</div>`;
+      return `<button class="stk ac ${can ? 'can' : ''}" ${w} data-a="play" data-d="${k}" ${can ? '' : 'disabled'} title="${esc(N(k) + ': ' + L(DEV_TEXT[k] || ''))}">${f}</button>`;
     });
     const bn = canBuildNow();
     // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
     const tile = (a, d, ic, label, { on = true, badge = null, act = false, pri = false, cost = null, why = '', short = '' } = {}) =>
-      `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc(on ? label : (why ? label + ': ' + why : label))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${badge} left">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
-    const why = (k, ck, spots = true) => !bn ? 'not now' : !canAfford(hd, ck) ? 'missing resources' : spots && legalFor(k).length === 0 ? 'no legal spot' : '';
+      `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc(on ? label : (why ? label + ': ' + why : label))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${L('{n} left', { n: badge })}">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
+    const why = (k, ck, spots = true) => !bn ? L('not now') : !canAfford(hd, ck) ? L('missing resources') : spots && legalFor(k).length === 0 ? L('no legal spot') : '';
     // Piece icons are the board pieces, in this player's colour.
     const PIECE_ICONS = new Set(['road', 'ship', 'settlement', 'city', 'knight', 'wall']);
     const mine = (k) => PIECE_ICONS.has(k) ? `<span class="tpc" style="color:${esc(pcol(me))}">${uiIcon(k, 34)}</span>` : uiIcon(k, 34);
@@ -482,19 +492,19 @@ export function mountGame(rootEl, { send, toast }) {
     });
     const mv = m.seafarers && bn && !tf.shipMoved && movableShips(V, me).length > 0;
     const dc = costOf('devCard');
-    const dw = !bn ? 'not now' : !canAfford(hd, dc) ? 'missing resources' : V.deckCount <= 0 ? 'deck empty' : '';
+    const dw = !bn ? L('not now') : !canAfford(hd, dc) ? L('missing resources') : V.deckCount <= 0 ? L('no cards left') : '';
     const endOk = main && myTurn();
     const nn = (k, f) => { let v; try { v = N(k); } catch (e) { } return v && v !== k ? v : f; };
     const G = n => gicon(n, { size: 34 }), U = n => mine(n);
     const TILE = {
       'knights.recruit': ['knight', nn('knight', 'Knight'), () => U('knight')], 'knights.promote': ['knight'], 'knights.activate': ['knight'], 'knights.move': ['knight'], 'knights.chase': ['knight'], 'knights.displace': ['knight'],
-      'raids.move': ['knight'], 'knights.wall': ['wall', nn('wall', 'Wall'), () => U('wall')], 'knights.improve': ['improve', 'Improve', () => U('improve')],
+      'raids.move': ['knight'], 'knights.wall': ['wall', nn('wall', 'Wall'), () => U('wall')], 'knights.improve': ['improve', L('Improve'), () => U('improve')],
       'rivers.bridge': ['bridge', nn('bridge', 'Bridge'), () => G('bridge')],
       'rivers.buyGold': ['gold', nn('goldCoin', 'Gold'), () => G('coins')], 'rivers.exchange': ['gold'], 'raids.sell': ['gold'], 'raids.gold': ['gold'], 'wagons.goldRes': ['gold'], 'explorers.buy': ['gold'], 'explorers.sell': ['gold'],
       'raids.buy': ['acard', nn('devCard', 'Action card'), () => uiIcon('devCard', 34)], 'wagons.buy': ['acard'],
-      'wagons.move': ['wagon', nn('wagon', 'Wagon'), () => G('wagon')], 'wagons.upgrade': ['upgrade', 'Upgrade', () => G('tools')], 'wagons.drive': ['drive', 'Drive off', () => G('barbarian')],
+      'wagons.move': ['wagon', nn('wagon', 'Wagon'), () => G('wagon')], 'wagons.upgrade': ['upgrade', L('Upgrade'), () => G('tools')], 'wagons.drive': ['drive', L('Drive off'), () => G('barbarian')],
       'explorers.buildShip': ['eship', nn('ship', 'Ship'), () => U('ship')], 'explorers.buildSettler': ['settler', nn('settler', 'Settler'), () => U('settlement')], 'explorers.buildCrew': ['crew', nn('crew', 'Crew'), () => U('soldier')], 'explorers.harbor': ['harbor', nn('harbor', 'Harbor'), () => U('anchor')],
-      'events.repair': ['repair', 'Repair', () => U('road')],
+      'events.repair': ['repair', L('Repair'), () => U('road')],
     };
     // Name and icon per tile key, whichever action type of the group shows up first.
     const meta = {}, tg = {}, cardDescs = [];
@@ -507,26 +517,26 @@ export function mountGame(rootEl, { send, toast }) {
     }
     const dok = d => d.enabled !== false && (!d.cost || canAfford(hd, d.cost));
     const modList = Object.values(tg).map(g => {
-      const m = meta[g.k] || [g.k, t(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
+      const m = meta[g.k] || [g.k, say(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
       const okL = g.list.filter(dok), bad = g.list.find(d => !dok(d));
-      const why = okL.length ? '' : (bad && bad.hint ? t(bad.hint) : 'not now');
+      const why = okL.length ? '' : (bad && bad.hint ? say(bad.hint) : L('not now'));
       const ic = m[2]();
       if (g.list.length === 1) {
         const d = g.list[0];
         return tile('desc', regDesc(d), ic, m[1], { on: dok(d), cost: d.cost, why });
       }
       const open = popK === g.k;
-      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(t(d.hint || ''))}"><span>${esc(t(d.label))}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
+      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
       return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open, why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
     });
     const nT = Object.keys(tg).length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
-    const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(t(d.label) + (d.hint ? ': ' + t(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(t(d.label))}</span></button>`; });
+    const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.label) + (d.hint ? ': ' + say(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(say(d.label))}</span></button>`; });
     // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
     putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
-    const trade = tile('trade', '', uiIcon('trade', 34), 'Trade', { on: V.phase !== 'over', act: tradeOpen });
+    const trade = tile('trade', '', uiIcon('trade', 34), L('Trade'), { on: V.phase !== 'over', act: tradeOpen });
     const dev = V.devEnabled ? tile('buydev', '', uiIcon('devCard', 34), N('devCard'), { on: !dw, badge: V.deckCount, cost: dc, why: dw, short: N('devCardShort') }) : '';
-    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), 'Move ' + N('ship').toLowerCase(), { on: mv, act: mode?.kind === 'move', why: `no ${N('ship').toLowerCase()} can move` }) : '';
-    const end = tile('end', '', chev, 'End turn', { on: endOk, pri: endOk, why: 'not your turn' });
+    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: L('no {ship} can move') }) : '';
+    const end = tile('end', '', chev, L('End turn'), { on: endOk, pri: endOk, why: L('not your turn') });
     const cls = `b-acts ${nT > 9 ? 'sm' : ''}`;
     if (el.acts.className !== cls) el.acts.className = cls;
     putList(el.acts, [...modList, trade, dev, ...bb, move, end].filter(Boolean), `${modList.join('')}${trade}\n      ${dev}\n      ${bb.join('')}${move}\n      ${end}`);
@@ -537,7 +547,7 @@ export function mountGame(rootEl, { send, toast }) {
   function renderSide(force) {
     const tabs = ['log', ...((V.panels || []).length ? ['mods'] : [])];
     if (!tabs.includes(tab)) tab = 'log';
-    let changed = put(el.tabs, tabs.length > 1 ? tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-d="${k}">${{ log: 'Log', mods: 'Expansions' }[k]}</button>`).join('') : '');
+    let changed = put(el.tabs, tabs.length > 1 ? tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-d="${k}">${{ log: L('Log'), mods: L('Expansions') }[k]}</button>`).join('') : '');
     const disp = tabs.length > 1 ? '' : 'none';
     if (el.tabs.style.display !== disp) el.tabs.style.display = disp;
     const chat = P.room.chat || [], opened = chatOpen && chatShown === false;
@@ -575,18 +585,18 @@ export function mountGame(rootEl, { send, toast }) {
       const full = mineOut.length >= OPEN_OFFER_CAP;
       const canOffer = myT && !pairedMe && fair && !dup && !full;
       const countering = counterFor != null && offers.some(x => x.id === counterFor);
-      const note = countering ? '' : !myT ? 'Only on your turn.' : pairedMe ? '<p class="dim">Paired turn: {bank} and {harbor} trades only.</p>'.replace(/\{(\w+)\}/g, (_, k) => esc(N(k)))
-        : full ? `Up to ${OPEN_OFFER_CAP} offers at once.` : dup && fair ? 'You already offered that.' : '';
-      const go = countering ? `<button class="btn pri" data-a="docounter" ${fair ? '' : 'disabled'}>Send counter</button>`
+      const note = countering ? '' : !myT ? L('Only on your turn.') : pairedMe ? L('Paired turn: {bank} and {harbor} trades only.')
+        : full ? L('Offers at once: {n} at most.', { n: OPEN_OFFER_CAP }) : dup && fair ? L('You already offered that') : '';
+      const go = countering ? `<button class="btn pri" data-a="docounter" ${fair ? '' : 'disabled'}>${L('Send counter-offer')}</button>`
         : `<button class="btn" data-a="dobank3" ${bankOk ? '' : 'disabled'}>${esc(N('bank'))}${gT.length === 1 ? ` ${rates[gT[0]] || 4}:1` : ''}</button>
-          <button class="btn pri" data-a="dooffer" ${canOffer ? '' : 'disabled'} title="Offer to everyone">Offer</button>`;
-      f.push(`<div class="tbox panel trade tray"><div class="tr-h"><b>${countering ? 'Counter' : 'Trade'}</b><button class="mini" data-a="tclose" aria-label="Close trade">x</button></div>
+          <button class="btn pri" data-a="dooffer" ${canOffer ? '' : 'disabled'} title="${L('Offer to everyone')}">${L('Offer')}</button>`;
+      f.push(`<div class="tbox panel trade tray"><div class="tr-h"><b>${countering ? L('Counter-offer') : L('Trade')}</b><button class="mini" data-a="tclose" aria-label="${L('Close')}">x</button></div>
         <div class="tr-body"><div class="tr-rows">
-          <div class="tr-row"><b class="tr-l">You get</b>${rs.map(r => bankCard(r, get[r] || 0, 'tp', 'tm', 'data-k="get"')).join('')}</div>
-          <div class="tr-row"><b class="tr-l">You give</b><div class="tr-sel">${selRow(give, 'give')}</div></div>
+          <div class="tr-row"><b class="tr-l">${L('You get')}</b>${rs.map(r => bankCard(r, get[r] || 0, 'tp', 'tm', 'data-k="get"')).join('')}</div>
+          <div class="tr-row"><b class="tr-l">${L('You give')}</b><div class="tr-sel">${selRow(give, 'give')}</div></div>
         </div><div class="tr-go col">
           ${go}
-        </div></div>${note && !note.startsWith('<') ? `<p class="dim">${note}</p>` : note}</div>`);
+        </div></div>${note ? `<p class="dim">${esc(note)}</p>` : ''}</div>`);
     }
     // Trade offers go to everyone, and the player on turn can have several open. Each player accepts, declines
     // or counters each one (and can change it while it is up); the offerer picks a partner from those who said
@@ -603,13 +613,13 @@ export function mountGame(rootEl, { send, toast }) {
       const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
         const r = tr.responses?.[i], c = r === 'counter' && tr.counters?.[i];
         const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
-        const lab = { yes: 'Yes', no: 'No', ctr: 'Counter', wait: '\u2026' }[st];
+        const lab = { yes: L('Yes'), no: L('No'), ctr: L('Counter-offer'), wait: '\u2026' }[st];
         const can = st === 'yes' || st === 'ctr';
-        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? `Trade with ${esc(nm(i))}` : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
       }).join('');
       const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
-      f.push(`<div class="tbox panel offer-out"><div class="oh"><b>Your offer</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">Cancel</button></div>${clockOf(tr)}
-        <div class="who-list">${rows}</div>${anyYes ? '<p class="dim">Pick who to trade with.</p>' : ''}</div>`);
+      f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
+        <div class="who-list">${rows}</div>${anyYes ? `<p class="dim">${L('Pick who to trade with.')}</p>` : ''}</div>`);
     }
     if (!incoming.length) heard.clear();
     const said = [];
@@ -620,20 +630,20 @@ export function mountGame(rootEl, { send, toast }) {
       const fresh = !heard.has(tr.id);
       if (fresh) {
         heard.add(tr.id);
-        const words = o => Object.entries(o || {}).filter(([, n]) => n).map(([x, n]) => `${n} ${N(x, n)}`).join(', ');
-        said.push(`${nm(tr.from)} offers ${words(tr.give)} for ${words(tr.get)}.`);
+        const words = o => Object.entries(o || {}).filter(([, n]) => n).map(([x, n]) => L('{n} {what}', { n, what: N(x, n) })).join(', ');
+        said.push(L('{who} offers {cards} for {cards2}.', { who: nm(tr.from), cards: words(tr.give), cards2: words(tr.get) }));
       }
       const id = `data-id="${tr.id}"`;
-      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clockOf(tr)}
-        <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>Accept</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>Decline</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>Counter</button></div>
-        ${mine ? `<div class="row dim">Your counter: ${cost(mine.get)} <span>for</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? '<p class="dim">You can change your answer while the offer is up.</p>' : ''}</div>`);
+      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${cost(tr.give)} <span>${L('for')}</span> ${cost(tr.get)}</div>${clockOf(tr)}
+        <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>${L('Accept')}</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>${L('Decline')}</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>${L('Counter-offer')}</button></div>
+        ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? `<p class="dim">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
     }
     if (said.length) el.say.textContent = said.join(' ');
     if (V.phase === 'over') {
       const res = P.room.ranked && P.room.ranked.result;
-      const rkDelta = i => { const x = res && res[i]; if (!x) return ''; const d = x.after - x.before; return ` <a class="rk-d ${d >= 0 ? 'up' : 'down'}" href="/profile/${encodeURIComponent(x.pid)}" title="Rating">${x.after} <small>${d >= 0 ? '+' : '−'}${Math.abs(d)}</small></a>`; };
+      const rkDelta = i => { const x = res && res[i]; if (!x) return ''; const d = x.after - x.before; return ` <a class="rk-d ${d >= 0 ? 'up' : 'down'}" href="/profile/${encodeURIComponent(x.pid)}" title="${L('Rating')}">${x.after} <small>${d >= 0 ? '+' : '−'}${Math.abs(d)}</small></a>`; };
       const rank = V.players.map((p, i) => ({ i, vp: V.players[i].vpTotal ?? (i === me ? V.vpTotal : p.vp) })).sort((a, b) => (b.i === V.winner) - (a.i === V.winner) || b.vp - a.vp);
-      f.push(`<div class="over panel"><h2>${esc(nm(V.winner))} wins!</h2>${rank.map(r => `<div class="row"><span class="b-dot" style="background:${esc(pcol(r.i))}"></span> ${esc(nm(r.i))} <b>${r.vp} ${esc(N('vp'))}</b>${rkDelta(r.i)}</div>`).join('')}${P.room.hostSeat === me ? `<p><button class="btn" data-a="rematch">Rematch (back to lobby)</button></p>` : `<p class="dim">The host can start a rematch.</p>`}</div>`);
+      f.push(`<div class="over panel"><h2>${esc(L('{who} wins!', { who: nm(V.winner) }))}</h2>${rank.map(r => `<div class="row"><span class="b-dot" style="background:${esc(pcol(r.i))}"></span> ${esc(nm(r.i))} <b>${r.vp} ${esc(N('vp'))}</b>${rkDelta(r.i)}</div>`).join('')}${P.room.hostSeat === me ? `<p><button class="btn" data-a="rematch">${L('Rematch (back to the room)')}</button></p>` : `<p class="dim">${L('The host can start a rematch.')}</p>`}</div>`);
     }
     // The clock's delay changes every update; the panel is rebuilt (and the delay recomputed) only when something else changed.
     const h = f.join('');
@@ -652,7 +662,7 @@ export function mountGame(rootEl, { send, toast }) {
       case 'bot': return send({ type: 'host.bot', seat: +d });
       case 'gear': {
         const on = localStorage.getItem('hx_bankCounts') === '1';
-        return openMenu(b, [{ label: 'Points', onClick: () => togglePoints(b, V) }, { label: on ? `Hide ${N('bank').toLowerCase()} counts` : `Show ${N('bank').toLowerCase()} counts`, onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: 'Home', onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, { label: on ? L('Hide {bank} counts') : L('Show {bank} counts'), onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);

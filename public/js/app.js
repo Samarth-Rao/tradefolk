@@ -8,6 +8,7 @@ import { uiIcon } from './icons.js';
 import { timeLimit } from '/shared/timers.js';
 import { ensureProfile, leaderboardView, profileView, adminView } from './ranked.js';
 import { L, langMenu, langReady } from './i18n.js';
+import { say } from './say.js';
 import './tooltip.js';
 
 // The engine, expansions, bots and game screen are only needed in a room, in practice and in the map
@@ -66,7 +67,7 @@ const iconEl = (n, s) => h('span', { class: 'ico', innerHTML: ic(n, s) });
 let toastTimer;
 function toast(msg) {
   const t = $('#toast');
-  t.textContent = L(String(msg), {});
+  t.textContent = L.has(String(msg)) ? L(String(msg), {}) : say(msg);
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);

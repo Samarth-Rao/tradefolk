@@ -2,16 +2,33 @@
 // `node scripts/lang-keys.js` prints them as JSON: { "English": "note" }.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { SITE, N, t } from '../shared/names.js';
-import { VARIANTS, PLAYER_COLORS } from '../shared/constants.js';
+import { registerHooks } from 'node:module';
+import { SITE, NAMES, N, t } from '../shared/names.js';
+import { VARIANTS, PLAYER_COLORS, DEV_TEXT } from '../shared/constants.js';
 import { MODULE_LIST } from '../shared/mods/index.js';
 import { NAME_REFUSED } from '../server/name-filter.js';
 
+// Browser files import '/shared/...', which is this repo's shared folder.
+registerHooks({ resolve: (s, c, next) => next(s.startsWith('/shared/') ? new URL('..' + s, import.meta.url).href : s, c) });
+const { LOG, REFUSALS } = await import('../public/js/say.js');
+
+// Values filled in later; every other {brace} is a game term.
+export const FILLED = ['n', 'n2', 'a', 'b', 'name', 'code', 'game', 'land', 'islands', 'players', 'service', 'who', 'other', 'names', 'what', 'cards', 'cards2', 'terrain', 'res', 'card', 'piece'];
 const src = (f) => fs.readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8');
 const str = (lit) => Function(`return ${lit}`)();
 const LIT = String.raw`'(?:[^'\\\n]|\\.)*'`;
 
 const NOTES = {
+  for: 'between two groups of cards: these cards FOR those cards (in exchange for)', turn: 'small tag beside the player whose turn it is', Offer: 'button (verb): send this trade offer to everyone', Trade: 'button and heading: trade cards', Log: 'tab: what happened in the game',
+  Menu: 'button', Points: 'how victory points are earned', Accept: 'button: accept the trade', Decline: 'button: refuse the trade', 'Counter-offer': 'a different offer in answer to an offer; button and heading', Skip: 'button', Done: 'button: I have finished building', Improve: 'button: improve your city', Upgrade: 'button: get a better wagon', 'Drive off': 'button: chase a barbarian away', Repair: 'button: repair a damaged road',
+  'take {n}': 'after the name of a card or field and a colon: take {n} cards', 'name a resource': 'after the name of a card and a colon: choose one kind of resource', '{n} left': 'small number on a button: so many remain', '{n} {what}': '{n} is a number, {what} a game term in singular or plural. If your language needs more forms, write "{what}: {n}"',
+  'not now': 'why a button is off', 'missing resources': 'why a button is off', 'no legal spot': 'why a button is off: no place on the board where the rules allow it', 'no cards left': 'why a button is off', 'not your turn': 'why a button is off', 'none left': 'the bank has no more of this card',
+  'Time left': 'for this turn', 'Event die': 'a third die with pictures', 'Give seat back': 'button for the host: the person plays again instead of the bot', 'Bot takes over': 'button for the host: a bot plays for this person', Corner: 'a corner between hexes, where settlements go', Hex: 'one six-sided tile of the board', 'Edge {n}': 'the side of a hex, where roads go; {n} is its number',
+  'Paired turn: {who}': 'with 5 or 6 players a second player also builds in each turn (the paired player)', 'Paired turn (with {who})': 'with 5 or 6 players a second player also builds in each turn (the paired player)', '{who} takes the paired Action phase.': 'log: with 5 or 6 players a second player also builds and trades with the bank in each turn', 'Discarding: {names}': 'these players must discard cards now',
+  'Illegal {piece} spot': '{piece} is Road, Ship, Settlement or City: the rules do not allow it there', '{res} trades at {n}:1': '{res} is a resource, {n} the number of cards for one', 'Not waiting on you': 'refusal: it is not you the game is waiting for', 'Bad action': 'refusal: not a valid move', 'Bad trade': 'refusal: not a valid trade', 'A counter must give and get something': 'counter = counter-offer',
+  'The {bank} is short of {res}; nobody receives it.': '{res} is a resource name', '{who} discards {n}.': '{n} is a number of cards', '{who} rolls {n}.': 'the dice', '{who} offers': 'heading over the cards they offer', '{who} takes {cards} ({gold}).': '{cards} is a list of cards',
+  '#coin': 'game term: Coin (goods made from ore)', '#coin+': 'game term: Coins', '#goldCoin': 'game term: Gold (money)', '#gold': 'game term: Gold Field (a terrain)', '#vp': 'game term: VP, the short form of Victory Points', '#grain': 'game term: Wheat', '#wood': 'game term: Lumber (wood)', '#wool': 'game term: Sheep (the resource; the picture is a sheep)', '#stone': 'game term: Ore', '#devCardShort': 'game term: Dev Card, short for a small button',
+  '#spice': 'game term: Spice (the goods)', '#crew': 'game term: Crew (sailors on a ship)', '#council': 'game term: Port Council (the town council)', '#goodTimes': 'event card: A Beautiful Day', '#smith': 'card: Blacksmith', '#mining': 'card: Mining', '#treason': 'card: Treason', '#wall': 'game term: City Wall', '#fishHaul': 'game term: Fish Haul (a catch of fish, cargo)',
   Lock: 'button (verb): lock the room with a password', Unlock: 'button (verb)', Join: 'button (verb): join a game', Create: 'button (verb): create a room', Use: 'button (verb): use the pasted map code',
   Clear: 'button (verb): remove the chosen map', Edit: 'button (verb): edit the map', Send: 'button (verb): send a chat message', Map: 'the game board map', More: 'label of a small group of links', Rules: 'the rules of the game',
   Away: 'the player is not connected now', Host: 'the player who made the room', You: 'marks your own row in the player list', Bots: 'computer players', Strength: 'how well the bots play', Easy: 'bot strength', Medium: 'bot strength', Hard: 'bot strength, meaning difficult (not solid)',
@@ -28,7 +45,7 @@ const NOTES = {
 
 export function langKeys() {
   const keys = new Set([SITE.tagline, SITE.disclaimer, NAME_REFUSED]);
-  for (const f of ['app.js', 'account.js', 'i18n.js']) {
+  for (const f of ['app.js', 'account.js', 'i18n.js', 'game.js', 'board.js', 'panels.js', 'modals.js']) {
     const s = src(f);
     for (const m of s.matchAll(new RegExp(String.raw`\bL\(\s*(${LIT})`, 'g'))) keys.add(str(m[1]));
     for (const m of s.matchAll(new RegExp(String.raw`\b(?:toast)\([^\n]*?(${LIT})\)`, 'g'))) keys.add(str(m[1])); // toast() translates its message
@@ -41,7 +58,13 @@ export function langKeys() {
   for (const v of Object.values(VARIANTS)) keys.add(v.label);
   for (const c of PLAYER_COLORS) keys.add(c.id[0].toUpperCase() + c.id.slice(1));
   for (const w of ['Easy', 'Medium', 'Hard', 'Expert', 'Max', 'Classic Easy', 'Classic Medium', 'Classic Hard', 'Off', 'Relaxed', 'Normal', 'Fast', 'Wrong password', 'This table needs a password']) keys.add(w);
+  for (const k of [...LOG, ...REFUSALS, ...Object.values(DEV_TEXT)]) keys.add(k);
+  // Refusals from the rules. The ones with a number or a term are in REFUSALS.
+  for (const m of fs.readFileSync(new URL('../shared/engine.js', import.meta.url), 'utf8').matchAll(new RegExp(String.raw`\berr\((${LIT})\)`, 'g'))) keys.add(str(m[1]));
+  // Game terms: '#road', and '#road+' for more than one. Listed by English name elsewhere: expansions, scenarios, bot levels.
+  const listed = new Set(['game', ...MODULE_LIST.map((m) => m.id)]);
+  for (const k in NAMES) if (!listed.has(k) && !/^(bot|sc|map)[A-Z]/.test(k)) { keys.add('#' + k); if (N(k, 2) !== N(k)) keys.add(`#${k}+`); }
   keys.delete('Google'); keys.delete('Discord');
-  return Object.fromEntries([...keys].map((k) => [k, NOTES[k] || (/\{[a-zA-Z]{4,}/.test(k) && !/\{(name|code|game|land|islands|players|service)\}/.test(k) ? `means: ${t(k)}` : '')]));
+  return Object.fromEntries([...keys].map((k) => [k, NOTES[k] || (k[0] === '#' ? `game term: ${N(k.slice(1).replace('+', ''), k.endsWith('+') ? 2 : 1)}` : (k.match(/\{[^}]+\}/g) || []).some((x) => !FILLED.includes(x.slice(1, -1))) ? `means: ${t(k)}` : '')]));
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(langKeys(), null, 1));

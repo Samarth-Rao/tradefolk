@@ -1,6 +1,7 @@
 // Board renderer: SVG, zoom/pan, highlights. No deps.
 import * as Art from './art.js';
-import { N } from '/shared/names.js';
+import { L } from './i18n.js';
+import { N } from './say.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let styled = false;
@@ -29,7 +30,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
   svg.setAttribute('width', '100%');
   svg.setAttribute('height', '100%');
   svg.style.cssText = `display:block;touch-action:${gestures ? 'none' : 'manipulation'};user-select:none;-webkit-user-select:none`;
-  svg.setAttribute('role', 'application'); svg.setAttribute('aria-label', 'Game board');
+  svg.setAttribute('role', 'application'); svg.setAttribute('aria-label', L('Game board'));
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   const mk = (id) => { const g = document.createElementNS(NS, 'g'); g.dataset.layer = id; svg.appendChild(g); return g; };
   const defsG = mk('defs'), water = mk('water'), frameG = mk('frame'), tilesG = mk('tiles'), glowG = mk('glow'), harborsG = mk('harbors'), numsG = mk('nums');
@@ -332,19 +333,19 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     const around = (ids) => ids.map((c) => { const h = board.hexes[c]; return h && h.terrain !== 'sea' ? nm(h.terrain) + (h.number ? ' ' + h.number : '') : null; }).filter(Boolean);
     for (const id of hl.edges || []) {
       const e = board.edges[id]; if (!e) continue;
-      o += `<g transform="${tr(e.x, e.y, e.angle)}" ${attrs('edge', id, 'Edge ' + id)}><rect x="-0.44" y="-0.17" width="0.88" height="0.34" fill="transparent"/><rect class="bd-ring" x="-0.36" y="-0.065" width="0.72" height="0.13" rx="0.065" fill="#fff" fill-opacity=".65" stroke="#2a1a0c" stroke-opacity=".45" stroke-width="0.025"/></g>`;
+      o += `<g transform="${tr(e.x, e.y, e.angle)}" ${attrs('edge', id, L('Edge {n}', { n: id }))}><rect x="-0.44" y="-0.17" width="0.88" height="0.34" fill="transparent"/><rect class="bd-ring" x="-0.36" y="-0.065" width="0.72" height="0.13" rx="0.065" fill="#fff" fill-opacity=".65" stroke="#2a1a0c" stroke-opacity=".45" stroke-width="0.025"/></g>`;
     }
     for (const id of hl.vertices || []) {
       const x = board.vertices[id]; if (!x) continue;
       const hs = (x.hexes || x.hexIds || []);
       const desc = around(hs).join(', ');
-      o += `<g ${attrs('vertex', id, 'Corner' + (desc ? ': ' + desc : ' ' + id))}><circle cx="${f(x.x)}" cy="${f(x.y)}" r="0.3" fill="transparent"/>` +
+      o += `<g ${attrs('vertex', id, L('Corner') + (desc ? ': ' + desc : ' ' + id))}><circle cx="${f(x.x)}" cy="${f(x.y)}" r="0.3" fill="transparent"/>` +
         `<circle class="bd-ring" cx="${f(x.x)}" cy="${f(x.y)}" r="0.2" fill="#fff" fill-opacity=".85" stroke="#2a1a0c" stroke-opacity=".8" stroke-width="0.04"/></g>`;
     }
     for (const id of hl.hexes || []) {
       const h = board.hexes[id]; if (!h) continue;
       const pts = h.corners.map((c) => { const v = board.vertices[c]; return `${f(h.x + (v.x - h.x) * 0.95)},${f(h.y + (v.y - h.y) * 0.95)}`; }).join(' ');
-      o += `<polygon ${attrs('hex', id, 'Hex: ' + nm(h.terrain) + (h.number ? ' ' + h.number : ''))} points="${pts}" fill="rgba(255,240,150,.25)" stroke="#ffd84a" stroke-width="0.09" stroke-linejoin="round" class="bd-hl bd-ring" paint-order="stroke"/>`;
+      o += `<polygon ${attrs('hex', id, L('Hex') + ': ' + nm(h.terrain) + (h.number ? ' ' + h.number : ''))} points="${pts}" fill="rgba(255,240,150,.25)" stroke="#ffd84a" stroke-width="0.09" stroke-linejoin="round" class="bd-hl bd-ring" paint-order="stroke"/>`;
     }
     set(hlG, o);
   }
