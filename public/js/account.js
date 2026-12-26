@@ -1,6 +1,8 @@
 // The sign-in corner. Signed out: "Sign in", offering whichever providers the server has set up
 // (nothing shows if none are). Signed in: your name, with Sign out and Delete account.
 // Accounts are optional; guests play exactly as before.
+import { L } from './i18n.js';
+
 let me = null, providers = [];
 export const account = () => me;
 let ready;
@@ -36,43 +38,48 @@ export async function initAccount(root, toast) {
   if (u.searchParams.has('signin')) {
     u.searchParams.delete('signin');
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-    toast("Sign-in didn't work. Try again.");
+    toast('Sign-in didn\u2019t work. Try again.');
   }
   render(root, toast);
 }
 
+let redraw = () => {};
+/** Draw the corner again, after a change of language. */
+export const drawAccount = () => redraw();
 function render(root, toast) {
+  redraw = () => render(root, toast);
   root.replaceChildren();
   root.hidden = !me && !providers.length;
   if (root.hidden) return;
-  const pop = el('div', { class: 'acct-pop panel', hidden: true, role: 'dialog', 'aria-label': me ? 'Account' : 'Sign in' });
+  const pop = el('div', { class: 'acct-pop panel', hidden: true, role: 'dialog', 'aria-label': me ? L('Account') : L('Sign in') });
   const open = (on) => { pop.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
   const btn = el('button', { class: 'acct-btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => open(pop.hidden) },
-    me ? [el('span', { class: 'acct-av', 'aria-hidden': 'true' }, (me.name || '?').slice(0, 1).toUpperCase()), el('span', { class: 'acct-name' }, me.name)] : 'Sign in');
+    me ? [el('span', { class: 'acct-av', 'aria-hidden': 'true' }, (me.name || '?').slice(0, 1).toUpperCase()), el('span', { class: 'acct-name' }, me.name)] : L('Sign in'));
   if (me) {
     let armed = 0;
     const del = el('button', { class: 'btn small acct-del', type: 'button', onclick: async () => {
-      if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = 'Click again to delete'; return; }
+      if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('Click again to delete'); return; }
       const r = await postJson('/api/auth/delete');
       if (r.ok) { me = null; render(root, toast); toast('Account deleted.'); } else toast(r.data.error || 'Could not delete the account.');
-    } }, 'Delete account');
+    } }, L('Delete account'));
     pop.append(
-      el('p', { class: 'acct-who' }, `Signed in with ${me.provider === 'google' ? 'Google' : 'Discord'}`),
+      el('p', { class: 'acct-who' }, L('Signed in with {service}', { service: me.provider === 'google' ? 'Google' : 'Discord' })),
       el('button', { class: 'btn small', type: 'button', onclick: async () => {
         await postJson('/api/auth/logout'); me = null; render(root, toast); toast('Signed out.');
-      } }, 'Sign out'),
+      } }, L('Sign out')),
       del);
   } else {
-    pop.append(el('p', { class: 'acct-who' }, 'Optional. Keeps your name, and lets you take your seat back from another device.'),
+    pop.append(el('p', { class: 'acct-who' }, L('Optional. Keeps your name, and lets you take your seat back from another device.')),
       ...providers.map((p) => el('a', { class: 'btn acct-go', href: `/auth/${encodeURIComponent(p.id)}/start`,
         // Come back to the page they are on now, not the one the site was opened at.
         onclick: (e) => {
           const q = location.search, here = location.pathname + (/^[A-Za-z0-9=&_\-.%?]{0,120}$/.test(q) ? q : ''); // what the server accepts (safeNext)
           e.currentTarget.href = `/auth/${encodeURIComponent(p.id)}/start?next=${encodeURIComponent(here)}`;
-        } }, `Continue with ${p.label}`)));
+        } }, L('Continue with {service}', { service: p.label }))));
   }
   root.append(btn, pop);
   const outside = (e) => { if (!root.contains(e.target)) open(false); };
-  document.addEventListener('click', outside, true);
-  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); btn.focus(); } });
+  if (root.outside) document.removeEventListener('click', root.outside, true); // drawn again: one listener, for the current buttons
+  document.addEventListener('click', root.outside = outside, true);
+  root.onkeydown = (e) => { if (e.key === 'Escape') { open(false); btn.focus(); } };
 }

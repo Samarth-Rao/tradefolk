@@ -7,6 +7,7 @@ import { hexCenter } from '/shared/hex.js';
 import { uiIcon } from './icons.js';
 import { timeLimit } from '/shared/timers.js';
 import { ensureProfile, leaderboardView, profileView, adminView } from './ranked.js';
+import { L, langMenu, langReady } from './i18n.js';
 import './tooltip.js';
 
 // The engine, expansions, bots and game screen are only needed in a room, in practice and in the map
@@ -27,7 +28,7 @@ const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), i
 }, (e) => { roomUi = null; throw e; }));
 const loadMaps = () => import('./maps.js');
 const loadPrivacy = () => import('./privacy.js');
-import { initAccount, account, accountReady } from './account.js';
+import { initAccount, drawAccount, account, accountReady } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
 const HEX = Object.fromEntries(PLAYER_COLORS.map((c) => [c.id, c.hex]));
@@ -65,7 +66,7 @@ const iconEl = (n, s) => h('span', { class: 'ico', innerHTML: ic(n, s) });
 let toastTimer;
 function toast(msg) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.textContent = L(String(msg), {});
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
@@ -114,7 +115,7 @@ const loadFailed = () => toast('Network error. Check your connection.');
 
 // Tab title: "Page | Game", or just the game's name at home. The game adds "Your turn" while it is.
 function setTitle(page) {
-  document.body.dataset.title = page ? `${page} | ${N('game')}` : SITE.homeTitle.replace(/\{game\}/g, N('game'));
+  document.body.dataset.title = page ? `${L(page, {})} | ${N('game')}` : SITE.homeTitle.replace(/\{game\}/g, N('game'));
   document.title = document.body.dataset.title;
 }
 const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice', privacy: 'Privacy' };
@@ -122,7 +123,7 @@ function route() {
   resetViews();
   const seg = location.pathname.split('/')[1] || '';
   const room = /^\/r\/([A-Za-z0-9]{1,12})\/?$/.exec(location.pathname)?.[1];
-  setTitle(room ? `Room ${room.toUpperCase()}` : seg === 'profile' ? 'Player' : PAGE_TITLES[seg] || '');
+  setTitle(room ? L('Room {code}', { code: room.toUpperCase() }) : seg === 'profile' ? 'Player' : PAGE_TITLES[seg] || '');
   const id0 = routeId;
   const later = (load, draw) => load().then((m) => { if (id0 === routeId) draw(m); }, loadFailed);
   if (/^\/maps\/?$/.test(location.pathname)) return later(loadMaps, (m) => m.mapsView());
@@ -154,7 +155,7 @@ function homeView() {
   // The room code goes in four letter tiles, like the code a friend reads out.
   const codeErr = h('p', { class: 'home-err', role: 'alert' });
   const tiles = [0, 1, 2, 3].map((i) => h('input', {
-    class: 'code-tile', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': `Room code, letter ${i + 1} of 4`,
+    class: 'code-tile', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': L('Room code, letter {n} of 4', { n: i + 1 }),
     oninput: (e) => {
       const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (v.length > 1) return fillCode(v, i);
@@ -178,13 +179,13 @@ function homeView() {
   function joinCode() {
     const code = tiles.map((t) => t.value).join('');
     if (code.length === 4) return go(`/r/${code}`);
-    codeErr.textContent = 'A room code has 4 letters.';
+    codeErr.textContent = L('A room code has 4 letters.');
     (tiles.find((t) => !t.value) || tiles[0]).focus();
   }
   // A signpost: one sign per way in. The name is asked once, on a slip under the first sign.
   const nameSlip = h('form', { class: 'post-slip name-slip', hidden: true, onsubmit: (e) => { e.preventDefault(); createGame(nameIn.value); } },
-    h('label', { class: 'field', for: 'in-name' }, 'Your name'),
-    h('div', { class: 'slip-row' }, nameIn, h('button', { class: 'btn primary', type: 'submit' }, 'Create')), nameErr);
+    h('label', { class: 'field', for: 'in-name' }, L('Your name')),
+    h('div', { class: 'slip-row' }, nameIn, h('button', { class: 'btn primary', type: 'submit' }, L('Create'))), nameErr);
   const host = () => { const n = savedName().trim(); if (n) return createGame(n); nameSlip.hidden = false; nameIn.focus(); };
   const sign = (cls, label, sub, onclick) => h('div', { class: 'sign-w ' + cls },
     h('button', { class: 'plank post-sign' + (cls === 'main' ? ' painted' : ''), type: 'button', onclick }, h('span', { class: 'nail' }), h('span', {}, label, sub ? h('small', {}, sub) : null)));
@@ -193,17 +194,17 @@ function homeView() {
   home.replaceChildren(h('div', { class: 'home-grid' },
     hero,
     h('div', { class: 'home-post' },
-      h('h1', { class: 'post-note' }, SITE.tagline),
-      sign('main', 'Play with friends', 'Get a link for your group chat', host),
+      h('h1', { class: 'post-note' }, L(SITE.tagline)),
+      sign('main', L('Play with friends'), L('Get a link for your group chat'), host),
       nameSlip,
-      sign('s2', 'Practice against bots', null, () => go('/practice')),
-      sign('s3', 'Make a map', null, () => go('/maps')),
+      sign('s2', L('Practice against bots'), null, () => go('/practice')),
+      sign('s3', L('Make a map'), null, () => go('/maps')),
       h('div', { class: 'post-slip code-slip' },
-        h('label', { id: 'code-l' }, 'Got a code?'),
-        h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, 'Join')),
+        h('label', { id: 'code-l' }, L('Got a code?')),
+        h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, L('Join'))),
         codeErr),
-      h('nav', { class: 'post-links', 'aria-label': 'More' }, link('book', 'Rules', () => openHomeRules()), link('crown', 'Leaderboard', () => go('/leaderboard'))),
-      h('p', { class: 'post-fine' }, SITE.disclaimer.replace(/\{game\}/g, N('game')) + ' ', h('a', { href: '/privacy', onclick: (e) => { e.preventDefault(); go('/privacy'); } }, 'Privacy')))));
+      h('nav', { class: 'post-links', 'aria-label': L('More') }, link('book', L('Rules'), () => openHomeRules()), link('crown', L('Leaderboard'), () => go('/leaderboard'))),
+      h('p', { class: 'post-fine' }, L(SITE.disclaimer, { game: N('game') }) + ' ', h('a', { href: '/privacy', onclick: (e) => { e.preventDefault(); go('/privacy'); } }, L('Privacy'))))));
   drawHeroBoard(hero);
 }
 
@@ -239,12 +240,12 @@ async function openHomeRules() {
 // Map row: the current map (or a new one every game), a map code box and a link to the map maker.
 function mapRow(cfg, can, change) {
   const off = !!(cfg.modules && cfg.modules.explorers);
-  let L = null;
-  if (cfg.map) { try { L = decodeMap(cfg.map); } catch { L = null; } }
-  const st = L ? mapStats(L) : null;
+  let M = null;
+  if (cfg.map) { try { M = decodeMap(cfg.map); } catch { M = null; } }
+  const st = M ? mapStats(M) : null;
   const dis = !can || off;
   const btn = (label, fn) => h('button', { class: 'btn small', disabled: dis, onclick: fn }, label);
-  const code = h('input', { class: 'map-code', placeholder: 'Paste a map code', maxLength: 1500, disabled: dis, 'aria-label': 'Map code', onkeydown: (e) => { if (e.key === 'Enter') use(); } });
+  const code = h('input', { class: 'map-code', placeholder: L('Paste a map code'), maxLength: 1500, disabled: dis, 'aria-label': L('Map code'), onkeydown: (e) => { if (e.key === 'Enter') use(); } });
   function use() {
     const c = code.value.trim();
     if (!c) return;
@@ -253,16 +254,16 @@ function mapRow(cfg, can, change) {
     if (!ok) return toast('That map code is not valid.');
     change((x) => { x.map = c; });
   }
-  const info = off ? t('{explorers} builds its own map.')
-    : st ? `${st.land} land tiles, ${st.islands} island${st.islands === 1 ? '' : 's'}, made for ${L.players} players`
-      : 'A new map every game';
+  const info = off ? L('{explorers} builds its own map.')
+    : st ? L('Land tiles: {land}. Islands: {islands}. Players: {players}.', { land: st.land, islands: st.islands, players: M.players })
+      : L('A new map every game');
   return h('div', { class: 'map-row' },
-    h('div', { class: 'map-head' }, L && !off ? miniMap(L, 64) : null,
-      h('div', {}, h('b', {}, L && !off ? 'Custom map' : 'Map'), h('small', { class: 'muted' }, info))),
+    h('div', { class: 'map-head' }, M && !off ? miniMap(M, 64) : null,
+      h('div', {}, h('b', {}, M && !off ? L('Custom map') : L('Map')), h('small', { class: 'muted' }, info))),
     h('div', { class: 'map-acts' },
-      btn(L ? 'Edit' : 'Map maker', () => go('/maps' + (cfg.map ? '?code=' + encodeURIComponent(cfg.map) : ''))),
-      code, btn('Use', use),
-      L ? btn('Clear', () => change((x) => { delete x.map; })) : null));
+      btn(M ? L('Edit') : L('Map maker'), () => go('/maps' + (cfg.map ? '?code=' + encodeURIComponent(cfg.map) : ''))),
+      code, btn(L('Use'), use),
+      M ? btn(L('Clear'), () => change((x) => { delete x.map; })) : null));
 }
 
 // Small terrain-colored thumbnail of a layout.
@@ -297,20 +298,20 @@ function practiceView(cfg0, botsVal, levelVal) {
   const nb = +st.bots;
   home.replaceChildren(h('div', { class: 'lobby-grid practice' },
     h('section', { class: 'panel col' },
-      h('h2', {}, 'Practice against bots'),
-      h('p', { class: 'muted lead' }, `You and ${nb} bot${nb === 1 ? '' : 's'}. Plays in this browser, no connection needed.`),
-      h('div', { class: 'field' }, 'Bots', seg([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), nb, (v) => { st.bots = v; rerender(); }, 'Bots')),
-      h('div', { class: 'field' }, 'Strength', botPick(st.level, (v) => { st.level = v; rerender(); })),
+      h('h2', {}, L('Practice against bots')),
+      h('p', { class: 'muted lead' }, L('You against {n}. Plays in this browser, no connection needed.', { n: nb })),
+      h('div', { class: 'field' }, L('Bots'), seg([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), nb, (v) => { st.bots = v; rerender(); }, L('Bots'))),
+      h('div', { class: 'field' }, L('Strength'), botPick(st.level, (v) => { st.level = v; rerender(); })),
       h('div', { class: 'cta' },
-        h('button', { class: 'btn primary big', onclick: start }, 'Start practice'),
-        hasSavedPractice() ? h('button', { class: 'btn big', onclick: () => launch({ resume: true }) }, 'Resume saved game') : null),
-      h('button', { class: 'linkish', onclick: () => go('/') }, 'Back to home')),
+        h('button', { class: 'btn primary big', onclick: start }, L('Start practice')),
+        hasSavedPractice() ? h('button', { class: 'btn big', onclick: () => launch({ resume: true }) }, L('Resume saved game')) : null),
+      h('button', { class: 'linkish', onclick: () => go('/') }, L('Back to home'))),
     h('section', { class: 'panel col wide' },
-      h('h2', {}, 'Game settings'),
-      h('h3', {}, 'Expansions'),
+      h('h2', {}, L('Game settings')),
+      h('h3', {}, L('Expansions')),
       ...tiles(cfg, true, mut),
       mapRow(cfg, true, mut),
-      h('h3', {}, 'House rules'),
+      h('h3', {}, L('House rules')),
       h('div', { class: 'vrow' }, ...variantRows(cfg, true, mut)),
       vpField(cfg, true, mut, nb + 1),
       timerField(cfg, true, mut))));
@@ -318,13 +319,13 @@ function practiceView(cfg0, botsVal, levelVal) {
 
 async function createGame(nameArg) {
   const name = String(nameArg ?? '').trim();
-  if (!name) { const e = $('#name-err'); if (e) e.textContent = 'Add your name so friends know who you are.'; const f = $('#in-name'); if (f) f.focus(); return; }
+  if (!name) { const e = $('#name-err'); if (e) e.textContent = L('Add your name so friends know who you are.'); const f = $('#in-name'); if (f) f.focus(); return; }
   localStorage.setItem('hx_name', name);
   const profile = await ensureProfile(name);
   const res = await post('/api/rooms', { name, profile });
   const slip = $('.name-slip');
   if (res.status === 400 && slip) { // the name was refused: show where to change it, even when it was a saved one
-    slip.hidden = false; $('#name-err').textContent = res.data.error; $('#in-name').focus(); return;
+    slip.hidden = false; $('#name-err').textContent = L(res.data.error, {}); $('#in-name').focus(); return;
   }
   if (!res.ok) return toast(res.data.error || 'Could not create a room.');
   localStorage.setItem(tokenKey(res.data.roomId), res.data.token);
@@ -339,8 +340,8 @@ async function joinForm(id) {
   if (id0 !== routeId) return;
   const home = () => go('/');
   const dead = (title, text) => box.replaceChildren(h('div', { class: 'home-sheet join-sheet' },
-    h('h2', {}, title), h('p', {}, text), h('button', { class: 'btn primary big', onclick: home }, 'Go to the home page')));
-  if (!res || !res.room) return dead(`No room ${id}`, 'The code may have a typo, or the room has closed. Rooms close after a week without play.');
+    h('h2', {}, title), h('p', {}, text), h('button', { class: 'btn primary big', onclick: home }, L('Go to the home page'))));
+  if (!res || !res.room) return dead(L('No room {code}', { code: id }), L('The code may have a typo, or the room has closed. Rooms close after a week without play.'));
   const room = res.room;
   const locked = !!res.locked; // a locked room tells outsiders nothing but that it exists
   const seats = room.seats || [];
@@ -352,25 +353,25 @@ async function joinForm(id) {
     if (id0 !== routeId) return;
     if (back && back.ok && back.data.token) { localStorage.setItem(tokenKey(id), back.data.token); return route(); }
   }
-  if (res.view || room.started) return dead('This game has started', 'Ask the host to invite you to the next one.');
-  if ((locked ? room.players : seats.length) >= 8) return dead('This table is full', 'A game seats up to 8 players.');
+  if (res.view || room.started) return dead(L('This game has started'), L('Ask the host to invite you to the next one.'));
+  if ((locked ? room.players : seats.length) >= 8) return dead(L('This table is full'), L('A game seats up to 8 players.'));
   const hostSeat = seats.find((st) => st.seat === room.hostSeat) || seats[0] || {};
   const on = Object.entries((room.config && room.config.modules) || {}).filter(([, v]) => v === true).map(([k]) => k);
   const err = h('p', { class: 'home-err', role: 'alert' });
   const pass = locked ? h('input', { id: 'in-join-pass', type: 'password', maxLength: 64, autocomplete: 'off', oninput: () => { err.textContent = ''; } }) : null;
   const input = h('input', { id: 'in-join-name', maxLength: 20, autocomplete: 'nickname', value: savedName(), oninput: () => { err.textContent = ''; } });
-  const btn = h('button', { class: 'btn primary big', type: 'submit' }, 'Join the game');
+  const btn = h('button', { class: 'btn primary big', type: 'submit' }, L('Join the game'));
   const doJoin = async (e) => {
     e.preventDefault();
     const name = input.value.trim();
-    if (!name) { err.textContent = 'Add your name so the table knows who you are.'; input.focus(); return; }
-    if (pass && !pass.value) { err.textContent = 'Enter the password the host gave you.'; pass.focus(); return; }
+    if (!name) { err.textContent = L('Add your name so the table knows who you are.'); input.focus(); return; }
+    if (pass && !pass.value) { err.textContent = L('Enter the password the host gave you.'); pass.focus(); return; }
     localStorage.setItem('hx_name', name);
     btn.disabled = true;
     const profile = await ensureProfile(name);
     const r = await post(`/api/rooms/${id}/join`, { name, profile, password: pass ? pass.value : undefined });
     if (!r.ok || !r.data.token) {
-      err.textContent = r.data.error || 'Could not join this room.'; btn.disabled = false;
+      err.textContent = L(r.data.error || 'Could not join this room.', {}); btn.disabled = false;
       if (r.data.locked && pass) { pass.focus(); pass.select(); }
       return;
     }
@@ -378,14 +379,14 @@ async function joinForm(id) {
     route();
   };
   box.replaceChildren(h('form', { class: 'home-sheet join-sheet', onsubmit: doJoin },
-    h('h2', {}, `Join ${hostSeat.name || 'the'}${hostSeat.name ? '\u2019s' : ''} table`),
-    locked ? h('p', { class: 'join-lock' }, iconEl('lock', 20), 'This table has a password. Ask the host for it.') : [
-      h('ul', { class: 'join-seats', 'aria-label': 'At the table' }, seats.map((st) => h('li', {},
+    h('h2', {}, hostSeat.name ? L('Join {name}\u2019s table', { name: hostSeat.name }) : L('Join the table')),
+    locked ? h('p', { class: 'join-lock' }, iconEl('lock', 20), L('This table has a password. Ask the host for it.')) : [
+      h('ul', { class: 'join-seats', 'aria-label': L('At the table') }, seats.map((st) => h('li', {},
         h('span', { class: 'avatar sm', style: `background:${seatHex(st.color)}` }, st.isBot ? iconEl('robot', 14) : (st.name || '?').slice(0, 1).toUpperCase()),
         st.name))),
-      h('p', { class: 'join-mods' }, on.length ? on.map((k) => h('span', {}, iconEl(TILE_ICO[k] || 'star', 18), N(k))) : 'Base game')],
-    h('label', { class: 'field', for: 'in-join-name' }, 'Your name'), input,
-    pass ? [h('label', { class: 'field', for: 'in-join-pass' }, 'Password'), pass] : null, err,
+      h('p', { class: 'join-mods' }, on.length ? on.map((k) => h('span', {}, iconEl(TILE_ICO[k] || 'star', 18), L(N(k)))) : L('Base game'))],
+    h('label', { class: 'field', for: 'in-join-name' }, L('Your name')), input,
+    pass ? [h('label', { class: 'field', for: 'in-join-pass' }, L('Password')), pass] : null, err,
     btn));
   input.focus();
 }
@@ -475,20 +476,22 @@ function show(p) {
 // ---- Lobby ---------------------------------------------------------------
 const normalize = (c) => normalizeConfig(c || {});
 
+// "Level 7" is one phrase with a number, so a language needs only the one line.
+const lvlName = (l) => (/^Level \d+$/.test(l.label) ? L('Level {n}', { n: l.label.slice(6) }) : L(l.label));
 // Bot strength: Easy / Medium / Hard / Expert, plus a labelled menu with every level.
 function botPick(cur, onPick) {
   return h('div', { class: 'botpick' },
-    h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Bot strength' }, BOT_PRESETS.map((l) => h('button', { class: 'seg-b' + (l.id === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(l.id === cur), onclick: () => onPick(l.id) }, l.label))),
-    h('label', { class: 'lvl-l' }, 'Exact level', h('select', { class: 'lvl-sel', onchange: (e) => onPick(e.target.value) },
-      BOT_LEVELS.map((l) => h('option', { value: l.id, selected: l.id === cur }, l.label)))));
+    h('div', { class: 'seg', role: 'radiogroup', 'aria-label': L('Bot strength') }, BOT_PRESETS.map((l) => h('button', { class: 'seg-b' + (l.id === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(l.id === cur), onclick: () => onPick(l.id) }, lvlName(l)))),
+    h('label', { class: 'lvl-l' }, L('Exact level'), h('select', { class: 'lvl-sel', onchange: (e) => onPick(e.target.value) },
+      BOT_LEVELS.map((l) => h('option', { value: l.id, selected: l.id === cur }, lvlName(l))))));
 }
 // One menu per bot seat in the lobby: the quick picks first, then every level.
 function botSelect(cur, onPick, nm) {
-  const opt = (l) => h('option', { value: l.id, selected: l.id === cur }, l.label);
+  const opt = (l) => h('option', { value: l.id, selected: l.id === cur }, lvlName(l));
   const quick = BOT_PRESETS.find((l) => l.id === cur);
-  return h('select', { class: 'lvl-sel sm', 'aria-label': `Strength of ${nm}`, onchange: (e) => onPick(e.target.value) },
-    h('optgroup', { label: 'Quick picks' }, BOT_PRESETS.map(opt)),
-    h('optgroup', { label: 'Every level' }, BOT_LEVELS.map((l) => (quick && l.id === cur ? h('option', { value: l.id }, l.label) : opt(l)))));
+  return h('select', { class: 'lvl-sel sm', 'aria-label': L('Strength of {name}', { name: nm }), onchange: (e) => onPick(e.target.value) },
+    h('optgroup', { label: L('Quick picks') }, BOT_PRESETS.map(opt)),
+    h('optgroup', { label: L('Every level') }, BOT_LEVELS.map((l) => (quick && l.id === cur ? h('option', { value: l.id }, lvlName(l)) : opt(l)))));
 }
 
 // One line per expansion for the lobby tiles (the rulebook has the full rules).
@@ -512,19 +515,19 @@ function tiles(cfg, enabled, change) {
     const clash = MODULE_LIST.find((o) => m[o.id] && o.id !== info.id && ((info.excludes || []).includes(o.id) || (o.excludes || []).includes(info.id)));
     const missing = (info.requires || []).find((r) => !m[r]);
     const off = !on && (clash || missing);
-    const why = clash ? `Not with ${N(clash.id)}` : missing ? `Needs ${N(missing)}` : '';
+    const why = clash ? L('Not with {name}', { name: L(N(clash.id)) }) : missing ? L('Needs {name}', { name: L(N(missing)) }) : '';
     const vp = typeof info.vp === 'function' ? info.vp(m) : info.vp;
     const tile = h('div', { class: 'xtile' + (on ? ' on' : '') + (off ? ' off' : ''), title: off ? why : t(info.text || '') },
       h('button', { class: 'tile-main', 'aria-pressed': String(on), disabled: !enabled || !!off, onclick: () => change((c) => { c.modules = { ...(c.modules || {}), [info.id]: !on }; }) },
         h('span', { class: 'tile-ico', innerHTML: ic(TILE_ICO[info.id] || 'star', 26) }),
         h('span', { class: 'tile-txt' },
-          h('span', { class: 'tile-name' }, N(info.id)),
-          h('span', { class: 'tile-blurb' }, off ? why : t(MOD_BLURB[info.id] || '')),
-          vp && !off ? h('span', { class: 'tile-vp' }, `+${vp} ${N('vp')} to win`) : null),
+          h('span', { class: 'tile-name' }, L(N(info.id))),
+          h('span', { class: 'tile-blurb' }, off ? why : L(MOD_BLURB[info.id] || '')),
+          vp && !off ? h('span', { class: 'tile-vp' }, L('+{n} points to win', { n: vp })) : null),
         h('span', { class: 'tile-sw', 'aria-hidden': 'true' })));
     if (on) for (const [k, o] of Object.entries(info.options || {})) {
-      tile.append(h('select', { title: o.label, disabled: !enabled, onchange: (e) => change((c) => { c.modules = { ...(c.modules || {}), [k]: e.target.value }; }) },
-        Object.entries(o.choices).map(([v, l]) => h('option', { value: v, selected: m[k] === v }, t(l)))));
+      tile.append(h('select', { title: L(o.label), disabled: !enabled, onchange: (e) => change((c) => { c.modules = { ...(c.modules || {}), [k]: e.target.value }; }) },
+        Object.entries(o.choices).map(([v, l]) => h('option', { value: v, selected: m[k] === v }, L(l)))));
     }
     return tile;
   }))];
@@ -538,23 +541,24 @@ function variantRows(cfg, enabled, change) {
   const v = normalizeConfig(cfg).variants, off = (k) => k === 'harbormaster' && normalizeConfig(cfg).modules.explorers; // no harbors there
   return Object.entries(VARIANTS).filter(([k]) => !off(k)).map(([k, x]) => h('label', { class: 'vchk' + (v[k] ? ' on' : ''), title: t(x.text) },
     h('input', { type: 'checkbox', checked: !!v[k], disabled: !enabled, onchange: () => change((c) => { c.variants = { ...(c.variants || {}), [k]: !v[k] }; }) }),
-    h('span', {}, h('b', {}, t(x.label)), VARIANT_BLURB[k] ? h('small', { class: 'hint' }, t(VARIANT_BLURB[k])) : null)));
+    h('span', {}, h('b', {}, L(x.label)), VARIANT_BLURB[k] ? h('small', { class: 'hint' }, L(VARIANT_BLURB[k])) : null)));
 }
 function timerField(cfg, enabled, change) {
   const cur = normalizeConfig(cfg).timer;
   const secs = (phase) => timeLimit({ phase }, cur) / 1000;
-  const fmt = (x) => (x >= 60 ? `${x / 60} min` : `${x} seconds`);
-  const hint = cur === 'off' ? 'No time limit.' : `${fmt(secs('roll'))} to roll the dice, then ${fmt(secs('main'))} for the rest of your turn. When time runs out, the game makes a default move for you.`;
-  return h('div', { class: 'field' }, h('span', { id: 'lb-timer' }, 'Timer'), h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'lb-timer' }, [['off', 'Off'], ['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) =>
-    h('button', { class: 'seg-b' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), disabled: !enabled, onclick: () => change((c) => { c.timer = v; }) }, l))),
+  const fmt = (x) => (x >= 60 ? L('{n} min', { n: x / 60 }) : L('{n} s', { n: x }));
+  const hint = cur === 'off' ? L('No time limit.') : L('Rolling the dice: {a}. The rest of your turn: {b}. When time runs out, the game makes a default move for you.', { a: fmt(secs('roll')), b: fmt(secs('main')) });
+  return h('div', { class: 'field' }, h('span', { id: 'lb-timer' }, L('Timer')), h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'lb-timer' }, [['off', 'Off'], ['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) =>
+    h('button', { class: 'seg-b' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), disabled: !enabled, onclick: () => change((c) => { c.timer = v; }) }, L(l)))),
     h('small', { class: 'hint' }, hint));
 }
 function vpField(cfg, enabled, change, players = 4) {
   const def = defaultVpTarget(normalizeConfig(cfg), players);
-  return h('label', { class: 'field vp' }, 'Points to win', h('input', {
+  return h('label', { class: 'field vp' }, L('Points to win'), h('input', {
     id: 'in-vp', type: 'number', inputmode: 'numeric', min: 5, max: 30, value: cfg.vpTarget ?? '', disabled: !enabled, placeholder: String(def),
     onchange: (e) => change((c) => { c.vpTarget = e.target.value === '' ? null : Math.max(5, Math.min(30, Math.floor(Number(e.target.value)) || 5)); }),
-  }), h('small', { class: 'hint' }, cfg.vpTarget != null ? `Custom. The default here is ${def}` : `First to ${def} wins with these settings` + (players >= 7 && def !== defaultVpTarget(normalizeConfig(cfg), 6) ? `, ${defaultVpTarget(normalizeConfig(cfg), 6) - def} fewer for ${players} players` : '')));
+  }), h('small', { class: 'hint' }, cfg.vpTarget != null ? L('Custom. The default here is {n}.', { n: def })
+    : L('First to {n} wins with these settings.', { n: def }) + (players >= 7 && def !== defaultVpTarget(normalizeConfig(cfg), 6) ? ' ' + L('That is {n} fewer, as there are {players} players.', { n: defaultVpTarget(normalizeConfig(cfg), 6) - def, players }) : '')));
 }
 
 function copyLink(link) {
@@ -608,7 +612,7 @@ function renderLobby(p) {
   };
 
   const seats = h('section', { class: 'panel col' },
-    h('h2', {}, `Players (${n}/8)`),
+    h('h2', {}, L('Players ({n}/8)', { n })),
     h('ul', { class: 'seat-list' }, room.seats.map((s) => {
       const lvl = s.level || 'normal';
       const isMe = s.seat === me;
@@ -616,70 +620,70 @@ function renderLobby(p) {
       return h('li', { class: 'seat' + (isMe ? ' me' : '') },
         h('span', { class: 'avatar', style: `background:${seatHex(s.color)}` }, s.isBot ? iconEl('robot', 16) : (s.name || '?').slice(0, 1).toUpperCase()),
         h('div', { class: 'sinfo' },
-          h('span', { class: 'sname' }, s.name + (isMe ? ' (You)' : '')),
-          s.isBot && !host ? h('small', {}, botLabel(lvl)) : null,
+          h('span', { class: 'sname' }, s.name + (isMe ? ` (${L('You')})` : '')),
+          s.isBot && !host ? h('small', {}, lvlName({ label: botLabel(lvl) })) : null,
           s.isBot && host ? botSelect(lvl, (level) => send({ type: 'lobby.botLevel', seat: s.seat, level }), s.name) : null),
-        rk && rk.mu != null ? h(rk.id ? 'a' : 'span', { class: 'rk-badge' + (rk.provisional ? ' prov' : ''), title: rk.provisional ? 'Provisional' : 'Rating', href: rk.id ? '/profile/' + rk.id : null, onclick: rk.id ? (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go('/profile/' + rk.id); } : null }, rk.mu, rk.provisional ? '?' : '') : null,
-        s.seat === room.hostSeat ? h('span', { class: 'crown', title: 'Host' }, iconEl('crown', 18)) : null,
-        !s.isBot ? h('span', { class: 'dot ' + (s.connected ? 'on' : 'off'), title: s.connected ? 'Connected' : 'Away' }) : null,
-        host && !isMe ? h('button', { class: 'icon-x', title: `Remove ${s.name}`, 'aria-label': `Remove ${s.name}`, innerHTML: ic('close', 16), onclick: () => send({ type: 'lobby.kick', seat: s.seat }) }) : null);
+        rk && rk.mu != null ? h(rk.id ? 'a' : 'span', { class: 'rk-badge' + (rk.provisional ? ' prov' : ''), title: rk.provisional ? L('Provisional') : L('Rating'), href: rk.id ? '/profile/' + rk.id : null, onclick: rk.id ? (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go('/profile/' + rk.id); } : null }, rk.mu, rk.provisional ? '?' : '') : null,
+        s.seat === room.hostSeat ? h('span', { class: 'crown', title: L('Host') }, iconEl('crown', 18)) : null,
+        !s.isBot ? h('span', { class: 'dot ' + (s.connected ? 'on' : 'off'), title: s.connected ? L('Connected') : L('Away') }) : null,
+        host && !isMe ? h('button', { class: 'icon-x', title: L('Remove {name}', { name: s.name }), 'aria-label': L('Remove {name}', { name: s.name }), innerHTML: ic('close', 16), onclick: () => send({ type: 'lobby.kick', seat: s.seat }) }) : null);
     })),
-    host && n < 8 ? h('button', { class: 'seat-add', onclick: () => send({ type: 'lobby.addBot' }) }, iconEl('robot', 20), 'Add a bot') : null,
+    host && n < 8 ? h('button', { class: 'seat-add', onclick: () => send({ type: 'lobby.addBot' }) }, iconEl('robot', 20), L('Add a bot')) : null,
     h('div', { class: 'invite' },
-      h('div', { class: 'inv-h' }, h('b', {}, 'Invite friends'), h('span', { class: 'hint' }, `Room code ${room.id}`)),
+      h('div', { class: 'inv-h' }, h('b', {}, L('Invite friends')), h('span', { class: 'hint' }, L('Room code {code}', { code: room.id }))),
       h('div', { class: 'inv-row' },
         h('span', { class: 'link', tabindex: 0 }, link),
-        h('button', { class: 'btn', onclick: () => copyLink(link) }, navigator.share ? 'Share link' : 'Copy link')),
-      host ? passRow(room.locked) : room.locked ? h('p', { class: 'pass-row muted' }, iconEl('lock', 18), 'New players need the password.') : null),
+        h('button', { class: 'btn', onclick: () => copyLink(link) }, navigator.share ? L('Share link') : L('Copy link'))),
+      host ? passRow(room.locked) : room.locked ? h('p', { class: 'pass-row muted' }, iconEl('lock', 18), L('New players need the password.')) : null),
     host
-      ? h('div', { class: 'cta' }, h('button', { class: 'btn primary big', disabled: n < 2 || n > 8, onclick: () => send({ type: 'lobby.start' }) }, 'Start game'),
-        n < 2 ? h('small', { class: 'hint' }, 'Add a bot or invite a friend to start.') : null)
-      : h('p', { class: 'muted' }, 'Waiting for the host to start the game.'),
+      ? h('div', { class: 'cta' }, h('button', { class: 'btn primary big', disabled: n < 2 || n > 8, onclick: () => send({ type: 'lobby.start' }) }, L('Start game')),
+        n < 2 ? h('small', { class: 'hint' }, L('Add a bot or invite a friend to start.')) : null)
+      : h('p', { class: 'muted' }, L('Waiting for the host to start the game.')),
     isMeEditable(mine));
 
   // Optional password: only the host sets it, and the server keeps only a hash, so it can't be shown again.
   function passRow(locked) {
-    if (locked) return h('div', { class: 'pass-row' }, iconEl('lock', 18), h('span', {}, 'Locked with a password'),
-      h('button', { class: 'btn small', onclick: () => send({ type: 'lobby.password', password: '' }) }, 'Unlock'));
+    if (locked) return h('div', { class: 'pass-row' }, iconEl('lock', 18), h('span', {}, L('Locked with a password')),
+      h('button', { class: 'btn small', onclick: () => send({ type: 'lobby.password', password: '' }) }, L('Unlock')));
     const lock = () => { if (passDraft) { send({ type: 'lobby.password', password: passDraft }); passDraft = ''; } };
     return h('div', { class: 'pass-row' },
-      h('input', { id: 'in-pass', maxLength: 64, autocomplete: 'off', placeholder: 'Password (optional)', 'aria-label': 'Room password', value: passDraft,
+      h('input', { id: 'in-pass', maxLength: 64, autocomplete: 'off', placeholder: L('Password (optional)'), 'aria-label': L('Room password'), value: passDraft,
         oninput: (e) => { passDraft = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') lock(); } }),
-      h('button', { class: 'btn small', onclick: lock }, 'Lock'));
+      h('button', { class: 'btn small', onclick: lock }, L('Lock')));
   }
 
   function isMeEditable(me0) {
-    const cname = (c) => c.id[0].toUpperCase() + c.id.slice(1);
+    const cname = (c) => L(c.id[0].toUpperCase() + c.id.slice(1));
     return h('div', { class: 'you' },
-      h('label', { class: 'field' }, 'Your name',
+      h('label', { class: 'field' }, L('Your name'),
         h('input', { id: 'in-name', maxLength: 20, value: me0.name || '', autocomplete: 'nickname', onfocus: (e) => e.target.select(), onchange: (e) => { const v = e.target.value.trim(); if (v) send({ type: 'lobby.name', name: v }); } })),
-      h('div', { class: 'field' }, h('span', { id: 'lb-color' }, 'Your color'),
+      h('div', { class: 'field' }, h('span', { id: 'lb-color' }, L('Your color')),
         h('div', { class: 'picks', role: 'radiogroup', 'aria-labelledby': 'lb-color' }, PLAYER_COLORS.filter((c) => !taken.has(c.hex)).map((c) => h('button', {
           class: 'swatch pick' + (c.hex === me0.color ? ' sel' : ''), style: `background:${c.hex}`, title: cname(c), 'aria-label': cname(c), role: 'radio', 'aria-checked': String(c.hex === me0.color),
           onclick: () => send({ type: 'lobby.color', color: c.hex }) })))));
   }
 
   const settings = h('section', { class: 'panel col wide' },
-    h('h2', {}, 'Game settings'),
-    host ? null : h('p', { class: 'muted' }, 'The host picks these.'),
-    h('h3', {}, 'Expansions'),
+    h('h2', {}, L('Game settings')),
+    host ? null : h('p', { class: 'muted' }, L('The host picks these.')),
+    h('h3', {}, L('Expansions')),
     ...tiles(cfg, host, change),
     mapRow(cfg, host, change),
     host || room.ranked ? h('label', { class: 'rk-switch' }, h('input', { type: 'checkbox', checked: !!room.ranked, disabled: !host, onchange: (e) => send({ type: 'lobby.ranked', on: e.target.checked }) }),
-      h('span', {}, h('b', {}, 'Ranked'), h('small', { class: 'hint' }, 'Results change everyone\u2019s rating on the leaderboard.'))) : null,
-    h('h3', {}, 'House rules'),
+      h('span', {}, h('b', {}, L('Ranked')), h('small', { class: 'hint' }, L('Results change everyone\u2019s rating on the leaderboard.')))) : null,
+    h('h3', {}, L('House rules')),
     h('div', { class: 'vrow' }, ...variantRows(cfg, host, change)),
     vpField(cfg, host, change, n),
     timerField(cfg, host, change));
 
   const chatDraftInput = h('input', {
-    id: 'in-chat', maxLength: 300, 'aria-label': 'Chat message', placeholder: 'Message', autocomplete: 'off', value: chatDraft,
+    id: 'in-chat', maxLength: 300, 'aria-label': L('Chat message'), placeholder: L('Message'), autocomplete: 'off', value: chatDraft,
     oninput: (e) => { chatDraft = e.target.value; },
   });
   const log = h('div', { class: 'chat-log' + (room.chat.length ? '' : ' empty') },
-    room.chat.length ? room.chat.map((m) => h('div', { class: 'chat-msg' }, h('b', {}, m.name + ': '), m.text)) : h('p', { class: 'hint' }, 'No messages yet.'));
+    room.chat.length ? room.chat.map((m) => h('div', { class: 'chat-msg' }, h('b', {}, m.name + ': '), m.text)) : h('p', { class: 'hint' }, L('No messages yet.')));
   const chat = h('section', { class: 'panel col chat' },
-    h('h2', {}, 'Chat'), log,
+    h('h2', {}, L('Chat')), log,
     h('form', {
       class: 'chat-form',
       onsubmit: (e) => {
@@ -690,7 +694,7 @@ function renderLobby(p) {
         chatDraftInput.value = '';
         send({ type: 'chat', text: t });
       },
-    }, chatDraftInput, h('button', { class: 'btn small', type: 'submit' }, 'Send')));
+    }, chatDraftInput, h('button', { class: 'btn small', type: 'submit' }, L('Send'))));
 
   box.replaceChildren(h('div', { class: 'lobby-grid' }, seats, settings, chat));
   log.scrollTop = log.scrollHeight;
@@ -698,7 +702,13 @@ function renderLobby(p) {
 }
 
 // ---- Boot ----------------------------------------------------------------
+await langReady; // before anything is drawn
 initAccount($('#acct'), toast);
+langMenu($('#lang'), () => {
+  drawAccount();
+  // A lobby is redrawn where it is; other pages start over.
+  if (conn && last && !last.room.started) { setTitle(L('Room {code}', { code: conn.id })); renderLobby(last); } else route();
+}, loadFailed);
 [...$('.brand').childNodes].filter((n) => n.nodeType === 3).forEach((n) => n.remove());
 $('.brand').append(N('game'));
 // Home without a page reload (a new tab or window still works as a normal link).
