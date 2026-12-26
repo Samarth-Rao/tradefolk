@@ -1,6 +1,6 @@
 # Tradefolk
 
-An original multiplayer hex-island trading game for 2-8 players, played in the browser. Every expansion is built in and free. You run the server, send a link to your group chat, and everyone plays from the link (phones work too). No accounts or installs for your friends.
+An unofficial browser version of the classic hex-island trading board game and its expansions, for 2-8 players. Every expansion is built in and free. You run the server, send a link to your group chat, and everyone plays from the link (phones work too). No accounts or installs for your friends.
 
 ## Run it
 
@@ -38,7 +38,7 @@ Sign-in needs a fixed address, so use a host or a named Cloudflare tunnel, not `
 
 ## Rules, names and maps
 
-The rules follow the official base game and expansions, with plain default names and original art. Choose expansions and variants in the lobby. The in-game rulebook covers the rules, and summaries are in `docs/rules/`. There is no official 7-8 player setup for the expansions, so those are scaled up from 5-6 and may be less balanced.
+The rules follow the published base game and expansions as closely as we could manage. The code and art are our own. Choose expansions and variants in the lobby. The in-game rulebook covers the rules, and summaries are in `docs/rules/`. There is no official 7-8 player setup for the expansions, so those are scaled up from 5-6 and may be less balanced.
 
 Every name in the game (resources, buildings, cards, expansions, even the title) comes from `shared/names.js`. Change it, restart the server and reload the page.
 
@@ -58,4 +58,4 @@ The server is `server.js` (no dependencies). Shared game code is in `shared/`, t
 
 ## Credits
 
-Art is original (`public/js/artkit.js`, `public/js/art.js`). Some UI symbols are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Sbed and Faithtoken, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fonts are [Grenze](https://github.com/Omnibus-Type/Grenze) by Omnibus-Type and Caudex by Hjort Nidudsson, under the [SIL Open Font License 1.1](https://openfontlicense.org) (see `public/fonts/OFL.txt`). The Classic Hard bot's scoring idea comes from [Catanatron](https://github.com/bcollazo/catanatron) (idea only, no code copied).
+Tradefolk is a fan project. It is not affiliated with or endorsed by the board game's publisher, and it uses none of their art or logos. The art here was drawn for this project (`public/js/artkit.js`, `public/js/art.js`). Some UI symbols are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Sbed and Faithtoken, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fonts are [Grenze](https://github.com/Omnibus-Type/Grenze) by Omnibus-Type and Caudex by Hjort Nidudsson, under the [SIL Open Font License 1.1](https://openfontlicense.org) (see `public/fonts/OFL.txt`). The Classic Hard bot's scoring idea comes from [Catanatron](https://github.com/bcollazo/catanatron) (idea only, no code copied).
