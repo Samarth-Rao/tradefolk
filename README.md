@@ -1,6 +1,6 @@
 # Tradefolk
 
-An unofficial browser version of the classic hex-island trading board game and its expansions, for 2-8 players. Every expansion is built in and free. You run the server, send a link to your group chat, and everyone plays from the link (phones work too). No accounts or installs for your friends.
+A free, unofficial alternative to The Settlers of Catan (now CATAN) and its expansions, played in the browser by 2-8 players. Every expansion is built in and free. You run the server, send a link to your group chat, and everyone plays from the link (phones work too). No accounts or installs for your friends.
 
 ## Run it
 
@@ -58,4 +58,4 @@ The server is `server.js` (no dependencies). Shared game code is in `shared/`, t
 
 ## Credits
 
-Tradefolk is a fan project. It is not affiliated with or endorsed by the board game's publisher, and it uses none of their art or logos. The art here was drawn for this project (`public/js/artkit.js`, `public/js/art.js`). Some UI symbols are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Sbed and Faithtoken, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fonts are [Grenze](https://github.com/Omnibus-Type/Grenze) by Omnibus-Type and Caudex by Hjort Nidudsson, under the [SIL Open Font License 1.1](https://openfontlicense.org) (see `public/fonts/OFL.txt`). The Classic Hard bot's scoring idea comes from [Catanatron](https://github.com/bcollazo/catanatron) (idea only, no code copied).
+Tradefolk is a fan project. It is not affiliated with or endorsed by CATAN GmbH or Catan Studio, and it uses none of their art or logos. CATAN is a trademark of CATAN GmbH. The art here was drawn for this project (`public/js/artkit.js`, `public/js/art.js`). Some UI symbols are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Sbed and Faithtoken, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fonts are [Grenze](https://github.com/Omnibus-Type/Grenze) by Omnibus-Type and Caudex by Hjort Nidudsson, under the [SIL Open Font License 1.1](https://openfontlicense.org) (see `public/fonts/OFL.txt`). The Classic Hard bot's scoring idea comes from [Catanatron](https://github.com/bcollazo/catanatron) (idea only, no code copied).
