@@ -348,7 +348,9 @@ export default {
       }
       st.moved[p] = { turn: s.turn, n: movesDone(s, p) + 1 };
       st.pos[p] = hex ? { h: hex.id } : { v: dest };
-      ctx.log(s, p, ctx.t(`${ctx.nm(s, p)} moves their {wagon}${tolls ? ` (paid ${tolls} ${ctx.N('goldCoin')} in tolls)` : ''}.`));
+      // The grain is logged so card counters reading the public log stay exact.
+      const paid = [grain && `paid 1 ${ctx.N('grain')} for extra moves`, tolls && `paid ${tolls} ${ctx.N('goldCoin', tolls)} in tolls`].filter(Boolean);
+      ctx.log(s, p, ctx.t(`${ctx.nm(s, p)} moves their {wagon}${paid.length ? ` (${paid.join('; ')})` : ''}.`));
       if (hex) arrive(s, ctx, p, hex);
       return ctx.OK;
     },
