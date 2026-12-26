@@ -388,6 +388,11 @@ svg.lay :is([data-layer=roads], [data-layer=buildings], [data-layer=pawns]) { an
 }
 .post-note { margin: 0 0 2px 66px; color: #2a2016; font-family: var(--font-text); font-weight: 400; letter-spacing: 0; font-size: 1.15rem; line-height: 1.35; text-shadow: 0 1px 0 rgba(255, 246, 216, .6); text-wrap: balance; }
 .post-fine { margin: 10px 0 0 66px; max-width: 34em; color: #4a3d2c; font-size: .78rem; line-height: 1.4; }
+.post-fine a { color: inherit; font-weight: 700; }
+.rk-wrap.legal-wrap { max-width: 44rem; }
+.legal { line-height: 1.55; }
+.legal h3 { margin: 1.3em 0 .3em; font-size: 1.2rem; }
+.legal p { margin: 0 0 .7em; }
 .sign-w {
   position: relative;
   filter: drop-shadow(1.5px 0 0 var(--iron)) drop-shadow(-1.5px 0 0 var(--iron)) drop-shadow(0 1.5px 0 var(--iron)) drop-shadow(0 -1.5px 0 var(--iron)) drop-shadow(0 7px 5px rgba(60, 35, 8, .4));

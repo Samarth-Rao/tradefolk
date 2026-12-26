@@ -354,7 +354,9 @@ const zippable = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
 
 // The page shell with its tab title and link-preview tags filled in. Words come from shared/names.js,
 // so a rename there changes what chats show for an invite link too.
-const PAGE_TITLES = { practice: 'Practice', maps: 'Map maker', leaderboard: 'Leaderboard', profile: 'Player' };
+const PAGE_TITLES = { practice: 'Practice', maps: 'Map maker', leaderboard: 'Leaderboard', profile: 'Player', privacy: 'Privacy' };
+// Shown on the privacy page for questions and data requests: an email address or a web address.
+const CONTACT = String(process.env.CONTACT || '').trim().slice(0, 200);
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let shell = null;
 function sendPage(req, res, pn) {
@@ -372,7 +374,7 @@ function sendPage(req, res, pn) {
     title: page ? `${page} | ${game}` : seg === '' ? fill(SITE.homeTitle) : game,
     ogTitle: room ? fill(SITE.inviteTitle) : seg === '' ? fill(SITE.homeTitle) : game,
     desc: room ? fill(SITE.invite) : SITE.tagline,
-    game, origin,
+    game, origin, contact: CONTACT,
     url: origin + (room ? `/r/${room}` : PAGE_TITLES[seg] && seg !== 'profile' ? `/${seg}` : '/'),
   };
   const body = shell.html.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? escHtml(vals[k]) : m));

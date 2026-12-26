@@ -26,6 +26,7 @@ const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), i
   roomUiReady = true;
 }, (e) => { roomUi = null; throw e; }));
 const loadMaps = () => import('./maps.js');
+const loadPrivacy = () => import('./privacy.js');
 import { initAccount, account } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -116,7 +117,7 @@ function setTitle(page) {
   document.body.dataset.title = page ? `${page} | ${N('game')}` : SITE.homeTitle.replace(/\{game\}/g, N('game'));
   document.title = document.body.dataset.title;
 }
-const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice' };
+const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice', privacy: 'Privacy' };
 function route() {
   resetViews();
   const seg = location.pathname.split('/')[1] || '';
@@ -126,6 +127,7 @@ function route() {
   const later = (load, draw) => load().then((m) => { if (id0 === routeId) draw(m); }, loadFailed);
   if (/^\/maps\/?$/.test(location.pathname)) return later(loadMaps, (m) => m.mapsView());
   if (/^\/leaderboard\/?$/.test(location.pathname)) return leaderboardView();
+  if (/^\/privacy\/?$/.test(location.pathname)) return later(loadPrivacy, (m) => m.privacyView(go));
   const pm = location.pathname.match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/);
   if (pm) return profileView(pm[1]);
   if (/^\/admin\/?$/.test(location.pathname)) return adminView();
@@ -201,7 +203,7 @@ function homeView() {
         h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, 'Join')),
         codeErr),
       h('nav', { class: 'post-links', 'aria-label': 'More' }, link('book', 'Rules', () => openHomeRules()), link('crown', 'Leaderboard', () => go('/leaderboard'))),
-      h('p', { class: 'post-fine' }, SITE.disclaimer.replace(/\{game\}/g, N('game'))))));
+      h('p', { class: 'post-fine' }, SITE.disclaimer.replace(/\{game\}/g, N('game')) + ' ', h('a', { href: '/privacy', onclick: (e) => { e.preventDefault(); go('/privacy'); } }, 'Privacy')))));
   drawHeroBoard(hero);
 }
 

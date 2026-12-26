@@ -24,7 +24,7 @@ For a permanent link, deploy to any Node host. On Render, push the repo to GitHu
 docker build -t tradefolk . && docker run -p 3000:3000 tradefolk
 ```
 
-Set `PUBLIC_URL` if invite links should use a custom domain. Behind a load balancer (Render, Fly, Railway, nginx on another machine) also set `TRUST_PROXY=1` so rate limits see each player's address. Don't set it if people connect to the server directly, or they could pretend to be anyone. `MAX_ROOMS` (default 3000) and `MAX_CONNECTIONS` (default 4000) can also be changed.
+Set `PUBLIC_URL` if invite links should use a custom domain. Behind a load balancer (Render, Fly, Railway, nginx on another machine) also set `TRUST_PROXY=1` so rate limits see each player's address. Don't set it if people connect to the server directly, or they could pretend to be anyone. `MAX_ROOMS` (default 3000) and `MAX_CONNECTIONS` (default 4000) can also be changed. Set `CONTACT` to an email or web address for privacy questions; it appears on the `/privacy` page, which describes what the site stores.
 
 ## Sign-in
 

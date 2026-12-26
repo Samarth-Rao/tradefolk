@@ -12,6 +12,8 @@ services:
         value: "1"
       - key: PUBLIC_URL         # e.g. https://tradefolk.onrender.com (invite links and sign-in redirects)
         sync: false
+      - key: CONTACT            # email or web address shown on /privacy for data requests
+        sync: false
       - key: DISCORD_CLIENT_ID  # optional sign-in; leave the pair empty to turn it off
         sync: false
       - key: DISCORD_CLIENT_SECRET
