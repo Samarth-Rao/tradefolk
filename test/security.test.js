@@ -207,7 +207,7 @@ async function fakeFetch(url, opt = {}) {
     assert.equal((await act({ type: 'x'.repeat(100) }))[0], 400, 'oversized action type');
     await act({ type: 'chat', text: 'hi\u0000 there\u202e' });
     const [, st] = await j(`/api/rooms/${room.roomId}/state?token=${room.token}`);
-    assert.equal(st.room.seats[0].name, 'Host <b>', 'names are cleaned (and escaped by the page)');
+    assert.equal(st.room.seats[0].name, 'Host\u00a0<b>', 'names are cleaned (and escaped by the page)');
     assert.equal(st.room.chat[0].text, 'hi there');
     ok('colours limited to the palette; names and chat cleaned');
 
@@ -292,6 +292,36 @@ async function fakeFetch(url, opt = {}) {
     assert.deepEqual([left.you, left.room.hostSeat, left.room.seats.length], [0, 0, 2], 'and the acting host becomes the host');
     stopGuest();
     ok('an absent host is stood in for, and gets the role back');
+
+    // Names: one player each, whatever way they arrive, and none that breaks up a log line.
+    const [, nr] = await postJ('/api/rooms', { name: 'Sam' }, from('192.0.2.30'));
+    const nJoin = (body) => postJ(`/api/rooms/${nr.roomId}/join`, body, from('192.0.2.31'));
+    const nAct = (action, token = nr.token) => postJ(`/api/rooms/${nr.roomId}/action`, { token, action });
+    const nState = async () => (await j(`/api/rooms/${nr.roomId}/state?token=${nr.token}`))[1];
+    const nNames = async () => (await nState()).room.seats.map((s) => s.name.replace(/\u00a0/g, ' '));
+    const [, n1] = await nJoin({ name: ' sAM ' });
+    const [, n2] = await nJoin({ name: 'Me with 1 Wheat' });
+    await nJoin({ name: 'with' });
+    assert.deepEqual(await nNames(), ['Sam', 'sAM 2', 'Me with 1 Wheat', 'with 2']);
+    assert.ok((await nState()).room.seats.every((s) => !s.name.includes(' ')), 'no plain spaces for the log to split on');
+    await nAct({ type: 'lobby.addBot' });
+    const bot = (await nNames())[4];
+    await nAct({ type: 'lobby.name', name: bot.toUpperCase() }, n2.token);
+    assert.equal((await nNames())[2], `${bot.toUpperCase()} 2`, "a bot's name is taken too");
+    await nAct({ type: 'lobby.name', name: 'Sam' });
+    assert.equal((await nNames())[0], 'Sam', 'keeping your own name changes nothing');
+    assert.equal((await nJoin({ name: 'sAM', token: n1.token }))[1].seat, 1);
+    assert.equal((await nNames())[1], 'sAM 2', 'rejoining keeps the seat and the number');
+    await nAct({ type: 'lobby.name', name: 'x'.repeat(20) });
+    await nAct({ type: 'lobby.name', name: 'x'.repeat(20) }, n2.token);
+    assert.equal((await nNames())[2], 'x'.repeat(18) + ' 2', 'still at most 20 characters');
+    assert.equal((await nAct({ type: 'lobby.start' }))[0], 200);
+    const before = await nNames();
+    assert.deepEqual((await nState()).view.players.map((p) => p.name.replace(/\u00a0/g, ' ')), before);
+    await nAct({ type: 'lobby.name', name: 'Other' });
+    await nAct({ type: 'lobby.name', name: 'x'.repeat(20) }, n1.token);
+    assert.equal((await nNames())[1], 'x'.repeat(18) + ' 3', 'a name still in the log is not free during the game');
+    ok('names are unique at a table');
 
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;

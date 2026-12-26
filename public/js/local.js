@@ -15,9 +15,10 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   let s = null;
   if (resume) { try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; } }
   if (!s) {
-    const players = [{ name: name || 'Player', color: PLAYER_COLORS[0].hex }];
-    const names = [...BOT_NAMES]; for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
-    for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + names[i], color: PLAYER_COLORS[i + 1].hex, isBot: true });
+    const me = String(name || 'Player').trim().replace(/\s+/g, '\u00a0'); // no-break spaces keep a name whole when SamBot reads the log
+    const players = [{ name: me, color: PLAYER_COLORS[0].hex }];
+    const names = BOT_NAMES.filter((n) => `bot ${n}`.toLowerCase() !== me.replace(/\s/g, ' ').toLowerCase()); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + (names[i] || 'Hal'), color: PLAYER_COLORS[i + 1].hex, isBot: true });
     s = createGame(config, players);
   }
   window.__hx = s; // handy for debugging in the console

@@ -60,12 +60,25 @@ function newId() {
   }
 }
 const cleanName = (n, d) => cleanText(n, 20) || d;
+// Names at one table are unique, so a log line always means one player: a repeat gets a number ("Sam 2"), and so does
+// a name that is only a joining word of the log. Their spaces are no-break spaces, which look the same but keep a name
+// such as "Dances with Wolves" in one piece when SamBot reads "trades ... with ... for ..." (shared/sambot/tracker.js).
+const LOG_WORDS = ['with', 'for', 'to', 'from'];
+const nameKey = (n) => String(n).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+function uniqueName(room, name, seat = -1) { // seat: whose name it is, -1 for someone new
+  const used = new Set(LOG_WORDS);
+  room.seats.forEach((s, i) => { if (i !== seat) used.add(nameKey(s.name)); });
+  room.game?.players.forEach((p, i) => { if (i !== seat) used.add(nameKey(p.name)); }); // the log keeps the names the game began with
+  let out = name;
+  for (let k = 2; used.has(nameKey(out)); k++) out = `${name.slice(0, 19 - String(k).length).trim()} ${k}`;
+  return out.trim().replace(/\s+/g, '\u00a0');
+}
 function freeColor(room) {
   const used = new Set(room.seats.map(s => s.color));
   return COLORS.find(c => !used.has(c)) || COLORS[0];
 }
 function addSeat(room, name, isBot, level = DEFAULT_BOT) {
-  const seat = { name, color: freeColor(room), isBot: !!isBot, level, token: crypto.randomUUID() };
+  const seat = { name: uniqueName(room, name), color: freeColor(room), isBot: !!isBot, level, token: crypto.randomUUID() };
   room.seats.push(seat);
   return room.seats.length - 1;
 }
@@ -315,7 +328,7 @@ function serverAction(room, seat, a) {
     if (!s.isBot && room.game) ranked.onBotTakeover(room, a.seat);
     s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
   }
-  if (t === 'lobby.name') { room.seats[seat].name = cleanName(a.name, room.seats[seat].name); return { ok: true }; }
+  if (t === 'lobby.name') { room.seats[seat].name = uniqueName(room, cleanName(a.name, room.seats[seat].name), seat); return { ok: true }; }
   if (t === 'lobby.color') {
     if (room.game) return { error: 'started' };
     if (!COLORS.includes(a.color)) return { error: 'bad color' };   // colours are drawn into the board's SVG: only the palette
@@ -340,8 +353,8 @@ function serverAction(room, seat, a) {
     if (room.seats.length >= 8) return { error: 'room full' };
     const level = a.level ?? DEFAULT_BOT;
     if (!BOT_LEVELS.some(l => l.id === level)) return { error: 'bad level' };
-    const used = new Set(room.seats.map(s => s.name));
-    const free = BOTNAMES.filter(n => !used.has(n));
+    const used = new Set(room.seats.map(s => nameKey(s.name)));
+    const free = BOTNAMES.filter(n => !used.has(nameKey(n)));
     addSeat(room, free.length ? free[Math.floor(Math.random() * free.length)] : 'Bot ' + room.seats.length, true, level); return { ok: true };
   }
   if (t === 'lobby.kick') {
@@ -354,6 +367,7 @@ function serverAction(room, seat, a) {
   if (t === 'lobby.start') {
     if (room.seats.length < 2 || room.seats.length > 8) return { error: 'need 2-8 seats' };
     const rerr = ranked.lobbyCheck(room); if (rerr) return { error: rerr };
+    room.seats.forEach((s, i) => { s.name = uniqueName(room, s.name, i); }); // rooms saved before names were unique
     try { room.game = createGame(room.config, room.seats.map(s => ({ name: s.name, color: s.color, isBot: s.isBot }))); }
     catch (e) { console.error(e); return { error: 'could not create game: ' + e.message }; }
     room.gameId = room.id + ':' + Date.now().toString(36); // keeps SamBot's per-game memory apart
@@ -506,7 +520,7 @@ const server = http.createServer(async (req, res) => {
         const acct = auth.accountOf(req);
         let s = seatOf(room, b.token);
         if (s < 0 && acct) s = room.seats.findIndex((st) => st.acct === acct.id && !st.isBot); // your seat, from another device
-        if (s >= 0) { if (b.name) room.seats[s].name = cleanName(b.name, room.seats[s].name); broadcast(room); return send(res, 200, { token: room.seats[s].token, seat: s }); }
+        if (s >= 0) { if (b.name) room.seats[s].name = uniqueName(room, cleanName(b.name, room.seats[s].name), s); broadcast(room); return send(res, 200, { token: room.seats[s].token, seat: s }); }
         if (room.game) return send(res, 403, { error: 'game already started' });
         if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
         if (room.pass) {
