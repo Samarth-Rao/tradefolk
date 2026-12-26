@@ -1,0 +1,6 @@
+# Game rooms and the admin page are private; everything else may be indexed.
+User-agent: *
+Disallow: /r/
+Disallow: /admin
+Disallow: /api/
+Disallow: /auth/

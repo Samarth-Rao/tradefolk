@@ -113,7 +113,7 @@ const loadFailed = () => toast('Network error. Check your connection.');
 
 // Tab title: "Page | Game", or just the game's name at home. The game adds "Your turn" while it is.
 function setTitle(page) {
-  document.body.dataset.title = page ? `${page} | ${N('game')}` : N('game');
+  document.body.dataset.title = page ? `${page} | ${N('game')}` : SITE.homeTitle.replace(/\{game\}/g, N('game'));
   document.title = document.body.dataset.title;
 }
 const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice' };
@@ -191,7 +191,7 @@ function homeView() {
   home.replaceChildren(h('div', { class: 'home-grid' },
     hero,
     h('div', { class: 'home-post' },
-      h('p', { class: 'post-note' }, SITE.tagline),
+      h('h1', { class: 'post-note' }, SITE.tagline),
       sign('main', 'Play with friends', 'Get a link for your group chat', host),
       nameSlip,
       sign('s2', 'Practice against bots', null, () => go('/practice')),
@@ -200,7 +200,8 @@ function homeView() {
         h('label', { id: 'code-l' }, 'Got a code?'),
         h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, 'Join')),
         codeErr),
-      h('nav', { class: 'post-links', 'aria-label': 'More' }, link('book', 'Rules', () => openHomeRules()), link('crown', 'Leaderboard', () => go('/leaderboard'))))));
+      h('nav', { class: 'post-links', 'aria-label': 'More' }, link('book', 'Rules', () => openHomeRules()), link('crown', 'Leaderboard', () => go('/leaderboard'))),
+      h('p', { class: 'post-fine' }, SITE.disclaimer.replace(/\{game\}/g, N('game'))))));
   drawHeroBoard(hero);
 }
 

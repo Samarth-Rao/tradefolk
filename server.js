@@ -369,8 +369,8 @@ function sendPage(req, res, pn) {
   const origin = publicUrl() || (/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${isHttps(req) ? 'https' : 'http'}://${host}` : '');
   const fill = (str) => str.replace(/\{game\}/g, game).replace(/\{room\}/g, room || '');
   const vals = {
-    title: page ? `${page} | ${game}` : game,
-    ogTitle: room ? fill(SITE.inviteTitle) : game,
+    title: page ? `${page} | ${game}` : seg === '' ? fill(SITE.homeTitle) : game,
+    ogTitle: room ? fill(SITE.inviteTitle) : seg === '' ? fill(SITE.homeTitle) : game,
     desc: room ? fill(SITE.invite) : SITE.tagline,
     game, origin,
     url: origin + (room ? `/r/${room}` : PAGE_TITLES[seg] && seg !== 'profile' ? `/${seg}` : '/'),

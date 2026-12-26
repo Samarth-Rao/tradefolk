@@ -13,7 +13,11 @@
 
 // Site text shown outside the game: link previews in chats, the tab title, the home page. "{game}" is the game's name.
 export const SITE = {
-  tagline: 'A board game for 2 to 8 players, with every expansion free.',
+  // What the game is, for people and search engines. Naming the board game it follows is fine (it says what
+  // this is an alternative to); keep the disclaimer with it and never use that name as this game's own.
+  tagline: 'A free online alternative to Settlers of Catan, with every expansion, for 2 to 8 players.',
+  homeTitle: '{game}: a free Settlers of Catan alternative',
+  disclaimer: '{game} is an unofficial fan project, not affiliated with or endorsed by CATAN GmbH or Catan Studio. CATAN and The Settlers of Catan are trademarks of CATAN GmbH.',
   invite: "You're invited to a game of {game}. Open the link to take a seat.",
   inviteTitle: 'Join room {room} on {game}',
 };
