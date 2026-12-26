@@ -16,7 +16,7 @@ const engineDir = path.resolve(ROOT, ENGINE);
 const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
 const { createRanked } = await import('./ranked/index.js');
 const { decisionKey, timeLimit, deadline } = await import(path.join(engineDir, 'timers.js'));
-const { tradeTick, holdCancel } = await import(path.join(engineDir, 'trade-clock.js'));
+const { tradeTick, holdCancel, secondOffer } = await import(path.join(engineDir, 'trade-clock.js'));
 const { botAction, BOT_LEVELS, DEFAULT_BOT } = await import(path.join(engineDir, 'bot.js'));
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
@@ -244,10 +244,12 @@ function kickBots(room) {
       if (!room.game || !room.seats[p]?.isBot) return;
       if (!(whoMustAct(room.game) || []).includes(p)) return;
       let a = null;
-      try { a = botAction(viewFor(room.game, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId }); } catch (e) { console.error('bot', e); }
+      const ask = () => botAction(viewFor(room.game, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId });
+      try { a = ask(); } catch (e) { console.error('bot', e); }
       if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
-      if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change
+      if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
       let r = a ? ranked.apply(room, p, a, applyAction) : null;
+      secondOffer(a, r, ask, (b) => ranked.apply(room, p, b, applyAction));
       if (!r || r.error) {
         if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
         const fb = fallbackAction(room.game, p);

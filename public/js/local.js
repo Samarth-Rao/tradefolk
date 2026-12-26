@@ -3,7 +3,7 @@ import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '/s
 import { botAction, DEFAULT_BOT } from '/shared/bot.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { decisionKey, timeLimit, deadline } from '/shared/timers.js';
-import { tradeTick, holdCancel } from '/shared/trade-clock.js';
+import { tradeTick, holdCancel, secondOffer } from '/shared/trade-clock.js';
 import { mountGame } from './game.js';
 
 const KEY = 'hx_practice';
@@ -71,10 +71,12 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     if (p === undefined) return;
     let r = { error: 'none' };
     try {
-      const a = botAction(viewFor(s, p), p, level, { gameId });
-      const held = a && a.type === 'cancelTrade' && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null); // answers can still change
+      const ask = () => botAction(viewFor(s, p), p, level, { gameId });
+      const a = ask();
+      const held = a && a.type === 'cancelTrade' && !a.now && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null); // answers can still change (now: a deal just made this offer useless)
       if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
       if (a) r = applyAction(s, p, a);
+      secondOffer(a, r, ask, (b) => applyAction(s, p, b));
     } catch (e) { console.error(e); }
     if (r.error) { const fb = fallbackAction(s, p); if (fb) applyAction(s, p, fb); }
     save(); render(); schedule();

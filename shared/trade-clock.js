@@ -56,6 +56,15 @@ export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.pla
   return people && now - st.c.doneAt < TRADE_GRACE_MS;
 }
 
+/** A bot's second offer, made in the same step as its first: bots at the table answer the first within a
+ *  moment, so on the next step it would come too late. ask() is the bot's next move, apply(action) makes it.
+ *  Asks once, and only after an offer that went through; any other move is dropped (the bot is asked again
+ *  on its next step). */
+export function secondOffer(a, r, ask, apply) {
+  if (!a || a.type !== 'offerTrade' || !r || r.error) return;
+  try { const b = ask(); if (b && b.type === 'offerTrade') apply(b); } catch (e) { console.error('second offer', e); }
+}
+
 /** For the screen: which window is running for an offer (id, or the first) and how much is left, in ms. */
 export function tradeWindow(clock, s, now = Date.now(), id = null) {
   const st = pick(sync(clock, s, now), id, null);
