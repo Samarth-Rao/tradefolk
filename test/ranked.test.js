@@ -201,6 +201,35 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   }
 }
 
+// ---------------------------------------------------------------- trade records
+{
+  // the record holds the deal that was made: the offer confirmed by id, or the partner's counter
+  const ranked = createRanked({ dir: tmp(), totalVp, quiet: true });
+  const seats = Array.from({ length: 3 }, (_, i) => ({ name: `T${i}`, isBot: true, level: 'easy' }));
+  const room = makeRoom(ranked, seats);
+  startGame(ranked, room, 5);
+  const s = room.game;
+  s.phase = 'main'; s.current = 0; s.pending = null; s.trade = null; s.trades = [];
+  for (const pl of s.players) for (const r of s.res) pl.hand[r] = 5;
+  const act = (p, a) => { const r = ranked.apply(room, p, a, applyAction); assert.ok(!r.error, `${a.type}: ${r.error}`); };
+  const last = () => { const t = room.rankedGame.trades.at(-1); return [t.from, t.to, t.give, t.get]; };
+  act(0, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  act(0, { type: 'offerTrade', give: { wool: 2 }, get: { grain: 1 } });
+  const [first, second] = s.trades.map((x) => x.id);
+  act(1, { type: 'respondTrade', id: second, accept: true });
+  act(0, { type: 'confirmTrade', id: second, with: 1 });
+  assert.deepEqual(last(), [0, 1, { wool: 2 }, { grain: 1 }], 'the offer named by id');
+  act(2, { type: 'counterTrade', id: first, give: { stone: 1 }, get: { wood: 3 } });
+  act(0, { type: 'confirmTrade', id: first, with: 2 });
+  assert.deepEqual(last(), [0, 2, { wood: 3 }, { stone: 1 }], 'the counter');
+  act(0, { type: 'offerTrade', give: { brick: 1 }, get: { grain: 1 } });
+  act(1, { type: 'respondTrade', accept: true });
+  act(0, { type: 'confirmTrade', with: 1 });
+  assert.deepEqual(last(), [0, 1, { brick: 1 }, { grain: 1 }], 'no id: the only offer');
+  assert.equal(room.rankedGame.trades.length, 3);
+  ok('trade records');
+}
+
 // ---------------------------------------------------------------- formats
 {
   assert.equal(formatOf(normalizeConfig({}), 4), 'base/3-4');
@@ -226,6 +255,7 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   const [lbStatus, lb] = await j('/leaderboard');
   assert.equal(lbStatus, 200); assert.equal(lb.format, 'base/3-4');
   assert.equal((await j('/admin/report'))[0], 403, 'admin needs the token');
+  assert.equal((await j(`/admin/report?token=${encodeURIComponent('\u00e9'.repeat('secret-admin-token'.length))}`))[0], 403, 'same length in characters, not in bytes');
   const [rs] = await j('/admin/ban', post({ id: prof.id, reason: 'x' }, { 'x-admin-token': 'secret-admin-token' }));
   assert.equal(rs, 200);
   const [, rep] = await j('/admin/report?token=secret-admin-token');

@@ -23,6 +23,7 @@ import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, i
 import { scan, watchConfig } from './watch.js';
 import { scoreDecision, newTally, addScore } from './engine-match.js';
 import { TERRAIN_RES, pips } from '../shared/constants.js';
+import { tradesOf, focusTrade } from '../shared/engine.js';
 
 // Placeholder bot strengths until ranked/calibrate-bots.js writes anchors.json.
 const DEFAULT_ANCHORS = { easy: 1100, normal: 1300, hard: 1500 };
@@ -207,10 +208,13 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (!g || g.done || !s) return applyFn(s, p, action);
     let ev = null;
     const vp = (i) => (totalVp ? totalVp(s, i) : s.players[i].vp || 0);
-    if (action?.type === 'confirmTrade' && s.trade) {
+    // The offer and deal the engine will settle: the one named by id (else the player's oldest), and the partner's counter if they made one.
+    const tr = action?.type === 'confirmTrade' ? (action.id != null ? tradesOf(s).find((x) => x.id === action.id) : focusTrade(s, p)) : null;
+    if (tr) {
       const o = action.with;
+      const deal = tr.responses?.[o] === 'counter' && tr.counters?.[o] ? tr.counters[o] : tr; // counters are in the offerer's terms
       const others = s.players.map((_, i) => i).filter((i) => i !== p && i !== o);
-      ev = ['trade', { turn: s.turn, from: p, to: o, give: { ...s.trade.give }, get: { ...s.trade.get }, vpFrom: vp(p), vpTo: vp(o), maxOtherVp: Math.max(0, ...others.map(vp)) }];
+      ev = ['trade', { turn: s.turn, from: p, to: o, give: { ...deal.give }, get: { ...deal.get }, vpFrom: vp(p), vpTo: vp(o), maxOtherVp: Math.max(0, ...others.map(vp)) }];
     } else if (action?.type === 'steal') {
       ev = ['steal', { turn: s.turn, thief: p, victim: action.victim }];
     }
@@ -386,7 +390,8 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   });
   const isAdmin = (req, url) => {
     const t = req.headers['x-admin-token'] || url.searchParams.get('token') || '';
-    return t.length === adminToken.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(adminToken));
+    const a = Buffer.from(t), b = Buffer.from(adminToken); // byte lengths: timingSafeEqual throws when they differ
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 
   /** Handles /api/ranked/*; returns true if it answered. */
