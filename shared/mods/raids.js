@@ -335,7 +335,7 @@ export default {
     if (++m.idle < 25 * s.players.length) return;
     const tv = s.players.map((_, i) => ctx.totalVp(s, i));
     const w = tv.indexOf(Math.max(...tv));
-    s.winner = w; s.phase = 'over'; s.pending = {}; s.stack = []; s.trade = null;
+    s.winner = w; s.phase = 'over'; s.pending = {}; s.stack = []; s.trade = null; s.trades = [];
     ctx.log(s, w, `Stalemate: ${ctx.nm(s, w)} wins with the most ${N('vp')} (${tv[w]}).`);
   },
 

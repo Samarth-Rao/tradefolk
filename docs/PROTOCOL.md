@@ -41,7 +41,8 @@ variants: { friendlyRobber, harbormaster, specialBuild }, vpTarget, timer: 'off'
   pending: {...},          // per phase, below
   current, turn, dice: [a,b]|null,
   bank: { res: n }, bankMax, deckCount, deckMax, devEnabled,
-  trade: null | { id, from, give:{}, get:{}, to:null, responses:{ [p]: 'accept'|'decline'|'counter' }, counters:{ [p]: {give,get} } },  // counters in the offerer's terms
+  trades: [ { id, from, give:{}, get:{}, to:null, responses:{ [p]: 'accept'|'decline'|'counter' }, counters:{ [p]: {give,get} } } ],  // open offers, oldest first; counters in the offerer's terms
+  trade: null | offer,  // in the state: trades[0]; in a view: the offer this player deals with next (oldest one they owe an answer, else their own oldest)
   awards: { longestRoad: p|null, largestArmy: p|null, harbormaster: p|null },
   turnFlags: { devPlayed, shipMoved },
   log: [{ turn, p, text }],  // newest last, last 80
@@ -68,11 +69,12 @@ Setup: `placeSettlement{vertex}` `placeRoad{edge}` `placeShip{edge}`
 Turn: `roll` `discard{cards}` `moveRobber{hex}` (a sea hex moves the pirate) `steal{victim}` `chooseGold{cards}` `endTurn`
 Build (main, window, roadBuilding): `build{kind:'road'|'ship'|'settlement'|'city', at}` (at = edge or vertex id) `moveShip{from,to}` `buyDev`
 Cards: `playDev{card, cards?, res?}` (yearOfPlenty: cards; monopoly: res) ; `skip` ends roadBuilding early
-Trade: `bankTrade{give,get}` `offerTrade{give,get}` `respondTrade{accept}` `counterTrade{give,get}` `confirmTrade{with}` `cancelTrade`
+Trade: `bankTrade{give,get}` `offerTrade{give,get}` `respondTrade{accept,id?}` `counterTrade{give,get,id?}` `confirmTrade{with,id?}` `cancelTrade{id?,all?}`
+- The player on turn can have up to `OPEN_OFFER_CAP` (3) offers open at once, and make `OFFER_CAP` (8) a turn. The same offer twice is refused. `id` names the offer; without it, the action goes to the view's `trade`. After every move, offers the offerer can no longer pay are dropped, and yes answers from players who can no longer pay become no. Confirming one offer leaves the others open.
 - Every offer goes to the whole table (`to` is ignored and always null). At most `OFFER_CAP` (8) offers per player per turn.
 - Answers can change while the offer is up. `counterTrade` is in the counterer's own terms; the engine stores it in `counters[p]` in the offerer's terms and sets `responses[p] = 'counter'`. A later `respondTrade` from that seat clears it.
 - `confirmTrade{with:p}` trades the counter's terms when `responses[p]` is `'counter'`, otherwise the offer's.
-- Timing lives outside the engine (`shared/trade-clock.js`, run by the server and practice mode): silent players are declined after 10 s; when everyone has declined, the offer is withdrawn 3 s later. A bot's own `cancelTrade` is held (treated as `wait`) until then, unless someone accepted or countered.
+- Timing lives outside the engine (`shared/trade-clock.js`, run by the server and practice mode): each offer has its own clock: silent players are declined after 10 s; when everyone has declined, the offer is withdrawn 3 s later. A bot's own `cancelTrade` is held (treated as `wait`) until then, unless someone accepted or countered.
 - Every decision has a deadline (`deadline()` in `shared/timers.js`): the timer preset, or a 5-minute safety net with timers off. The default move is `fallbackAction` (random or do nothing). Stuck bots get it 30 s after the deadline.
 Extra Build: `windowDone`
 Module actions are named `<module>.<action>` (for example `caravans.bid`) and listed in each module file.

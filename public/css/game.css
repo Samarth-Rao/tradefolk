@@ -318,7 +318,7 @@ body.in-game{overflow:hidden}
 .g-right .g-players.two .pc-st .st{font-size:12px;padding:0 5px 0 3px;line-height:17px}
 .g-bank .bk-row{display:grid;grid-template-columns:repeat(var(--cols),1fr);justify-items:center;align-items:end}
 /* hand tray: discard, card picks and trade sit just above the hand */
-.g-float{max-width:min(640px,calc(100% - 24px))}
+.g-float{max-width:min(640px,calc(100% - 24px));align-items:flex-start}
 .tray{padding:8px 10px;width:max-content;max-width:100%}
 .tray .tr-h{gap:14px}
 .tr-n{font-weight:700;color:#6a4a20;font-variant-numeric:tabular-nums}
@@ -348,7 +348,11 @@ body.in-game{overflow:hidden}
 @keyframes offer-glow{40%{box-shadow:0 0 0 3px var(--lantern,#ffb347),0 0 18px 4px #ffb34799}}
 .offer-in .ans{gap:6px;flex-wrap:wrap}
 .offer-in .ans .btn.on{outline:3px solid #2a1a0c;outline-offset:1px}
-.offer-out .who-list{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.offer-out{width:400px;max-width:100%}
+.offer-out .oh{display:flex;align-items:center;gap:8px}.offer-out .oh .row{flex:1;justify-content:flex-start;gap:8px}
+.offer-out .who-list .who{padding:4px 7px;gap:6px}
+.offer-out .who-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:4px;margin:6px 0}
+.offer-out .who.st-ctr{grid-column:1/-1}
 .offer-out .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:inherit;text-align:left;background:#fcfaf1;border:1px solid #a8996f;border-radius:4px;padding:5px 8px;color:#2a1a0c;cursor:default}
 .offer-out .who .st{margin-left:auto;font-size:.85rem;color:#6d5d48}
 .offer-out .who .ctr{flex-basis:100%;display:flex;align-items:center;gap:4px}
@@ -371,7 +375,7 @@ body.in-game{overflow:hidden}
 .tile .cnt::before{content:"\00d7";margin-right:1px;font-weight:400}
 .g-players.two .rc{transform:none;margin-right:0}
 .g-right.compact .g-players .rc{transform:none;margin-right:0}
-.s-tm{background:none;border:0;border-radius:0;box-shadow:none;padding:2px 4px;min-width:0;flex-direction:row;align-items:center;gap:3px;color:var(--ink);font-size:16px;font-weight:600;align-self:center;text-shadow:0 1px 0 #fff8}
+.s-tm{background:var(--parch);border:2px solid #b9a67c;border-radius:22px;box-shadow:0 3px 8px #0006;padding:4px 12px 4px 9px;min-width:0;flex-direction:row;align-items:center;gap:4px;color:var(--ink);font-size:16px;font-weight:700;align-self:stretch}
 .s-tm.low{color:#a3341a}
 .s-tm i{display:none}.s-tm svg{flex:none}
 

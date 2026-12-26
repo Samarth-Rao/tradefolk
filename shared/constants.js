@@ -43,6 +43,7 @@ export const LARGEST_ARMY_MIN = 3;   // 2 VP
 export const HARBORMASTER_MIN = 3;   // 2 VP (variant)
 export const DISCARD_OVER = 7;       // hands above this discard half on a 7
 export const OFFER_CAP = 8;          // trade offers per player per turn (stops offer spam)
+export const OPEN_OFFER_CAP = 3;     // trade offers one player can have open at the same time
 // 7-8 players is our own extension, not an official rule. Rounds there take longer, so the default
 // win target drops by this much (measured: about the real time of an official 6-player game, no seat
 // favored). Exploration is already short and keeps its normal target.

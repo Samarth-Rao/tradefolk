@@ -1,8 +1,8 @@
 // Trades: offers go to the whole table, answers can change, counteroffers, the per-turn offer cap,
 // the trade clock (auto-decline, grace period, held bot cancels), and the 7-8 player win targets.
 import assert from 'node:assert/strict';
-import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig } from '../shared/engine.js';
-import { OFFER_CAP } from '../shared/constants.js';
+import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig, viewFor } from '../shared/engine.js';
+import { OFFER_CAP, OPEN_OFFER_CAP } from '../shared/constants.js';
 import { tradeTick, holdCancel, tradeWindow, TRADE_ANSWER_MS, TRADE_GRACE_MS } from '../shared/trade-clock.js';
 import { mulberry } from './helpers.js';
 
@@ -78,10 +78,66 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   act(s, o, { type: 'respondTrade', accept: false });
   tradeTick(clock, s, t + 7000);
   const end = tradeTick(clock, s, t + 7000 + TRADE_GRACE_MS);
-  assert.deepEqual(end, [[me, { type: 'cancelTrade' }]], 'withdrawn after the grace period');
+  assert.deepEqual(end, [[me, { type: 'cancelTrade', id: s.trades[0].id }]], 'withdrawn after the grace period');
   act(s, me, end[0][1]);
   assert.deepEqual(tradeTick(clock, s, t + 20000), []);
   ok('trade clock: auto-decline, grace, held cancels');
+}
+
+{ // several offers open at once
+  const s = mainPhase(), me = s.current, [o, q, r] = [1, 2, 3].map((k) => (me + k) % 4);
+  s.players[me].hand = hand({ wood: 1, brick: 2 });
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { grain: 1 } });
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  const [A, B] = s.trades;
+  assert.equal(s.trades.length, 2, 'both offers are open');
+  assert.ok(applyAction(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }).error, 'the same offer twice is refused');
+  act(s, me, { type: 'offerTrade', give: { brick: 1 }, get: { wool: 1 } });
+  assert.ok(applyAction(s, me, { type: 'offerTrade', give: { brick: 2 }, get: { wool: 1 } }).error, `at most ${OPEN_OFFER_CAP} open`);
+  assert.deepEqual(whoMustAct(s).sort(), [0, 1, 2, 3], 'everyone else owes answers');
+  assert.equal(viewFor(s, o).trade.id, A.id, 'a player is shown the oldest offer they owe an answer');
+  assert.equal(viewFor(s, o).trades.length, 3);
+  act(s, o, { type: 'respondTrade', accept: true, id: B.id });
+  assert.equal(B.responses[o], 'accept'); assert.equal(A.responses[o], undefined, 'an answer goes to the offer it names');
+  act(s, o, { type: 'respondTrade', accept: false });
+  assert.equal(A.responses[o], 'decline', 'without an id the answer goes to the oldest owed offer');
+  assert.deepEqual(fallbackAction(s, q), { type: 'respondTrade', accept: false, id: A.id });
+  act(s, q, { type: 'respondTrade', accept: true, id: A.id });
+  act(s, me, { type: 'confirmTrade', with: o, id: B.id });
+  assert.equal(s.players[me].hand.stone, 1, 'the named offer was traded');
+  assert.ok(!s.trades.some((x) => x.id === A.id), 'an offer the player can no longer pay is dropped');
+  assert.equal(s.trades.length, 1, 'the other offer stays open');
+  const C = s.trades[0];
+  s.players[r].hand.wool = 1; act(s, r, { type: 'respondTrade', accept: true, id: C.id });
+  s.players[r].hand.wool = 0; act(s, o, { type: 'respondTrade', accept: false, id: C.id }); // any move rechecks the offers
+  assert.equal(C.responses[r], 'decline', 'a yes from someone who can no longer pay turns into no');
+  ok('several offers open at once');
+}
+
+{ // each open offer has its own clock
+  const s = mainPhase(), me = s.current, clock = {}, t = 1000;
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { grain: 1 } });
+  tradeTick(clock, s, t);
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  const [A, B] = s.trades, t2 = t + TRADE_ANSWER_MS;
+  assert.deepEqual(tradeTick(clock, s, t + 4000), [], 'the newer offer starts its own clock');
+  const due = tradeTick(clock, s, t2);
+  assert.ok(due.length === 3 && due.every(([, a]) => a.id === A.id), 'only the older offer times out first');
+  for (const [p, a] of due) act(s, p, a);
+  assert.equal(tradeWindow(clock, s, t2, B.id).kind, 'answer');
+  assert.equal(tradeWindow(clock, s, t2, A.id).kind, 'grace');
+  assert.equal(holdCancel(clock, s, me, t2, undefined, B.id), true, 'answers to the newer offer are still due');
+  ok('each open offer has its own clock');
+}
+
+{ // a game saved before offers could overlap keeps working
+  const s = mainPhase(), me = s.current;
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { grain: 1 } });
+  const old = JSON.parse(JSON.stringify(s)); delete old.trades;
+  assert.equal(whoMustAct(old).length, 4, 'an offer in the old single field still counts');
+  act(old, (me + 1) % 4, { type: 'respondTrade', accept: true });
+  assert.equal(old.trades[0].responses[(me + 1) % 4], 'accept');
+  ok('old saves with one offer still load');
 }
 
 { // a bot's cancel skips the grace period when only bots could answer

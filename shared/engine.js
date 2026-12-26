@@ -3,7 +3,7 @@
 // Every other expansion/scenario is a plugin in ./mods (contract: docs/MODULES.md).
 import {
   RES, COSTS, BUILDING_VP, DEV_CARDS, scaleFor, LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, HARBORMASTER_MIN,
-  DISCARD_OVER, OFFER_CAP, BIG_TABLE_VP_CUT, TERRAIN_RES, emptyHand, handSize, pips, N, t,
+  DISCARD_OVER, OFFER_CAP, OPEN_OFFER_CAP, BIG_TABLE_VP_CUT, TERRAIN_RES, emptyHand, handSize, pips, N, t,
 } from './constants.js';
 import { TIMER_NAMES } from './timers.js';
 import { buildBoard, hexKey } from './hex.js';
@@ -166,7 +166,7 @@ export function createGame(config, players, rng = Math.random) {
     robber: desert ? desert.id : null, pirate: null,
     phase: 'setup', pending: null, stack: [], current: 0, turn: 0, dice: null,
     setupOrder: [...Array(n).keys(), ...[...Array(n).keys()].reverse()], setupIdx: 0,
-    bank, devDeck, trade: null, tradeSeq: 0,
+    bank, devDeck, trades: [], trade: null, tradeSeq: 0,
     awards: { longestRoad: null, largestArmy: null, harbormaster: null },
     turnFlags: freshFlags(), pairedFrom: null, log: [], winner: null, mod: {},
   };
@@ -305,7 +305,7 @@ function checkWin(s) {
   if (s.winner != null || s.phase === 'setup' || s.phase === 'over') return;
   const p = s.current;
   if (totalVp(s, p) >= s.vpTarget) {
-    s.winner = p; s.phase = 'over'; s.pending = {}; s.stack = []; s.trade = null;
+    s.winner = p; s.phase = 'over'; s.pending = {}; s.stack = []; setTrades(s, []);
     log(s, p, `🏆 ${nm(s, p)} wins with ${totalVp(s, p)} ${N('vp')}!`);
   }
 }
@@ -421,7 +421,7 @@ function doRoll(s, p, a) {
 
 // ---------------------------------------------------------------- turn flow
 function nextTurn(s) {
-  s.trade = null;
+  setTrades(s, []);
   s.current = (s.current + 1) % s.players.length;
   s.turn++;
   s.turnFlags = freshFlags();
@@ -443,7 +443,7 @@ function canBuildAnything(s, p) {
   return hookAny(s, 'canBuildAny', p);
 }
 function finishTurn(s) {
-  s.trade = null;
+  setTrades(s, []);
   if (s.pairedFrom != null) { const from = s.pairedFrom; s.pairedFrom = null; s.current = from; nextTurn(s); return; }
   if (pairedOn(s)) {
     // Paired players (5-6 rulebooks): the player 3 seats to the left takes a second Action phase.
@@ -488,6 +488,45 @@ function finishSetupStep(s) {
 // ---------------------------------------------------------------- actions
 const MAIN_ONLY = new Set(['bankTrade', 'offerTrade', 'cancelTrade', 'confirmTrade', 'endTurn', 'moveShip']);
 
+// ---------------------------------------------------------------- trade offers
+// s.trades holds every open offer; only the player on turn makes offers, so they all come from them.
+// s.trade mirrors the first one for older readers (bots and tests that look at a single offer). It is
+// rebuilt from s.trades, except that an offer found only in s.trade (an old save) is taken in.
+export function tradesOf(s) {
+  if (!Array.isArray(s.trades)) s.trades = [];
+  if (s.trade && !s.trades.some((x) => x.id === s.trade.id)) s.trades.push(s.trade);
+  s.trade = s.trades[0] || null;
+  return s.trades;
+}
+function setTrades(s, list) { s.trades = list; s.trade = list[0] || null; }
+/** True when player p still owes an answer to offer x. */
+export const owesAnswer = (x, p) => x.from !== p && (!x.to || x.to.includes(p)) && !x.responses[p];
+/** The offer a player deals with next: the oldest one they owe an answer, else the oldest of their own. */
+export function focusTrade(s, p) {
+  const list = tradesOf(s);
+  return list.find((x) => owesAnswer(x, p)) || list.find((x) => x.from === p) || list[0] || null;
+}
+const pickTrade = (s, p, id) => (id != null ? tradesOf(s).find((x) => x.id === id) || null : focusTrade(s, p));
+const sameCards = (s, a, b) => s.res.every((r) => (a[r] || 0) === (b[r] || 0));
+// After any move, offers that can no longer happen are dropped (the offerer lacks the cards), and yes
+// answers from players who can no longer pay turn into no.
+function settleTrades(s) {
+  if (s.phase !== 'main') { setTrades(s, []); return; }
+  const keep = [];
+  for (const x of tradesOf(s)) {
+    if (!hasCards(s.players[x.from].hand, x.give)) continue;
+    for (const q of Object.keys(x.responses)) {
+      const c = x.counters && x.counters[q];
+      if (x.responses[q] === 'accept' && !hasCards(s.players[q].hand, x.get)) x.responses[q] = 'decline';
+      else if (x.responses[q] === 'counter' && (!c || !hasCards(s.players[q].hand, c.get) || !hasCards(s.players[x.from].hand, c.give))) {
+        x.responses[q] = 'decline'; if (x.counters) delete x.counters[q];
+      }
+    }
+    keep.push(x);
+  }
+  setTrades(s, keep);
+}
+
 export function applyAction(s, p, a) {
   if (!a || typeof a.type !== 'string') return err('Bad action');
   if (!Number.isInteger(p) || p < 0 || p >= s.players.length) return err('Not a player');
@@ -496,6 +535,7 @@ export function applyAction(s, p, a) {
   try { res = dispatch(s, p, a); } catch (e) { return err('Rule error: ' + e.message); }
   if (res && res.error) return res;
   s.v++;
+  if (s.trades && s.trades.length) settleTrades(s);
   if (s.phase === 'window') refreshWindow(s, false);
   recompute(s);
   checkWin(s);
@@ -652,15 +692,18 @@ function dispatch(s, p, a) {
       if (!validCards(s, g) || !validCards(s, get) || !handSize(g) || !handSize(get)) return err('Offer must give and get something');
       if (s.res.some((r) => g[r] && get[r])) return err('Cannot trade a card for itself');
       if (!hasCards(pl.hand, g)) return err('You do not have those');
+      const open = tradesOf(s);
+      if (open.length >= OPEN_OFFER_CAP) return err(`At most ${OPEN_OFFER_CAP} offers at once`);
+      if (open.some((x) => sameCards(s, x.give, g) && sameCards(s, x.get, get))) return err('You already offered that');
       if ((s.turnFlags.offers || 0) >= OFFER_CAP) return err('No more offers this turn');
       s.turnFlags.offers = (s.turnFlags.offers || 0) + 1;
       // Every offer goes to the whole table (a.to is ignored; the field stays for older clients and bots).
-      s.trade = { id: ++s.tradeSeq, from: p, give: { ...g }, get: { ...get }, to: null, responses: {}, counters: {} };
+      setTrades(s, [...open, { id: ++s.tradeSeq, from: p, give: { ...g }, get: { ...get }, to: null, responses: {}, counters: {} }]);
       log(s, p, `${nm(s, p)} offers ${fmt(g)} for ${fmt(get)}.`);
       return OK;
     }
-    case 'respondTrade': {
-      const tr = s.trade;
+    case 'respondTrade': { // a.id names the offer; without it, the oldest one this player owes an answer
+      const tr = pickTrade(s, p, a.id);
       if (!tr || tr.from === p || (tr.to && !tr.to.includes(p))) return err('No offer for you');
       if (s.phase !== 'main') return err('Trading is closed');
       if (a.accept && !hasCards(pl.hand, tr.get)) return err('You do not have what they want');
@@ -668,8 +711,8 @@ function dispatch(s, p, a) {
       if (tr.counters) delete tr.counters[p];
       return OK;
     }
-    case 'counterTrade': { // a.give / a.get in the counterer's own terms
-      const tr = s.trade;
+    case 'counterTrade': { // a.give / a.get in the counterer's own terms; a.id as for respondTrade
+      const tr = pickTrade(s, p, a.id);
       if (!tr || tr.from === p || s.phase !== 'main') return err('No offer to answer');
       const { give: g, get } = a;
       if (!validCards(s, g) || !validCards(s, get) || !handSize(g) || !handSize(get)) return err('A counter must give and get something');
@@ -679,8 +722,8 @@ function dispatch(s, p, a) {
       tr.responses[p] = 'counter';
       return OK;
     }
-    case 'confirmTrade': {
-      const tr = s.trade;
+    case 'confirmTrade': { // a.id names the offer; without it, the offerer's oldest
+      const tr = pickTrade(s, p, a.id);
       if (!tr || tr.from !== p) return err('No offer to confirm');
       const o = a.with;
       const deal = tr.responses[o] === 'counter' && tr.counters && tr.counters[o] ? tr.counters[o] : tr.responses[o] === 'accept' ? tr : null;
@@ -691,16 +734,18 @@ function dispatch(s, p, a) {
       }
       transfer(s, p, o, deal.give); transfer(s, o, p, deal.get);
       log(s, p, `${nm(s, p)} trades ${fmt(deal.give)} with ${nm(s, o)} for ${fmt(deal.get)}.`);
-      s.trade = null;
+      setTrades(s, tradesOf(s).filter((x) => x !== tr)); // the other open offers stay (settleTrades drops any that no longer work)
       return OK;
     }
-    case 'cancelTrade': {
-      if (!s.trade || s.trade.from !== p) return err('No offer to cancel');
-      s.trade = null;
+    case 'cancelTrade': { // a.id names the offer, a.all withdraws every one; otherwise the oldest
+      if (a.all) { if (!tradesOf(s).some((x) => x.from === p)) return err('No offer to cancel'); setTrades(s, tradesOf(s).filter((x) => x.from !== p)); return OK; }
+      const tr = pickTrade(s, p, a.id);
+      if (!tr || tr.from !== p) return err('No offer to cancel');
+      setTrades(s, tradesOf(s).filter((x) => x !== tr));
       return OK;
     }
     case 'endTurn': {
-      s.trade = null;
+      setTrades(s, []);
       if (hookAny(s, 'beforeEndTurn', p)) return OK;
       finishTurn(s);
       return OK;
@@ -825,8 +870,8 @@ export function whoMustAct(s) {
     case 'over': return [];
     case 'main': {
       const out = [s.current];
-      const tr = s.trade;
-      if (tr) s.players.forEach((_, i) => { if (i !== tr.from && (!tr.to || tr.to.includes(i)) && !tr.responses[i]) out.push(i); });
+      const list = tradesOf(s);
+      if (list.length) s.players.forEach((_, i) => { if (list.some((x) => owesAnswer(x, i))) out.push(i); });
       return out;
     }
     default: return [s.current];
@@ -841,7 +886,7 @@ export function viewFor(s, p, opts) {
     v: s.v, boardV: s.boardV, config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
-    bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: s.trade, awards: s.awards,
+    bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focusTrade(s, me), trades: tradesOf(s), awards: s.awards,
     turnFlags: s.turnFlags, log: s.log.slice(-80), winner: s.winner, specialBuild: specialBuildOn(s), pairedOn: pairedOn(s), paired: s.pairedFrom != null ? { from: s.pairedFrom, to: s.current } : null,
     players: s.players.map((pl, i) => ({
       name: pl.name, color: pl.color, isBot: pl.isBot, handCount: handSize(pl.hand), devCount: pl.dev.length,
@@ -894,8 +939,8 @@ export function fallbackAction(s, p) {
     case 'roadBuilding': return s.current === p ? { type: 'skip' } : null;
     case 'window': return s.pending.order[s.pending.idx] === p ? { type: 'windowDone' } : null;
     case 'main':
-      if (s.trade && s.trade.from !== p && !s.trade.responses[p]) return { type: 'respondTrade', accept: false };
-      if (s.current === p) return s.trade && s.trade.from === p ? { type: 'cancelTrade' } : { type: 'endTurn' };
+      { const due = tradesOf(s).find((x) => owesAnswer(x, p)); if (due) return { type: 'respondTrade', accept: false, id: due.id }; }
+      if (s.current === p) { const mine = tradesOf(s).find((x) => x.from === p); return mine ? { type: 'cancelTrade', id: mine.id } : { type: 'endTurn' }; }
       return null;
   }
   return null;

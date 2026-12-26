@@ -186,7 +186,7 @@ function respondTrade(v, p) {
   const gives = Object.keys(t.give).some((r) => t.give[r] && need[r]);
   let ok = gives && R.canAfford(v.hand, t.get);
   if (ok) for (const r in t.get) if (t.get[r] && v.hand[r] - t.get[r] < (tg.cost[r] || 0)) ok = false;
-  return { type: 'respondTrade', accept: !!ok };
+  return { type: 'respondTrade', accept: !!ok, id: t.id };
 }
 
 // ---------------------------------------------------------------- generic plugin decisions

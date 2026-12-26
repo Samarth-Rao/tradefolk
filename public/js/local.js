@@ -16,7 +16,8 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   if (resume) { try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; } }
   if (!s) {
     const players = [{ name: name || 'Player', color: PLAYER_COLORS[0].hex }];
-    for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + BOT_NAMES[i], color: PLAYER_COLORS[i + 1].hex, isBot: true });
+    const names = [...BOT_NAMES]; for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + names[i], color: PLAYER_COLORS[i + 1].hex, isBot: true });
     s = createGame(config, players);
   }
   window.__hx = s; // handy for debugging in the console
@@ -63,14 +64,14 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   }
   function step() {
     if (dead || s.phase === 'over') return;
-    // With a trade offer open, bots that still owe an answer go before the one who made it.
-    const who = whoMustAct(s), tr = s.phase === 'main' && s.trade;
-    const p = (tr ? who.filter((i) => i !== tr.from).concat(who.includes(tr.from) ? [tr.from] : []) : who).find((i) => i !== 0);
+    // With trade offers open, bots that still owe an answer go before the player who made them.
+    const who = whoMustAct(s), from = s.phase === 'main' && s.trades?.length ? s.current : null;
+    const p = (from != null ? who.filter((i) => i !== from).concat(who.includes(from) ? [from] : []) : who).find((i) => i !== 0);
     if (p === undefined) return;
     let r = { error: 'none' };
     try {
       const a = botAction(viewFor(s, p), p, level, { gameId });
-      const held = a && a.type === 'cancelTrade' && holdCancel(tclock, s, p); // answers can still change
+      const held = a && a.type === 'cancelTrade' && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null); // answers can still change
       if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
       if (a) r = applyAction(s, p, a);
     } catch (e) { console.error(e); }

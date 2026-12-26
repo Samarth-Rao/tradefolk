@@ -5,7 +5,7 @@ import { gicon } from './gicons.js';
 import { resourceIcon } from './art.js';
 import { card, miniCard } from './cards.js';
 import { legalSettlements, legalRoads, legalShips, legalCities, movableShips, legalRobberHexes, shipTargets, canAfford } from '/shared/rules.js';
-import { RES, DEV_TEXT, VARIANTS } from '/shared/constants.js';
+import { RES, DEV_TEXT, VARIANTS, OPEN_OFFER_CAP } from '/shared/constants.js';
 import { N, t } from '/shared/names.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
@@ -73,7 +73,8 @@ export function mountGame(rootEl, { send, toast }) {
   let popK = null, pick = { key: '', sel: {} }, pickFrom = null, pickTotal = null, pickTypes = null, trayH = '', pk = null, descs = [];
   let pt = { give: {}, get: {} };
   let counterFor = null; // id of the offer being countered in the trade panel
-  let heardOffer = null; // id of the last incoming offer, so its arrival cue plays once
+  const heard = new Set(); // incoming offers already announced, so each arrival cue plays once
+  const openOffers = () => V.trades || (V.trade ? [V.trade] : []);
   const tclock = {}; // this screen's copy of the trade clock, for the countdown bars
   const board = createBoard(el.board, { onClick: c => onBoard(c) });
 
@@ -554,9 +555,10 @@ export function mountGame(rootEl, { send, toast }) {
   }
 
   // ---------- trade ----------
-  const CLOCK = '\u0000clock';
+  const CLOCK = (id) => `\u0000clock${id}\u0000`;
   function renderTrade() {
-    const tr = V.trade, f = [];
+    const offers = openOffers(), f = [];
+    const mineOut = offers.filter(x => x.from === me), incoming = offers.filter(x => x.from !== me);
     const rs = resTypes();
     if (trayH) f.push(trayH);
     if (tradeOpen && me != null && !trayH) {
@@ -568,9 +570,13 @@ export function mountGame(rootEl, { send, toast }) {
       if (credit !== sum(get) || rs.some(r => give[r] && get[r]) || (V.bank && xT.some(r => (V.bank[r] || 0) < get[r]))) bankOk = false;
       const pairedMe = !!(V.paired && V.paired.to === me);
       const fair = sum(give) && sum(get) && !rs.some(r => give[r] && get[r]) && rs.every(r => (give[r] || 0) <= (hd[r] || 0));
-      const canOffer = myT && !pairedMe && !tr && fair;
-      const countering = counterFor != null && tr && tr.id === counterFor;
-      const note = countering ? '' : !myT ? 'Only on your turn.' : pairedMe ? '<p class="dim">Paired turn: {bank} and {harbor} trades only.</p>'.replace(/\{(\w+)\}/g, (_, k) => esc(N(k))) : '';
+      const same = (a, b) => rs.every(r => (a[r] || 0) === (b[r] || 0));
+      const dup = mineOut.some(x => same(x.give, give) && same(x.get, get));
+      const full = mineOut.length >= OPEN_OFFER_CAP;
+      const canOffer = myT && !pairedMe && fair && !dup && !full;
+      const countering = counterFor != null && offers.some(x => x.id === counterFor);
+      const note = countering ? '' : !myT ? 'Only on your turn.' : pairedMe ? '<p class="dim">Paired turn: {bank} and {harbor} trades only.</p>'.replace(/\{(\w+)\}/g, (_, k) => esc(N(k)))
+        : full ? `Up to ${OPEN_OFFER_CAP} offers at once.` : dup && fair ? 'You already offered that.' : '';
       const go = countering ? `<button class="btn pri" data-a="docounter" ${fair ? '' : 'disabled'}>Send counter</button>`
         : `<button class="btn" data-a="dobank3" ${bankOk ? '' : 'disabled'}>${esc(N('bank'))}${gT.length === 1 ? ` ${rates[gT[0]] || 4}:1` : ''}</button>
           <button class="btn pri" data-a="dooffer" ${canOffer ? '' : 'disabled'} title="Offer to everyone">Offer</button>`;
@@ -582,38 +588,47 @@ export function mountGame(rootEl, { send, toast }) {
           ${go}
         </div></div>${note && !note.startsWith('<') ? `<p class="dim">${note}</p>` : note}</div>`);
     }
-    // Trade offers go to everyone. Each player accepts, declines or counters (and can change it while the
-    // offer is up); the offerer picks a partner from those who said yes. Bars show the answer window and grace.
-    const tw = tr ? tradeWindow(tclock, V) : null;
-    const clock = tw && tw.left != null ? `<div class="tr-clock ${tw.kind}" style="animation-duration:${tw.total}ms;animation-delay:${CLOCK}"></div>` : '';
-    if (tr && me != null) {
-      const cost = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 34, h: 48 })).join('');
-      if (tr.from === me) {
-        const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
-          const r = tr.responses?.[i], c = r === 'counter' && tr.counters?.[i];
-          const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
-          const lab = { yes: 'Yes', no: 'No', ctr: 'Counter', wait: '\u2026' }[st];
-          const can = st === 'yes' || st === 'ctr';
-          return `<button class="who st-${st}" data-a="confirm" data-d="${i}" ${can ? '' : 'disabled'} title="${can ? `Trade with ${esc(nm(i))}` : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
-        }).join('');
-        const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
-        f.push(`<div class="tbox panel offer-out"><b>Your offer</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div>${clock}
-          <div class="who-list">${rows}</div>${anyYes ? '<p class="dim">Pick who to trade with.</p>' : ''}<button class="btn" data-a="tcancel">Cancel</button></div>`);
-      } else {
-        const r = tr.responses?.[me], mine = r === 'counter' && tr.counters?.[me];
-        const canPay = rs.every(x => (hand()[x] || 0) >= (tr.get[x] || 0));
-        // A new offer slides in with a short lantern glow (once per offer) and is read out to screen readers.
-        const fresh = heardOffer !== tr.id;
-        if (fresh) {
-          heardOffer = tr.id;
-          const words = o => Object.entries(o || {}).filter(([, n]) => n).map(([x, n]) => `${n} ${N(x, n)}`).join(', ');
-          el.say.textContent = `${nm(tr.from)} offers ${words(tr.give)} for ${words(tr.get)}.`;
-        }
-        f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clock}
-          <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${canPay ? '' : 'disabled'}>Accept</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline">Decline</button><button class="btn${mine ? ' on' : ''}" data-a="counter">Counter</button></div>
-          ${mine ? `<div class="row dim">Your counter: ${cost(mine.get)} <span>for</span> ${cost(mine.give)}</div>` : r ? '<p class="dim">You can change your answer while the offer is up.</p>' : ''}</div>`);
-      }
+    // Trade offers go to everyone, and the player on turn can have several open. Each player accepts, declines
+    // or counters each one (and can change it while it is up); the offerer picks a partner from those who said
+    // yes. Each offer has its own bar for the answer window and grace.
+    const delays = {};
+    const clockOf = (tr) => {
+      const tw = tradeWindow(tclock, V, Date.now(), tr.id);
+      if (!tw || tw.left == null) return '';
+      delays[tr.id] = `-${((tw.total - tw.left) / 1000).toFixed(2)}s`;
+      return `<div class="tr-clock ${tw.kind}" style="animation-duration:${tw.total}ms;animation-delay:${CLOCK(tr.id)}"></div>`;
+    };
+    const cost = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 34, h: 48 })).join('');
+    if (me != null) for (const tr of mineOut) {
+      const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
+        const r = tr.responses?.[i], c = r === 'counter' && tr.counters?.[i];
+        const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
+        const lab = { yes: 'Yes', no: 'No', ctr: 'Counter', wait: '\u2026' }[st];
+        const can = st === 'yes' || st === 'ctr';
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? `Trade with ${esc(nm(i))}` : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
+      }).join('');
+      const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
+      f.push(`<div class="tbox panel offer-out"><div class="oh"><b>Your offer</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">Cancel</button></div>${clockOf(tr)}
+        <div class="who-list">${rows}</div>${anyYes ? '<p class="dim">Pick who to trade with.</p>' : ''}</div>`);
     }
+    if (!incoming.length) heard.clear();
+    const said = [];
+    if (me != null) for (const tr of incoming) {
+      const r = tr.responses?.[me], mine = r === 'counter' && tr.counters?.[me];
+      const canPay = rs.every(x => (hand()[x] || 0) >= (tr.get[x] || 0));
+      // A new offer slides in with a short lantern glow (once per offer) and is read out to screen readers.
+      const fresh = !heard.has(tr.id);
+      if (fresh) {
+        heard.add(tr.id);
+        const words = o => Object.entries(o || {}).filter(([, n]) => n).map(([x, n]) => `${n} ${N(x, n)}`).join(', ');
+        said.push(`${nm(tr.from)} offers ${words(tr.give)} for ${words(tr.get)}.`);
+      }
+      const id = `data-id="${tr.id}"`;
+      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(nm(tr.from))} offers</b><div class="row">${cost(tr.give)} <span>for</span> ${cost(tr.get)}</div>${clockOf(tr)}
+        <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>Accept</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>Decline</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>Counter</button></div>
+        ${mine ? `<div class="row dim">Your counter: ${cost(mine.get)} <span>for</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? '<p class="dim">You can change your answer while the offer is up.</p>' : ''}</div>`);
+    }
+    if (said.length) el.say.textContent = said.join(' ');
     if (V.phase === 'over') {
       const res = P.room.ranked && P.room.ranked.result;
       const rkDelta = i => { const x = res && res[i]; if (!x) return ''; const d = x.after - x.before; return ` <a class="rk-d ${d >= 0 ? 'up' : 'down'}" href="/profile/${encodeURIComponent(x.pid)}" title="Rating">${x.after} <small>${d >= 0 ? '+' : '−'}${Math.abs(d)}</small></a>`; };
@@ -622,7 +637,7 @@ export function mountGame(rootEl, { send, toast }) {
     }
     // The clock's delay changes every update; the panel is rebuilt (and the delay recomputed) only when something else changed.
     const h = f.join('');
-    if (el.float.__k !== h) { el.float.__k = h; put(el.float, h.replace(CLOCK, tw && tw.left != null ? `-${((tw.total - tw.left) / 1000).toFixed(2)}s` : '0s')); }
+    if (el.float.__k !== h) { el.float.__k = h; put(el.float, h.replace(/\u0000clock(\d+)\u0000/g, (_, id) => delays[id] || '0s')); }
   }
 
   // ---------- events ----------
@@ -631,7 +646,7 @@ export function mountGame(rootEl, { send, toast }) {
     if (!alive()) return;
     if (popK != null && !e.target.closest('.pop,[data-a="pop"]')) { popK = null; render(); }
     const b = e.target.closest('[data-a]'); if (!b || b.disabled || !V) return;
-    const a = b.dataset.a, d = b.dataset.d, keep = render;
+    const a = b.dataset.a, d = b.dataset.d, keep = render, tid = b.dataset.id != null ? +b.dataset.id : undefined;
     switch (a) {
       case 'drawer': rootEl.classList.toggle('open-' + d); return;
       case 'bot': return send({ type: 'host.bot', seat: +d });
@@ -685,13 +700,13 @@ export function mountGame(rootEl, { send, toast }) {
         send({ type: 'bankTrade', give: clean(pt.give), get: clean(pt.get) }); pt = { give: {}, get: {} }; return keep();
       }
       case 'tp': case 'tm': { const o = pt[b.dataset.k]; adj(o, d, a === 'tp' ? 1 : -1, b.dataset.k === 'give' ? hand()[d] : 9); return keep(); }
-      case 'dooffer': {
+      case 'dooffer': { // the panel stays open with the same cards to give, ready for another offer
         const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
         send({ type: 'offerTrade', give: clean(pt.give), get: clean(pt.get) });
-        pt = { give: {}, get: {} }; tradeOpen = false; return keep();
+        pt = { give: { ...pt.give }, get: {} }; return keep();
       }
       case 'counter': { // open the trade panel with the offer turned around, ready to edit
-        const tr = V.trade; if (!tr) return;
+        const tr = openOffers().find(x => x.id === tid) || V.trade; if (!tr) return;
         const hd = hand();
         counterFor = tr.id; tradeOpen = true;
         pt = { give: Object.fromEntries(Object.entries(tr.get).map(([r, n]) => [r, Math.min(n, hd[r] || 0)])), get: { ...tr.give } };
@@ -699,13 +714,13 @@ export function mountGame(rootEl, { send, toast }) {
       }
       case 'docounter': {
         const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
-        send({ type: 'counterTrade', give: clean(pt.give), get: clean(pt.get) });
+        send({ type: 'counterTrade', id: counterFor, give: clean(pt.give), get: clean(pt.get) });
         pt = { give: {}, get: {} }; tradeOpen = false; counterFor = null; return keep();
       }
-      case 'accept': return send({ type: 'respondTrade', accept: true });
-      case 'decline': return send({ type: 'respondTrade', accept: false });
-      case 'confirm': return send({ type: 'confirmTrade', with: +d });
-      case 'tcancel': return send({ type: 'cancelTrade' });
+      case 'accept': return send({ type: 'respondTrade', accept: true, id: tid });
+      case 'decline': return send({ type: 'respondTrade', accept: false, id: tid });
+      case 'confirm': return send({ type: 'confirmTrade', with: +d, id: tid });
+      case 'tcancel': return send({ type: 'cancelTrade', id: tid });
     }
   });
   let lp = null;
@@ -731,7 +746,7 @@ export function mountGame(rootEl, { send, toast }) {
     descs = [];
     const hd0 = hand();
     for (const r in pt.give) pt.give[r] = Math.min(pt.give[r], hd0[r] || 0);
-    if (counterFor != null && (!V.trade || V.trade.id !== counterFor)) { counterFor = null; tradeOpen = false; pt = { give: {}, get: {} }; }
+    if (counterFor != null && !openOffers().some(x => x.id === counterFor)) { counterFor = null; tradeOpen = false; pt = { give: {}, get: {} }; }
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }

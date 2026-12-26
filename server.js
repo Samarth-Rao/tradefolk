@@ -184,10 +184,10 @@ function kickBots(room) {
   if (bs.pending) return;
   if (bs.fails >= 20) { if (Date.now() < (bs.cooldown || 0)) return; bs.fails = 0; } // brief cooldown, never a permanent stall
   let who = []; try { who = whoMustAct(room.game) || []; } catch (e) { console.error('whoMustAct', e); return; }
-  // With a trade offer open, bots that still owe an answer go before the one who made it
+  // With trade offers open, bots that still owe an answer go before the player who made them
   // (SamBot waits on its own offer until the answers are in).
-  const tr = room.game.phase === 'main' && room.game.trade;
-  const order = tr ? who.filter(i => i !== tr.from).concat(who.includes(tr.from) ? [tr.from] : []) : who;
+  const from = room.game.phase === 'main' && room.game.trades?.length ? room.game.current : null;
+  const order = from != null ? who.filter(i => i !== from).concat(who.includes(from) ? [from] : []) : who;
   const p = order.find(i => room.seats[i]?.isBot);
   if (p === undefined) return;
   bs.pending = true;
@@ -199,7 +199,7 @@ function kickBots(room) {
       let a = null;
       try { a = botAction(viewFor(room.game, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId }); } catch (e) { console.error('bot', e); }
       if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
-      if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot)) return; // answers can still change
+      if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change
       let r = a ? ranked.apply(room, p, a, applyAction) : null;
       if (!r || r.error) {
         if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
@@ -305,7 +305,8 @@ function serverAction(room, seat, a) {
     const level = a.level ?? DEFAULT_BOT;
     if (!BOT_LEVELS.some(l => l.id === level)) return { error: 'bad level' };
     const used = new Set(room.seats.map(s => s.name));
-    addSeat(room, BOTNAMES.find(n => !used.has(n)) || 'Bot ' + room.seats.length, true, level); return { ok: true };
+    const free = BOTNAMES.filter(n => !used.has(n));
+    addSeat(room, free.length ? free[Math.floor(Math.random() * free.length)] : 'Bot ' + room.seats.length, true, level); return { ok: true };
   }
   if (t === 'lobby.kick') {
     const i = a.seat; if (!Number.isInteger(i) || i < 1 || i >= room.seats.length) return { error: 'bad seat' };

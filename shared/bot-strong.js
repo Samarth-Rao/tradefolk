@@ -431,12 +431,12 @@ export function strongAction(v, p, base) {
 function respond(c) {
   const v = c.v, p = c.p, t = v.trade;
   if (!t || t.from === p || (t.to && !t.to.includes(p)) || (t.responses && t.responses[p])) return null;
-  if (!afford(v.hand, t.get)) return { type: 'respondTrade', accept: false };
+  if (!afford(v.hand, t.get)) return { type: 'respondTrade', accept: false, id: t.id };
   const tg = targets(c, boardValue(c, v).rc);
   const gain = handValue(c, sub(add(v.hand, t.give), t.get), tg) - handValue(c, v.hand, tg);
   const theirs = v.players[t.from].vp || 0;
   const ok = gain > 30 && theirs < v.vpTarget - 2;
-  return { type: 'respondTrade', accept: ok };
+  return { type: 'respondTrade', accept: ok, id: t.id };
 }
 
 function shipMove(c) {
