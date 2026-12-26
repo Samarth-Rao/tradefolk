@@ -9,7 +9,7 @@ for suspicious patterns, bans and voids. No dependencies. Tests: `node test/rank
   the same scale as the bots.
 - `index.js`: `createRanked({ dir, totalVp })`: profiles, lobby checks, game recording, rating
   replay, stats and history, leaderboard, admin actions, HTTP API.
-- `engine-match.js`: for each choice a person makes in a ranked game, whether SamBot (level 10, max) would make the same one. The chess-site check for engine help.
+- `engine-match.js`: for each clear choice a person makes in a ranked game, whether SamBot (level 10, max) would make the same one. The chess-site check for engine help.
 - `watch.js`: watchlist detectors. They only raise flags; an admin decides.
 - `calibrate-bots.js`: plays the bot levels against each other and writes `anchors.json`
   (hard is pinned at 1500, which matches the bot lab's AlphaBeta = 1500 scale). It runs in parallel
@@ -31,19 +31,44 @@ for suspicious patterns, bans and voids. No dependencies. Tests: `node test/rank
 
 ## Watchlist
 
-| flag | what it looks for |
+Flags are for an admin to review on the admin page. Nothing is banned or voided automatically: only the
+admin's ban, void and dismiss actions do that. Every check looks at long runs of games, because Catan is
+played loosely (odd openings, trade sprees, mood swings): one strange game or one burst never flags
+anyone. Erratic play only lowers agreement with the bot, so it can never cause an engine flag.
+
+| flag | what it looks for (setting group) |
 |---|---|
 | same-device | two ranked profiles at one table from the same device |
-| feeding | 3+ lopsided trades from one player to the same player across games |
-| win-trading | one of a pair wins 75%+ of their shared games while trade value flows to them |
-| gift-trade | a trade where one side gives about 4x what it gets, or gets nothing |
-| kingmaking | a favorable trade to someone within 2 points of winning who is leading |
-| never-robs | 8+ steals in shared games, never from one particular player |
-| strong-new-profile | 60%+ wins over the first 5-14 games (second account, or simply strong) |
-| above-rating / below-rating | results far from what ratings predict over the last 6-10 games |
-| abandons | left 2+ of the last 10 ranked games, worse if in last place |
-| fast-play | under 0.7 s per decision across a whole game |
-| engine-match | over the last 10 games, 75%+ of placements, robber moves, steals and discards are the ones SamBot would make (high at 85%). People and the site's bots agree 35-45%; copying SamBot gives 82-91% (`engine-match.js`) |
+| feeding | many lopsided trades from one player to the same partner, spread over several games (`feeding`) |
+| gift-trade | trades giving far more than they get, to the same partner, in several different games (`gift`) |
+| kingmaking | favorable trades to the same leader near the win, in several different games (`kingmaking`) |
+| win-trading | one of a pair wins most of their shared games while trade value flows to them (`winTrading`) |
+| never-robs | many steals over many shared games, never from one particular player (`neverRobs`) |
+| strong-new-profile | a very high win share over a profile's first games: a second account, or simply strong (`newProfile`) |
+| above-rating | finishing far above the rating's prediction over many games; finishing below is never flagged (`aboveRating`) |
+| abandons | left several of the last ranked games, worse if in last place (`abandons`) |
+| fast-play | bot-fast decisions in several of the last 10 games (`fastPlay`) |
+| engine-match | over many games, the player's clear choices (placements, robber, steals, discards where SamBot's best choice is clearly ahead) are nearly always SamBot's (`match`, `engine-match.js`) |
+| match-rise | a large, sustained rise in agreement with SamBot compared with the profile's own earlier games; only a rise counts (`rise`) |
+
+### Private settings
+
+`watch.js` holds lenient public defaults (`DEFAULTS`). The server runs with its own values, which are not
+published: a cheater who knows the exact line can aim just under it. They are read, each overriding the
+last, from:
+
+1. `data/ranked/watch.json` (gitignored with the rest of `data/ranked/`, so a `git archive` export never includes it);
+2. the `RANKED_WATCH` environment variable, as JSON;
+3. the `watch` option of `createRanked`.
+
+Each is an object of setting groups, and only the keys given change, e.g. `{ "match": { "flag": 0.9 } }`:
+
+- `match`: `games`, `minDecisions`, `flag`, `high`, `minGap` (how far SamBot's best choice must lead the next, in win probability, for a decision to count)
+- `rise`: `early`, `recent`, `minDecisions`, `z`, `minRise`, `minRate`
+- `feeding`: `lopsided`, `games`, `ratio`; `gift`: `ratio`, `games`; `kingmaking`: `within`, `games`
+- `winTrading`: `games`, `winShare`; `neverRobs`: `steals`, `games`
+- `newProfile`: `minGames`, `maxGames`, `winShare`; `aboveRating`: `games`, `z`
+- `fastPlay`: `ms`, `decisions`, `games`; `abandons`: `window`, `count`
 
 ## Server integration (server.js)
 

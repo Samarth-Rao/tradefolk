@@ -15,6 +15,11 @@ import * as R from '../shared/rules.js';
 import { samAction } from '../shared/sambot/index.js';
 
 export const ENGINE = { level: 10, mode: 'max' };
+// A position counts only when SamBot clearly prefers one choice: its best option is ahead of the next best
+// by at least MIN_GAP in win probability (SamBot reports the gap through opts.onGap). Close choices,
+// where an honest player matching or not says nothing, are left out: the "wider berth" for a game with
+// dice and hidden cards. Discards are judged by their closest card.
+export const MIN_GAP = 0.01;
 
 const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
 const cardsKey = (c) => c && Object.keys(c).filter((k) => c[k]).sort().map((k) => `${k}${c[k]}`).join(',');
@@ -50,21 +55,27 @@ export function sameChoice(a, b) {
   }
 }
 
-/** Score one decision before it is applied: { cat, match } or null (not scored, or SamBot can't play it).
+/** Score one decision before it is applied: { cat, match, gap } when the position is clear, { cat, unclear: true }
+ *  when SamBot's best choice is less than minGap ahead, or null (not a scored kind of decision, or SamBot can't play it).
  *  gameId keeps this analysis's memory (card counting, offers) apart from any SamBot seat in the game. */
-export function scoreDecision(s, p, action, gameId = null, engine = ENGINE) {
+export function scoreDecision(s, p, action, gameId = null, { engine = ENGINE, minGap = MIN_GAP } = {}) {
   const c = category(s, p, action);
   if (!c || c[1] < 2) return null;
+  const gaps = [];
+  const opts = { ...engine, onGap: (g) => gaps.push(g), ...(gameId == null ? {} : { gameId: `match:${gameId}` }) };
   let mine;
-  try { mine = samAction(viewFor(s, p), p, gameId == null ? engine : { ...engine, gameId: `match:${gameId}` }); } catch { return null; }
+  try { mine = samAction(viewFor(s, p), p, opts); } catch { return null; }
   if (!mine || mine.type === 'wait') return null;
-  return { cat: c[0], match: sameChoice(action, mine) };
+  const gap = !gaps.length ? Infinity : c[0] === 'discard' ? Math.min(...gaps) : gaps[gaps.length - 1];
+  if (gap < minGap) return { cat: c[0], unclear: true, gap };
+  return { cat: c[0], match: sameChoice(action, mine), gap };
 }
 
-/** Running totals per seat: { n, hit, byCat: { cat: [n, hit] } }. */
-export function newTally() { return { n: 0, hit: 0, byCat: {} }; }
+/** Running totals per seat: { n, hit, close, byCat: { cat: [n, hit] } } (close: positions left unscored). */
+export function newTally() { return { n: 0, hit: 0, close: 0, byCat: {} }; }
 export function addScore(t, sc) {
   if (!sc) return t;
+  if (sc.unclear) { t.close = (t.close || 0) + 1; return t; }
   t.n++; if (sc.match) t.hit++;
   const b = t.byCat[sc.cat] || (t.byCat[sc.cat] = [0, 0]);
   b[0]++; if (sc.match) b[1]++;

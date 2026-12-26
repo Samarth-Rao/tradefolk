@@ -154,20 +154,36 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   }
   games.push(base('g9', ['A', 'C', 'D', 'bot:hard'], 2, { devices: ['x', 'y', 'x', null] }));
   games.push(base('g10', ['C', 'A', 'bot:easy', 'bot:hard'], 0, { trades: [{ turn: 40, from: 1, to: 0, give: { grain: 2, stone: 1 }, get: { wool: 1 }, vpFrom: 5, vpTo: 9, maxOtherVp: 6 }] }));
-  const types = new Set(scan(games, {}).map((f) => f.type));
-  for (const t of ['feeding', 'win-trading', 'gift-trade', 'never-robs', 'same-device', 'kingmaking']) assert.ok(types.has(t), `flags ${t}`);
-  ok(`watchlist flags: ${[...types].join(', ')}`);
+  // Tight settings (as a server could set privately): each pattern can fire.
+  const tight = { feeding: { lopsided: 3, games: 1 }, gift: { games: 1 }, kingmaking: { games: 1 }, winTrading: { games: 4, winShare: 0.75 }, neverRobs: { steals: 8, games: 1 } };
+  const types = new Set(scan(games, { config: tight }).map((f) => f.type));
+  for (const t of ['feeding', 'win-trading', 'never-robs', 'same-device', 'kingmaking']) assert.ok(types.has(t), `flags ${t}`);
+  // gift-trade is reported only when the pair isn't already flagged for feeding
+  assert.ok(scan(games, { config: { ...tight, feeding: { lopsided: 99 } } }).some((f) => f.type === 'gift-trade'), 'flags gift-trade');
+  types.add('gift-trade');
+  // Public defaults: a burst in one game, or a few games, is not enough for any trade or steal flag.
+  const burst = [base('b1', ['A', 'B', 'bot:hard', 'bot:hard'], 1, { trades: Array.from({ length: 12 }, () => ({ turn: 10, from: 0, to: 1, give: { stone: 4 }, get: {}, vpFrom: 4, vpTo: 8, maxOtherVp: 5 })) })];
+  const lenient = new Set(scan([...burst, ...games.slice(0, 2)], {}).map((f) => f.type)); // 14 lopsided trades, but in only 3 games
+  for (const t of ['feeding', 'win-trading', 'gift-trade', 'never-robs', 'kingmaking']) assert.ok(!lenient.has(t), `no ${t} from a burst with the defaults`);
+  ok(`watchlist flags: ${[...types].join(', ')}; none from one burst`);
 }
 
 // ---------------------------------------------------------------- engine match (agreement with SamBot)
 {
   const g = (id, pid, n, hit) => ({ id, format: 'base/3-4', players: [pid, 'bot:hard', 'bot:hard', 'bot:hard'], winner: 0, vps: [10, 5, 5, 5], ranks: [1, 2, 2, 2], vpTarget: 10, trades: [], steals: [], abandons: [], devices: ['d', null, null, null], match: [{ n, hit, byCat: {} }, null, null, null] });
-  const copier = Array.from({ length: 10 }, (_, k) => g(`c${k}`, 'Copier', 14, 13));
-  const honest = Array.from({ length: 10 }, (_, k) => g(`h${k}`, 'Honest', 14, 8));
-  const flags = scan([...copier, ...honest], {}).filter((f) => f.type === 'engine-match');
+  const em = (gs, config) => scan(gs, { config }).filter((f) => f.type === 'engine-match' || f.type === 'match-rise');
+  const copier = Array.from({ length: 20 }, (_, k) => g(`c${k}`, 'Copier', 4, 4));
+  const honest = Array.from({ length: 20 }, (_, k) => g(`h${k}`, 'Honest', 4, 2));
+  const flags = em([...copier, ...honest]);
   assert.deepEqual(flags.map((f) => f.profiles[0]), ['Copier'], 'only the copier is flagged');
   assert.equal(flags[0].severity, 'high');
-  assert.equal(scan(copier.slice(0, 5), {}).filter((f) => f.type === 'engine-match').length, 0, 'too few decisions: no flag');
+  assert.equal(em(copier.slice(0, 10)).length, 0, 'too few games: no flag');
+  assert.equal(em(copier, { match: { flag: 1.01 } }).length, 0, 'the threshold comes from the config');
+  // A sustained rise toward SamBot is flagged; erratic play (agreement falling) never is.
+  const riser = [...Array.from({ length: 15 }, (_, k) => g(`r${k}`, 'Riser', 4, 1)), ...Array.from({ length: 15 }, (_, k) => g(`s${k}`, 'Riser', 4, 4))];
+  assert.ok(em(riser, { match: { flag: 1.01 } }).some((f) => f.type === 'match-rise'), 'rise flagged');
+  const goofy = [...Array.from({ length: 15 }, (_, k) => g(`x${k}`, 'Goofy', 4, 2)), ...Array.from({ length: 15 }, (_, k) => g(`y${k}`, 'Goofy', 4, 0))];
+  assert.equal(em(goofy).length, 0, 'agreement falling is never flagged');
   // live: a person's seat in a ranked game gets an agreement tally (skipped in the public export, where
   // shared/sambot is a stand-in with no levels and samAction() returns undefined)
   if (!SAM_LEVELS.length) { ok('engine match (flags only: no SamBot in this build)'); } else {

@@ -20,7 +20,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { clientIp } from '../server/security.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
-import { scan } from './watch.js';
+import { scan, watchConfig } from './watch.js';
 import { scoreDecision, newTally, addScore } from './engine-match.js';
 import { TERRAIN_RES, pips } from '../shared/constants.js';
 
@@ -60,7 +60,7 @@ const median = (xs) => {
   return Math.round(s[Math.floor(s.length / 2)]);
 };
 
-export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken = process.env.RANKED_ADMIN_TOKEN, quiet = false } = {}) {
+export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken = process.env.RANKED_ADMIN_TOKEN, quiet = false, watch = null } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const file = (n) => path.join(dir, n);
   const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
@@ -71,6 +71,12 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   const voids = readJson('voids.json', {}); // gameId -> {reason, at}
   const dismissed = readJson('dismissed.json', {}); // flagId -> t
   const anchors = { ...DEFAULT_ANCHORS, ...readJson('anchors.json', {}) };
+  // Watchlist thresholds: public lenient defaults (watch.js), overridden by the server's private settings:
+  // <dir>/watch.json (gitignored), then the RANKED_WATCH environment variable (JSON), then the `watch` option.
+  let envWatch = {};
+  try { envWatch = process.env.RANKED_WATCH ? JSON.parse(process.env.RANKED_WATCH) : {}; } catch { if (!quiet) console.error('ranked: RANKED_WATCH is not valid JSON; ignored'); }
+  const merge = (...xs) => xs.reduce((a, x) => { for (const k of Object.keys(x || {})) a[k] = { ...(a[k] || {}), ...x[k] }; return a; }, {});
+  const watchCfg = watchConfig(merge(readJson('watch.json', {}), envWatch, watch));
   let games = [];
   try {
     games = fs.readFileSync(file('games.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -120,7 +126,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
 
   function rescan() {
     const names = Object.fromEntries(Object.values(profiles).map((p) => [p.id, p.name]));
-    flags = scan(games.filter((g) => !voids[g.id]), { names }).filter((f) => !dismissed[f.id]);
+    flags = scan(games.filter((g) => !voids[g.id]), { names, config: watchCfg }).filter((f) => !dismissed[f.id]);
   }
 
   // ---------------------------------------------------------------- profiles
@@ -210,7 +216,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     }
     const seat = room.seats[p];
     const person = seat && !seat.isBot && !seat.botFor && !auto;
-    const sc = person && g.match ? scoreDecision(s, p, action, g.id) : null; // before the move: SamBot sees the same position
+    const sc = person && g.match ? scoreDecision(s, p, action, g.id, { minGap: watchCfg.match.minGap }) : null; // before the move: SamBot sees the same position
     const t = now();
     const r = applyFn(s, p, action);
     if (r && !r.error) {
