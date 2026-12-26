@@ -3,6 +3,8 @@
 // Accounts are optional; guests play exactly as before.
 let me = null, providers = [];
 export const account = () => me;
+let ready;
+export const accountReady = new Promise((ok) => { ready = ok; }); // settled once we know who is signed in
 
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -23,11 +25,12 @@ async function postJson(url, body = {}) {
 }
 
 export async function initAccount(root, toast) {
-  if (!root) return;
+  if (!root) return ready();
   try {
     const d = await (await fetch('/api/auth/me', { cache: 'no-store' })).json();
     me = d.account || null; providers = d.providers || [];
   } catch {}
+  ready();
   // The provider sends people back with ?signin=failed when something went wrong.
   const u = new URL(location.href);
   if (u.searchParams.has('signin')) {
@@ -60,9 +63,13 @@ function render(root, toast) {
       } }, 'Sign out'),
       del);
   } else {
-    const next = encodeURIComponent(location.pathname);
     pop.append(el('p', { class: 'acct-who' }, 'Optional. Keeps your name, and lets you take your seat back from another device.'),
-      ...providers.map((p) => el('a', { class: 'btn acct-go', href: `/auth/${encodeURIComponent(p.id)}/start?next=${next}` }, `Continue with ${p.label}`)));
+      ...providers.map((p) => el('a', { class: 'btn acct-go', href: `/auth/${encodeURIComponent(p.id)}/start`,
+        // Come back to the page they are on now, not the one the site was opened at.
+        onclick: (e) => {
+          const q = location.search, here = location.pathname + (/^[A-Za-z0-9=&_\-.%?]{0,120}$/.test(q) ? q : ''); // what the server accepts (safeNext)
+          e.currentTarget.href = `/auth/${encodeURIComponent(p.id)}/start?next=${encodeURIComponent(here)}`;
+        } }, `Continue with ${p.label}`)));
   }
   root.append(btn, pop);
   const outside = (e) => { if (!root.contains(e.target)) open(false); };

@@ -310,6 +310,7 @@ svg.lay :is([data-layer=roads], [data-layer=buildings], [data-layer=pawns]) { an
 
 /* ---- Ranked pages */
 .rk-badge { font-weight: bold; padding: 1px 8px; border-radius: 4px; background: var(--pine-hi); border: 1px solid var(--ink); cursor: default; }
+a.rk-badge { color: inherit; text-decoration: none; cursor: pointer; }
 .rk-badge.prov { opacity: .7; font-style: italic; }
 .rk-switch { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 4px; cursor: pointer; }
 .rk-switch input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--iron-2); }

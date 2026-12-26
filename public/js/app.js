@@ -27,7 +27,7 @@ const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), i
 }, (e) => { roomUi = null; throw e; }));
 const loadMaps = () => import('./maps.js');
 const loadPrivacy = () => import('./privacy.js');
-import { initAccount, account } from './account.js';
+import { initAccount, account, accountReady } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
 const HEX = Object.fromEntries(PLAYER_COLORS.map((c) => [c.id, c.hex]));
@@ -134,7 +134,7 @@ function route() {
   if (/^\/practice\/?$/.test(location.pathname)) return later(loadRoomUi, () => practiceView());
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9]{1,12})\/?$/);
   if (!m) return homeView();
-  const id = m[1];
+  const id = m[1].toUpperCase(); // codes are capitals; a link typed in lower case is the same room (and the same saved seat)
   const token = localStorage.getItem(tokenKey(id));
   $('#lobby').hidden = false;
   if (!token) return joinForm(id);
@@ -290,7 +290,7 @@ function practiceView(cfg0, botsVal, levelVal) {
     const game = $('#game'); game.hidden = false;
     practice = startPractice(game, { name: savedName() || 'Player', toast, level: st.level, ...opts });
   };
-  const rerender = () => practiceView(cfg, st.bots, st.level);
+  const rerender = () => { const back = keepFocus(home); practiceView(cfg, st.bots, st.level); back(); };
   const seg = (opts, cur, pick, lab) => h('div', { class: 'seg', role: 'radiogroup', 'aria-label': lab }, opts.map(([v, l]) => h('button', { class: 'seg-b' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), onclick: () => pick(v) }, l)));
   const start = () => launch({ bots: +st.bots, config: normalizeConfig(cfg) });
   const mut = (f) => { f(cfg); rerender(); };
@@ -340,6 +340,14 @@ async function joinForm(id) {
   const room = res.room;
   const locked = !!res.locked; // a locked room tells outsiders nothing but that it exists
   const seats = room.seats || [];
+  // Signed in with a seat at this table (taken on another device): sit back down instead of turning them away.
+  // Only asked when no new seat can be taken, so it never joins anyone by surprise.
+  if (res.view || room.started || (locked ? room.players : seats.length) >= 8) {
+    await accountReady;
+    const back = account() ? await post(`/api/rooms/${id}/join`, {}) : null;
+    if (id0 !== routeId) return;
+    if (back && back.ok && back.data.token) { localStorage.setItem(tokenKey(id), back.data.token); return route(); }
+  }
   if (res.view || room.started) return dead('This game has started', 'Ask the host to invite you to the next one.');
   if ((locked ? room.players : seats.length) >= 8) return dead('This table is full', 'A game seats up to 8 players.');
   const hostSeat = seats.find((st) => st.seat === room.hostSeat) || seats[0] || {};
@@ -433,6 +441,11 @@ fetch('/api/info').then((r) => r.json()).then((j) => { publicBase = j.publicUrl 
 let boardCache = null; // server omits the static board when it hasn't changed
 function apply(c, p) {
   if (c.dead) return;
+  if (p.you == null) { // our key opens no seat here any more: removed by the host, or an old room's code in use again
+    localStorage.removeItem(tokenKey(c.id));
+    toast('You no longer have a seat in this room.');
+    return route();
+  }
   if (p.view) { if (p.view.board) boardCache = p.view.board; else p.view.board = boardCache; }
   last = p;
   // First payload in a room: draw once the room modules are in (only the latest payload, if several came).
@@ -535,8 +548,8 @@ function timerField(cfg, enabled, change) {
 function vpField(cfg, enabled, change, players = 4) {
   const def = defaultVpTarget(normalizeConfig(cfg), players);
   return h('label', { class: 'field vp' }, 'Points to win', h('input', {
-    id: 'in-vp', type: 'number', inputmode: 'numeric', min: 3, max: 60, value: cfg.vpTarget ?? '', disabled: !enabled, placeholder: String(def),
-    onchange: (e) => change((c) => { c.vpTarget = e.target.value === '' ? null : Math.max(3, Math.min(60, Number(e.target.value))); }),
+    id: 'in-vp', type: 'number', inputmode: 'numeric', min: 5, max: 30, value: cfg.vpTarget ?? '', disabled: !enabled, placeholder: String(def),
+    onchange: (e) => change((c) => { c.vpTarget = e.target.value === '' ? null : Math.max(5, Math.min(30, Math.floor(Number(e.target.value)) || 5)); }),
   }), h('small', { class: 'hint' }, cfg.vpTarget != null ? `Custom. The default here is ${def}` : `First to ${def} wins with these settings` + (players >= 7 && def !== defaultVpTarget(normalizeConfig(cfg), 6) ? `, ${defaultVpTarget(normalizeConfig(cfg), 6) - def} fewer for ${players} players` : '')));
 }
 
@@ -547,11 +560,32 @@ function copyLink(link) {
   else toast(link);
 }
 
+// The lobby and practice pages are redrawn whole. This remembers which control had the focus (and what was
+// half typed in it) and returns a function that puts it back on the new copy of that control.
+function keepFocus(box) {
+  const a = document.activeElement;
+  if (!a || !box.contains(a)) return () => {};
+  const all = () => [...box.querySelectorAll('button,input,select,a[href]')];
+  const sig = (n) => [n.tagName, n.id, n.type, n.getAttribute('aria-label') || (n.tagName === 'BUTTON' ? n.textContent : '')].join('|');
+  const text = a.tagName === 'INPUT' && a.type !== 'checkbox';
+  const at = all().indexOf(a), key = sig(a), value = a.value, caret = text ? a.selectionStart : null;
+  return () => {
+    const now = all();
+    const n = now[at] && sig(now[at]) === key ? now[at] : now.find((x) => sig(x) === key);
+    if (!n || n.disabled) return;
+    n.focus({ preventScroll: true });
+    if (!text) return;
+    if (n.value !== value) { // typed but not sent yet: keep it, and still send it when they leave the field
+      n.value = value;
+      n.addEventListener('blur', () => { if (n.isConnected) n.dispatchEvent(new Event('change')); }, { once: true });
+    }
+    try { n.setSelectionRange(caret, caret); } catch { /* a number field has no caret */ }
+  };
+}
+
 function renderLobby(p) {
   const box = $('#lobby');
-  const active = document.activeElement;
-  const focusId = active && active.id;
-  const caret = active && active.selectionStart;
+  const back = keepFocus(box);
 
   const { room, you: me } = p;
   const host = me === room.hostSeat;
@@ -581,7 +615,7 @@ function renderLobby(p) {
           h('span', { class: 'sname' }, s.name + (isMe ? ' (You)' : '')),
           s.isBot && !host ? h('small', {}, botLabel(lvl)) : null,
           s.isBot && host ? botSelect(lvl, (level) => send({ type: 'lobby.botLevel', seat: s.seat, level }), s.name) : null),
-        rk && rk.mu != null ? h('span', { class: 'rk-badge' + (rk.provisional ? ' prov' : ''), title: rk.provisional ? 'Provisional' : 'Rating', onclick: rk.id ? () => go('/profile/' + rk.id) : null }, rk.mu, rk.provisional ? '?' : '') : null,
+        rk && rk.mu != null ? h(rk.id ? 'a' : 'span', { class: 'rk-badge' + (rk.provisional ? ' prov' : ''), title: rk.provisional ? 'Provisional' : 'Rating', href: rk.id ? '/profile/' + rk.id : null, onclick: rk.id ? (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go('/profile/' + rk.id); } : null }, rk.mu, rk.provisional ? '?' : '') : null,
         s.seat === room.hostSeat ? h('span', { class: 'crown', title: 'Host' }, iconEl('crown', 18)) : null,
         !s.isBot ? h('span', { class: 'dot ' + (s.connected ? 'on' : 'off'), title: s.connected ? 'Connected' : 'Away' }) : null,
         host && !isMe ? h('button', { class: 'icon-x', title: `Remove ${s.name}`, 'aria-label': `Remove ${s.name}`, innerHTML: ic('close', 16), onclick: () => send({ type: 'lobby.kick', seat: s.seat }) }) : null);
@@ -656,13 +690,7 @@ function renderLobby(p) {
 
   box.replaceChildren(h('div', { class: 'lobby-grid' }, seats, settings, chat));
   log.scrollTop = log.scrollHeight;
-  if (focusId) {
-    const el = document.getElementById(focusId);
-    if (el) {
-      el.focus();
-      try { el.setSelectionRange(caret, caret); } catch { /* not a text field */ }
-    }
-  }
+  back();
 }
 
 // ---- Boot ----------------------------------------------------------------

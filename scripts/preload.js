@@ -40,7 +40,8 @@ const later = walk([ENTRY, ...first], seen, true);
 const order = [...first, ...later];
 
 const html = fs.readFileSync(HTML, 'utf8');
-const links = order.map((u) => `<link rel="modulepreload" href="${u}">`).join('\n');
+// The later ones wait behind whatever the first screen needs.
+const links = [...first.map((u) => `<link rel="modulepreload" href="${u}">`), ...later.map((u) => `<link rel="modulepreload" href="${u}" fetchpriority="low">`)].join('\n');
 const out = html.replace(/^<link rel="modulepreload"[^>]*>\n/gm, '').replace(/<\/head>/, `${links}\n</head>`);
 
 if (process.argv.includes('--check')) {

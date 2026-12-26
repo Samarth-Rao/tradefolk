@@ -27,7 +27,7 @@ export const MAP_OPTIONS = [
   { id: 'size', label: 'Size', type: 'choice', def: 'normal', choices: { small: 'Small', normal: 'Normal', large: 'Large' } },
   { id: 'islands', label: 'Islands', type: 'int', min: 2, max: 8, def: null, show: (o) => o.shape === 'islands' || o.shape === 'archipelago' },
   { id: 'channel', label: 'Water between islands', type: 'int', min: 1, max: 2, def: 1, show: (o) => !['classic', 'continent'].includes(o.shape) },
-  { id: 'kit', label: 'Pieces', type: 'choice', def: 'any', choices: { any: 'No limit', base: 'Base box', base56: 'Base + 5-6', seafarers: 'Base + Seafarers', seafarers56: 'Base + Seafarers + both 5-6' } },
+  { id: 'kit', label: 'Pieces', type: 'choice', def: 'any', choices: { any: 'No limit', base: 'Base box', base56: 'Base + 5-6', seafarers: 'Base + {seafarers}', seafarers56: 'Base + {seafarers} + both 5-6' } },
   { id: 'resources', label: 'Tile mix', type: 'choice', def: 'official', choices: { official: 'Official', even: 'Even', custom: 'Custom' } },
   { id: 'counts', label: 'Tiles', type: 'counts', keys: ['forest', 'hills', 'pasture', 'fields', 'mountains', 'desert', 'gold'], def: null, show: (o) => o.resources === 'custom' },
   { id: 'gold', label: '{gold}', type: 'int', min: 0, max: 8, def: null, show: (o) => o.resources !== 'custom' },

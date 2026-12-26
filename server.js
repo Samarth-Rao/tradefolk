@@ -158,9 +158,12 @@ function broadcast(room) {
   }
   scheduleSave(); kickBots(room);
 }
+// A connection that stops reading is dropped once this much is waiting for it; the browser reconnects by itself.
+const MAX_UNSENT = 1 << 20;
 // Send a payload over SSE; the (large, mostly static) board is only resent when boardV changes.
 function pushTo(c, room, head, tail, views) {
   try {
+    if (c.res.writableLength > MAX_UNSENT) { c.res.destroy(); return; }
     const g = room.game;
     const board = !g || c.boardV !== g.boardV;
     const key = c.seat + (board ? '+board' : '');
@@ -233,7 +236,7 @@ function save() {
   try { text = snapshot(); } catch (e) { console.error('save', e); return; }
   writing = true;
   fs.promises.mkdir(path.dirname(DATA), { recursive: true })
-    .then(() => fs.promises.writeFile(DATA + '.tmp', text))
+    .then(() => fs.promises.writeFile(DATA + '.tmp', text, { mode: 0o600 })) // it holds the seat keys
     .then(() => fs.promises.rename(DATA + '.tmp', DATA))
     .catch((e) => console.error('save', e))
     .finally(() => { writing = false; if (saveAgain) { saveAgain = false; save(); } });
@@ -241,21 +244,26 @@ function save() {
 function saveNow() { // on shutdown; its own temp file, so a write still in flight cannot mix with it
   try {
     fs.mkdirSync(path.dirname(DATA), { recursive: true });
-    fs.writeFileSync(DATA + '.exit.tmp', snapshot());
+    fs.writeFileSync(DATA + '.exit.tmp', snapshot(), { mode: 0o600 });
     fs.renameSync(DATA + '.exit.tmp', DATA);
   } catch (e) { console.error('save', e); }
 }
 try {
   const now = Date.now();
   for (const r of JSON.parse(fs.readFileSync(DATA, 'utf8'))) if (now - (r.updated || 0) < 7 * 864e5) rooms.set(r.id, r);
-} catch {}
+} catch (e) {
+  // No file yet is normal. A damaged one is set aside, so the next save can't overwrite what is left of it.
+  if (e.code !== 'ENOENT') { console.error('rooms.json could not be read; kept as rooms.json.bad', e.message); try { fs.renameSync(DATA, DATA + '.bad'); } catch {} }
+}
 setInterval(() => {
   const n = Date.now();
   for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); } // lobbies nobody started go after a day
 }, 36e5).unref();
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); process.exit(0); });
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); auth.flush(); process.exit(0); });
 
 // ---- actions
+// Seat numbers come from the client: only a real index, never a property name such as "__proto__".
+const seatAt = (room, i) => (Number.isInteger(i) && i >= 0 && i < room.seats.length ? room.seats[i] : null);
 function serverAction(room, seat, a) {
   const host = seat === 0;
   const t = a.type;
@@ -274,7 +282,7 @@ function serverAction(room, seat, a) {
   }
   if (t === 'host.bot') {
     if (!host) return { error: 'host only' };
-    const s = room.seats[a.seat]; if (!s) return { error: 'bad seat' };
+    const s = seatAt(room, a.seat); if (!s) return { error: 'bad seat' };
     if (s.isBot && !s.botFor) return { error: 'that seat is a bot' };
     if (!s.isBot && room.game) ranked.onBotTakeover(room, a.seat);
     s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
@@ -289,7 +297,7 @@ function serverAction(room, seat, a) {
   if (!t.startsWith('lobby.')) return null;
   if (!host) return { error: 'host only' };
   if (t === 'lobby.botLevel') { // allowed before and during a game
-    const s = room.seats[a.seat]; if (!s?.isBot) return { error: 'not a bot seat' };
+    const s = seatAt(room, a.seat); if (!s?.isBot) return { error: 'not a bot seat' };
     if (!BOT_LEVELS.some(l => l.id === a.level)) return { error: 'bad level' };
     s.level = a.level; return { ok: true };
   }
@@ -343,7 +351,7 @@ function body(req) {
   return new Promise((ok, no) => {
     let n = 0; const ch = [];
     req.on('data', d => { n += d.length; if (n > 65536) { no(new Error('too large')); req.destroy(); } else ch.push(d); });
-    req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch)) : {}); } catch { no(new Error('bad json')); } });
+    req.on('end', () => { try { const b = ch.length ? JSON.parse(Buffer.concat(ch)) : {}; ok(b && typeof b === 'object' ? b : {}); } catch { no(new Error('bad json')); } });
     req.on('error', no);
   });
 }
@@ -433,7 +441,7 @@ const server = http.createServer(async (req, res) => {
     securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
     const ip = clientIp(req);
-    if (pn.startsWith('/auth/') || pn.startsWith('/api/auth/')) { if (await auth.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
+    if (pn.startsWith('/auth/') || pn.startsWith('/api/auth/')) { if (!allow('api', ip)) return tooMany(res, 'api', ip); if (await auth.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
     if (pn.startsWith('/api/')) {
       if (!allow('api', ip)) return tooMany(res, 'api', ip);
       if (req.method === 'POST' && !originOk(req)) return send(res, 403, { error: 'bad origin' }); // a page on another site
@@ -475,6 +483,9 @@ const server = http.createServer(async (req, res) => {
         if (room.pass) {
           if (!allow('roomPass', ip + ':' + room.id)) return tooMany(res, 'roomPass', ip + ':' + room.id, 'too many password tries, wait a minute');
           if (!(await passOk(room, b.password))) return send(res, 403, { error: b.password ? 'Wrong password' : 'This table needs a password', locked: true });
+          // The check took a moment: the game may have started, or others may have taken the last seats.
+          if (room.game) return send(res, 403, { error: 'game already started' });
+          if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
         }
         const seat = addSeat(room, cleanName(b.name, acct?.name || 'Player ' + (room.seats.length + 1)), false);
         if (acct) room.seats[seat].acct = acct.id;
@@ -520,6 +531,7 @@ const server = http.createServer(async (req, res) => {
           const pw = typeof a.password === 'string' ? a.password : '';
           if (pw.length > 64) return send(res, 400, { error: 'Use 64 characters at most' });
           if (pw) room.pass = await hashPass(pw); else delete room.pass;
+          if (pw) for (const c of [...(streams.get(room.id) || [])]) if (c.seat == null) { try { c.res.end(); } catch {} } // onlookers need the password now
           broadcast(room);
           return send(res, 200, { ok: true, locked: !!room.pass });
         }
@@ -545,7 +557,8 @@ const server = http.createServer(async (req, res) => {
     if (/\.[a-z0-9]+$/i.test(pn)) { res.writeHead(404); return res.end('not found'); } // a missing file, not a page
     sendPage(req, res, pn);
   } catch (e) {
-    const known = e.message === 'too large' ? [413, 'request too large'] : e.message === 'bad json' ? [400, 'bad json'] : [500, 'server error'];
+    const badUrl = e instanceof URIError || e.code === 'ERR_INVALID_URL'; // e.g. "GET //" or a stray % in the path
+    const known = badUrl ? [400, 'bad request'] : e.message === 'too large' ? [413, 'request too large'] : e.message === 'bad json' ? [400, 'bad json'] : [500, 'server error'];
     if (known[0] === 500) console.error('request', e);
     if (!res.headersSent) send(res, known[0], { error: known[1] }); else res.end();
   }

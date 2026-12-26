@@ -245,6 +245,28 @@ async function fakeFetch(url, opt = {}) {
     assert.ok((await j(`/api/rooms/${lr.roomId}/state`))[1].room.seats, 'unlocked rooms are open again');
     ok('room passwords: locked peek, wrong and right passwords, rejoin, host only, guess limit, hash only');
 
+    // Malformed input: refused, never a server error, and never written outside the room.
+    const from = (ip) => ({ 'x-forwarded-for': ip });
+    const [, hr] = await postJ('/api/rooms', { name: 'H' }, from('192.0.2.10'));
+    const hact = (action) => postJ(`/api/rooms/${hr.roomId}/action`, { token: hr.token, action });
+    for (const seat of ['__proto__', 'constructor', 'length', '0', -1, 1.5, 99, null]) {
+      assert.equal((await hact({ type: 'host.bot', seat }))[1].error, 'bad seat', `host.bot seat ${seat}`);
+      assert.equal((await hact({ type: 'lobby.botLevel', seat, level: 'normal' }))[1].error, 'not a bot seat', `lobby.botLevel seat ${seat}`);
+    }
+    assert.equal((await fetch(B + '/api/auth/me', { headers: { cookie: 'other=%; x=1' } })).status, 200, "another app's broken cookie is ignored");
+    assert.equal((await postJ('/api/rooms', null, from('192.0.2.11')))[0], 200, 'a null body counts as empty');
+    assert.equal((await fetch(B + '/api/ranked/profile/%')).status, 400);
+    const raw = await new Promise((r) => { const q = http.request({ port, path: '//' }, (x) => { x.resume(); r(x.statusCode); }); q.end(); });
+    assert.equal(raw, 400, 'GET //');
+    ok('odd seats, cookies, bodies and paths are refused cleanly');
+
+    // Joins that arrive together while the password is being checked cannot overfill the table.
+    await hact({ type: 'lobby.password', password: 'pw' });
+    const rush = await Promise.all(Array.from({ length: 11 }, (_, i) => postJ(`/api/rooms/${hr.roomId}/join`, { name: 'P' + i, password: 'pw' }, from('198.51.100.' + i))));
+    assert.equal(rush.filter((x) => x[0] === 200).length, 7, 'seven seats were free');
+    assert.equal((await j(`/api/rooms/${hr.roomId}/state?token=${hr.token}`))[1].room.seats.length, 8);
+    ok('a rush of joins stops at 8 seats');
+
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;
     assert.ok(roomLimited, 'room creation is rate limited');

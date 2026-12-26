@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig, viewFor } from '../shared/engine.js';
 import { OFFER_CAP, OPEN_OFFER_CAP } from '../shared/constants.js';
 import { tradeTick, holdCancel, tradeWindow, TRADE_ANSWER_MS, TRADE_GRACE_MS } from '../shared/trade-clock.js';
+import { t } from '../shared/names.js';
 import { mulberry } from './helpers.js';
 
 let n = 0;
@@ -153,6 +154,28 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   assert.equal(holdCancel(clock, s, me, t + 20, botsBut1), true, 'a person who said no can still change it');
   assert.equal(holdCancel(clock, s, me, t + 10 + TRADE_GRACE_MS, botsBut1), false, 'until the grace period ends');
   ok('trade clock: no grace hold at an all-bot table');
+}
+
+{ // a counter must not reveal what the offerer holds
+  const s = mainPhase(), me = s.current, o = (me + 1) % 4;
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  for (const k of [2, 3]) { // the offerer holds 2 bricks
+    act(s, o, { type: 'counterTrade', give: { grain: 1 }, get: { brick: k } });
+    assert.equal(viewFor(s, o).trade.responses[o], 'counter', `asking for ${k} looks the same to the one asking`);
+    assert.equal(viewFor(s, (me + 2) % 4).trade.responses[o], 'counter', 'and to everyone else');
+    assert.equal(viewFor(s, me).trade.responses[o], k === 2 ? 'counter' : 'decline', 'the offerer sees what they can pay');
+  }
+  assert.equal(viewFor(s, me).trade.counters[o], undefined);
+  assert.ok(applyAction(s, me, { type: 'confirmTrade', with: o }).error, 'and cannot confirm the other');
+  assert.equal(viewFor(s, o).trade.responses[o], 'counter', 'a failed confirm tells nobody either');
+  ok('counters do not reveal the offerer\u2019s hand');
+}
+
+{ // names that look like templates or built-in properties are only text
+  for (const x of ['constructor', '__proto__', 'toString']) assert.equal(typeof t(`{${x}} moves the {robber}`), 'string');
+  const s = mainPhase();
+  for (const kind of ['constructor', '__proto__', 'toString']) assert.equal(applyAction(s, s.current, { type: 'build', kind, at: 1 }).error, 'Unknown building');
+  ok('property names are never looked up as game terms');
 }
 
 { // 7-8 player targets

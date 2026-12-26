@@ -5,6 +5,7 @@ import { N, t } from '/shared/names.js';
 import { createBoard, layTiles } from './board.js';
 import { glyph, GLYPH_CSS } from './glyph.js';
 import { card, RES_COLORS } from './cards.js';
+import { ensureProfile } from './ranked.js';
 
 const OPT_KEY = 'hx_mapopts', SAVE_KEY = 'hx_maps';
 const el = (tag, props = {}, ...kids) => {
@@ -395,11 +396,12 @@ export function mapsView() {
   async function playOnline() {
     const name = nameIn.value.trim(); if (!name) { nameIn.hidden = false; nameIn.focus(); return toast('Enter your name first.'); }
     localStorage.setItem('hx_name', name);
-    sessionStorage.setItem('hx_pending_map', code);
     try {
-      const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      const profile = await ensureProfile(name); // without it this seat could never play ranked
+      const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, profile }) });
       const d = await r.json();
       if (!r.ok || d.error) return toast(d.error || 'Could not create a room.');
+      sessionStorage.setItem('hx_pending_map', code); // the new lobby picks it up
       localStorage.setItem(`hx_token_${d.roomId}`, d.token);
       go(`/r/${d.roomId}`);
     } catch { toast('Network error. Check your connection.'); }

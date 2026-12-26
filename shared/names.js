@@ -216,7 +216,7 @@ export const NAMES = {
 const expand = (v) => (v.includes('{') ? t(v) : v);
 
 function forms(key) {
-  let v = NAMES[key];
+  let v = Object.hasOwn(NAMES, key) ? NAMES[key] : null; // own keys only: players' names pass through here too
   if (v == null) return [key, key + 's'];
   if (Array.isArray(v)) return v.map(expand);
   v = expand(v);

@@ -417,7 +417,7 @@ export function mountGame(rootEl, { send, toast }) {
       else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: take ${pd.need[me]}`, 'gold', 'bank'); picking = true; }
       else if (ph === 'steal' && myTurn()) h = `<b>Rob whom?</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
       else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b>${esc(t('Move the {robber} here?'))}</b> <button class="btn pri" data-a="rconfirm">Confirm</button> <button class="btn" data-a="rcancel">Cancel</button>` : `<b>${esc(t('Click a highlighted hex to move the {robber}' + (pd.allowSea ? ' or {pirate}' : '') + '.'))}</b>`;
-      else if (ph === 'setup' && myTurn()) h = `<b>Place your ${esc(t('{' + (V.pending.step === 'road' ? 'road' : (V.pending.kind || 'settlement')) + '}'))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ' (2nd placement is a City here)' : ''}.</b>`;
+      else if (ph === 'setup' && myTurn()) h = `<b>Place your ${esc(t('{' + (V.pending.step === 'road' ? 'road' : (V.pending.kind || 'settlement')) + '}'))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ` (2nd placement is ${esc(t('{a:city}'))} here)` : ''}.</b>`;
       else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(N('roadBuilding'))}: place ${pd.left} free ${esc(N('road'))}${V.config.modules.seafarers ? '/' + esc(N('ship')) : ''}.</b> <button class="btn" data-a="skip">Skip</button>`;
       else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> build if you wish. <button class="btn pri" data-a="wdone">Done</button>`;
       else if (mode?.kind === 'yop' && canBuildNow()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: take 2`, 'yop', 'bank'); picking = true; }
@@ -747,11 +747,28 @@ export function mountGame(rootEl, { send, toast }) {
     const hd0 = hand();
     for (const r in pt.give) pt.give[r] = Math.min(pt.give[r], hd0[r] || 0);
     if (counterFor != null && !openOffers().some(x => x.id === counterFor)) { counterFor = null; tradeOpen = false; pt = { give: {}, get: {} }; }
+    const back = keepFocus();
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
     renderStatus(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade();
     board.render(V, ctx().hl);
+    back();
+  }
+  // Redrawing replaces buttons. If the focused one was replaced, the focus moves to its new copy, so playing
+  // with the keyboard doesn't start over from the top of the page after every move.
+  function keepFocus() {
+    const a = document.activeElement;
+    if (!a || a === document.body || !rootEl.contains(a)) return () => {};
+    const keys = ['a', 'd', 'k', 'id', 'hl'].filter(k => a.dataset[k] != null);
+    if (!keys.length) return () => {};
+    const sel = keys.map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
+    const text = a.dataset.a === 'desc' ? a.textContent : null; // these are numbered by position, which shifts
+    return () => {
+      if (a.isConnected) return;
+      const n = rootEl.querySelector(sel);
+      if (n && (text == null || n.textContent === text)) n.focus({ preventScroll: true });
+    };
   }
   return { update(payload) { P = payload; P.__rx = Date.now(); if (payload.view && payload.view.phase !== 'robber') rsel = null; V = payload.view; if (V) render(); } };
 }

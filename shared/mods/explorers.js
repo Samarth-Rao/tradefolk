@@ -581,6 +581,7 @@ export default {
         if (!fg) return ctx.err(t('Needs {fastGold}'));
         const used = m.fastUsed && m.fastUsed.turn === s.turn ? m.fastUsed.n : 0;
         if (used >= fg) return ctx.err('Already used');
+        if (s.players[p].hand[a.res] < 1) return ctx.err('Not enough cards');
         m.fastUsed = { turn: s.turn, n: used + 1 };
       }
       const k = one ? 1 : 3;

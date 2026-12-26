@@ -51,7 +51,9 @@ function cookies(req) {
   const out = {};
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    const v = part.slice(i + 1).trim();
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(v); } catch { /* another app's cookie on this host; not ours */ }
   }
   return out;
 }
@@ -70,20 +72,21 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
   const pending = new Map();                    // state -> { provider, verifier, next, t }
 
   let saveT = null;
+  function write() {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [n, data] of [['accounts.json', accounts], ['sessions.json', sessions]]) {
+        fs.writeFileSync(file(n) + '.tmp', JSON.stringify(data), { mode: 0o600 });
+        fs.renameSync(file(n) + '.tmp', file(n));
+      }
+    } catch (e) { console.error('auth save', e); }
+  }
   function save() {
     if (saveT) return;
-    saveT = setTimeout(() => {
-      saveT = null;
-      try {
-        fs.mkdirSync(dir, { recursive: true });
-        for (const [n, data] of [['accounts.json', accounts], ['sessions.json', sessions]]) {
-          fs.writeFileSync(file(n) + '.tmp', JSON.stringify(data), { mode: 0o600 });
-          fs.renameSync(file(n) + '.tmp', file(n));
-        }
-      } catch (e) { console.error('auth save', e); }
-    }, 1000);
+    saveT = setTimeout(() => { saveT = null; write(); }, 1000);
     saveT.unref?.();
   }
+  function flush() { if (saveT) { clearTimeout(saveT); saveT = null; write(); } } // on shutdown
   // Old sessions and abandoned sign-ins expire.
   const sweep = setInterval(() => {
     const now = Date.now();
@@ -134,7 +137,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
     return new Promise((ok, no) => {
       let n = 0; const ch = [];
       req.on('data', (d) => { n += d.length; if (n > 4096) { no(new Error('too large')); req.destroy(); } else ch.push(d); });
-      req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch)) : {}); } catch { no(new Error('bad json')); } });
+      req.on('end', () => { try { const b = ch.length ? JSON.parse(Buffer.concat(ch)) : {}; ok(b && typeof b === 'object' ? b : {}); } catch { no(new Error('bad json')); } });
       req.on('error', no);
     });
   }
@@ -221,5 +224,5 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
     save(); return true;
   }
   function close() { clearInterval(sweep); clearTimeout(saveT); }
-  return { http, accountOf, publicAccount, setBanned, enabled, close, _debug: { accounts, sessions, pending } };
+  return { http, accountOf, publicAccount, setBanned, enabled, close, flush, _debug: { accounts, sessions, pending } };
 }

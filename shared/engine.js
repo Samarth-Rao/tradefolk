@@ -509,7 +509,9 @@ export function focusTrade(s, p) {
 const pickTrade = (s, p, id) => (id != null ? tradesOf(s).find((x) => x.id === id) || null : focusTrade(s, p));
 const sameCards = (s, a, b) => s.res.every((r) => (a[r] || 0) === (b[r] || 0));
 // After any move, offers that can no longer happen are dropped (the offerer lacks the cards), and yes
-// answers from players who can no longer pay turn into no.
+// answers from players who can no longer pay turn into no. A counter the offerer can't pay stays up: turning
+// it into a no would tell the table what the offerer doesn't hold. Only the offerer's own view shows it as a
+// no (tradesFor).
 function settleTrades(s) {
   if (s.phase !== 'main') { setTrades(s, []); return; }
   const keep = [];
@@ -518,13 +520,27 @@ function settleTrades(s) {
     for (const q of Object.keys(x.responses)) {
       const c = x.counters && x.counters[q];
       if (x.responses[q] === 'accept' && !hasCards(s.players[q].hand, x.get)) x.responses[q] = 'decline';
-      else if (x.responses[q] === 'counter' && (!c || !hasCards(s.players[q].hand, c.get) || !hasCards(s.players[x.from].hand, c.give))) {
+      else if (x.responses[q] === 'counter' && (!c || !hasCards(s.players[q].hand, c.get))) {
         x.responses[q] = 'decline'; if (x.counters) delete x.counters[q];
       }
     }
     keep.push(x);
   }
   setTrades(s, keep);
+}
+
+// The open offers as seat p sees them. To the player who made an offer, a counter they can't pay reads as a no.
+function tradesFor(s, p) {
+  const list = tradesOf(s);
+  const short = (x, q) => x.responses[q] === 'counter' && x.counters && x.counters[q] && !hasCards(s.players[x.from].hand, x.counters[q].give);
+  return list.map((x) => {
+    if (x.from !== p) return x;
+    const no = Object.keys(x.responses).filter((q) => short(x, q));
+    if (!no.length) return x;
+    const y = { ...x, responses: { ...x.responses }, counters: { ...x.counters } };
+    for (const q of no) { y.responses[q] = 'decline'; delete y.counters[q]; }
+    return y;
+  });
 }
 
 export function applyAction(s, p, a) {
@@ -728,7 +744,8 @@ function dispatch(s, p, a) {
       const o = a.with;
       const deal = tr.responses[o] === 'counter' && tr.counters && tr.counters[o] ? tr.counters[o] : tr.responses[o] === 'accept' ? tr : null;
       if (!deal) return err('They have not accepted');
-      if (!s.players[o] || !hasCards(pl.hand, deal.give) || !hasCards(s.players[o].hand, deal.get)) {
+      if (!hasCards(pl.hand, deal.give)) return err('You do not have those');
+      if (!s.players[o] || !hasCards(s.players[o].hand, deal.get)) {
         tr.responses[o] = 'decline'; if (tr.counters) delete tr.counters[o];
         return err('Someone no longer has the cards');
       }
@@ -782,8 +799,8 @@ function doBuild(s, p, a) {
   if (free) {
     if (kind !== 'road' && kind !== 'ship') return err(t('Place {a:road} or {ship}'));
   } else if (!canBuildNow(s, p)) return err('Not now');
-  const legal = { road: () => R.legalRoads(s, p), ship: () => R.legalShips(s, p), settlement: () => R.legalSettlements(s, p), city: () => R.legalCities(s, p) }[kind];
-  if (!legal) return err('Unknown building');
+  const legal = { __proto__: null, road: () => R.legalRoads(s, p), ship: () => R.legalShips(s, p), settlement: () => R.legalSettlements(s, p), city: () => R.legalCities(s, p) }[kind];
+  if (typeof legal !== 'function') return err('Unknown building');
   if (kind === 'ship' && !s.config.modules.seafarers) return err(t('{ship+s} need {seafarers}'));
   if (!legal().includes(a.at)) return err(`You cannot build ${t('{a:' + kind + '}')} there`);
   const veto = hookFirst(s, 'canBuild', p, kind, a.at);
@@ -882,11 +899,12 @@ export function whoMustAct(s) {
 // must be serialized at once and never changed; board: false leaves out the board (clients cache it by boardV).
 export function viewFor(s, p, opts) {
   const me = p != null && s.players[p] ? p : null;
+  const trades = tradesFor(s, me), focus = focusTrade(s, me);
   const v = {
     v: s.v, boardV: s.boardV, config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
-    bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focusTrade(s, me), trades: tradesOf(s), awards: s.awards,
+    bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,
     turnFlags: s.turnFlags, log: s.log.slice(-80), winner: s.winner, specialBuild: specialBuildOn(s), pairedOn: pairedOn(s), paired: s.pairedFrom != null ? { from: s.pairedFrom, to: s.current } : null,
     players: s.players.map((pl, i) => ({
       name: pl.name, color: pl.color, isBot: pl.isBot, handCount: handSize(pl.hand), devCount: pl.dev.length,

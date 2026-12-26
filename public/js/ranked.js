@@ -21,7 +21,8 @@ const el = (tag, props = {}, ...kids) => {
 };
 const ico = (name, size = 18) => el('span', { class: 'ico', html: uiIcon(name, size) });
 const go = (path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); };
-const fmtName = (f) => String(f).replace('/', ' / ');
+// A real link, so it can be reached with the keyboard and opened in a new tab.
+const profLink = (id, text, cls) => el('a', { class: cls, href: '/profile/' + encodeURIComponent(id), onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go('/profile/' + id); } }, text);
 const lvl = (l) => (l && botLabel(l) !== l ? botLabel(l) : '') || (l ? l[0].toUpperCase() + l.slice(1) : '');
 
 
@@ -87,14 +88,14 @@ export async function leaderboardView(format) {
         el('tr', {}, el('th', {}, 'Rank'), el('th', {}, 'Name'), el('th', {}, 'Rating'), el('th', {}, 'Games'), el('th', {}, 'Recent change')),
         all.map((r) => r.kind === 'b'
           ? el('tr', { class: 'bot' }, el('td', {}, '-'), el('td', {}, lvl(r.level) + ' bot ', el('span', { class: 'rk-badge' }, 'reference')), el('td', {}, r.mu), el('td', {}, '-'), el('td', {}, '-'))
-          : el('tr', {}, el('td', {}, r.provisional ? '-' : (++n, r.rank)), el('td', {}, el('a', { onclick: () => go('/profile/' + r.id) }, r.name)),
+          : el('tr', {}, el('td', {}, r.provisional ? '-' : (++n, r.rank)), el('td', {}, profLink(r.id, r.name)),
             el('td', {}, r.mu, r.provisional ? '?' : ''), el('td', {}, r.games),
             el('td', { class: r.trend > 0 ? 'up' : r.trend < 0 ? 'down' : '' }, (r.trend > 0 ? '+' : '') + r.trend)))),
       el('p', { class: 'muted' }, rows.length ? 'Bots are fixed reference ratings. Compare yourself to them.' : 'No players are rated yet. Be the first: play a game with Ranked on. Bots are shown as reference ratings to compare against.'));
   };
   load(format);
 }
-const fmtLabel = (f) => { const [set, size] = String(f).split('/'); const mods = { base: 'Base game', seafarers: 'Seafarers', knights: 'Knights' }; return (mods[set] || set) + (size ? ', ' + size.replace('-', ' to ') + ' players' : ''); };
+const fmtLabel = (f) => { const [set, size] = String(f).split('/'); const names = set.split('+').filter((x) => !x.includes('=')).map((x) => (x === 'base' ? 'Base game' : N(x))); return names.join(' + ') + (set.match(/map=(\w+)/) ? ` (${set.match(/map=(\w+)/)[1]})` : '') + (set.match(/vp=(\d+)/) ? `, to ${set.match(/vp=(\d+)/)[1]}` : '') + (size ? ', ' + size.replace('-', ' to ') + ' players' : ''); };
 
 // ---- Profile page --------------------------------------------------------
 function chart(points) {
@@ -118,7 +119,7 @@ export async function profileView(id) {
     const pts = (p.history || []).filter((h) => h.format === f).map((h) => h.mu);
     body.replaceChildren(
       el('div', { class: 'panel rk-row' }, ico('crown'), el('h3', {}, p.name), p.banned ? ico('shield') : null),
-      fkeys.length ? el('div', { class: 'seg sm' }, fkeys.map((x) => el('button', { class: 'seg-b' + (x === f ? ' on' : ''), onclick: () => draw(x) }, fmtName(x)))) : null,
+      fkeys.length ? el('div', { class: 'seg sm' }, fkeys.map((x) => el('button', { class: 'seg-b' + (x === f ? ' on' : ''), onclick: () => draw(x) }, fmtLabel(x)))) : null,
       fm ? el('div', { class: 'panel' }, chart(pts)) : null,
       el('div', { class: 'rk-stats' },
         fm ? stat('Rating', fm.mu + (fm.provisional ? '?' : '')) : null,
@@ -150,7 +151,7 @@ export async function adminView() {
     if (!tok()) return login();
     const { ok, data } = await call('report');
     if (!ok) { sessionStorage.removeItem('hx_admin'); return login(data.error || 'Denied.'); }
-    const who = (id, name) => el('a', { class: 'rk-link', onclick: () => go('/profile/' + id) }, name || id);
+    const who = (id, name) => profLink(id, name || id, 'rk-link');
     const reason = el('input', { placeholder: 'Reason', 'aria-label': 'Reason' });
     const days = el('input', { type: 'number', min: 1, placeholder: 'Days', 'aria-label': 'Days', style: 'width:5em' });
     const pid = el('input', { placeholder: 'Profile id', 'aria-label': 'Profile id' });
