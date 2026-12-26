@@ -18,7 +18,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { clientIp } from '../server/security.js';
+import { clientIp, cleanText } from '../server/security.js';
+import { nameOk, NAME_REFUSED } from '../server/name-filter.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
 import { scan, watchConfig } from './watch.js';
 import { scoreDecision, newTally, addScore } from './engine-match.js';
@@ -138,7 +139,10 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     writeJson('profiles.json', profiles);
     return { id, secret, name: profiles[id].name };
   }
-  const cleanName = (n) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 20) : 'Player');
+  const cleanName = (n) => cleanText(n, 20) || 'Player';
+  // Names saved before the filter stay in the files, but players see 'Player' (admin pages show the real one).
+  const seen = new Map();
+  const shown = (n) => { if (typeof n !== 'string') return n; if (!seen.has(n)) { if (seen.size > 5000) seen.clear(); seen.set(n, nameOk(n) ? n : 'Player'); } return seen.get(n); };
   const bySecret = (secret) => (secret ? Object.values(profiles).find((p) => p.secretHash === sha(secret)) : null);
   const isBanned = (id) => {
     const b = bans[id];
@@ -169,7 +173,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     seat.profileId = p.id;
     const d = deviceOf(req);
     if (d) { seat.device = d; p.devices[d] = now(); writeJson('profiles.json', profiles); }
-    return { ok: true, id: p.id, name: p.name };
+    return { ok: true, id: p.id, name: shown(p.name) };
   }
 
   // ---------------------------------------------------------------- game lifecycle
@@ -312,7 +316,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     }
     const tradesMade = mine.reduce((t, g) => t + g.trades.filter((tr) => tr.from === seat(g) || tr.to === seat(g)).length, 0);
     return {
-      id: pid, name: p.name, banned: isBanned(pid) ? bans[pid] : null, created: p.created,
+      id: pid, name: shown(p.name), banned: isBanned(pid) ? bans[pid] : null, created: p.created,
       games: mine.length, wins: wins.length,
       avgPlace: mine.length ? +(mine.reduce((t, g) => t + g.ranks[seat(g)], 0) / mine.length).toFixed(2) : null,
       avgVp: mine.length ? +(mine.reduce((t, g) => t + g.vps[seat(g)], 0) / mine.length).toFixed(1) : null,
@@ -339,7 +343,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       const [f, pid] = k.split('|');
       if (f !== format || isBanned(pid) || !profiles[pid]) continue;
       const ys = (history.get(pid) || []).filter((h) => h.format === f).map((h) => h.mu);
-      rows.push({ id: pid, name: profiles[pid].name, mu: Math.round(r.mu), sigma: Math.round(r.sigma), games: r.games, provisional: isProvisional(r, r.games), trend: Math.round(slope(ys.slice(-20)) * 10) / 10, score: conservative(r) });
+      rows.push({ id: pid, name: shown(profiles[pid].name), mu: Math.round(r.mu), sigma: Math.round(r.sigma), games: r.games, provisional: isProvisional(r, r.games), trend: Math.round(slope(ys.slice(-20)) * 10) / 10, score: conservative(r) });
     }
     rows.sort((a, b) => (a.provisional - b.provisional) || b.score - a.score);
     rows.forEach((r, i) => { r.rank = i + 1; delete r.score; });
@@ -408,18 +412,20 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (GET && route === 'games') {
       const pid = url.searchParams.get('profile');
       const list = games.filter((g) => !voids[g.id] && (!pid || g.players.includes(pid))).slice(-50).reverse()
-        .map((g) => ({ id: g.id, t: g.t, format: g.format, names: g.names, players: g.players, vps: g.vps, ranks: g.ranks, winner: g.winner, turns: g.turns }));
+        .map((g) => ({ id: g.id, t: g.t, format: g.format, names: g.names.map(shown), players: g.players, vps: g.vps, ranks: g.ranks, winner: g.winner, turns: g.turns }));
       return send(res, 200, { games: list }), true;
     }
     if (req.method === 'POST' && route === 'profile') {
-      if (!profileAllowed(clientIp(req))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
       const b = await readBody(req);
+      if (!nameOk(cleanName(b.name))) return send(res, 400, { error: NAME_REFUSED }), true; // before the limit, so another try costs nothing
+      if (!profileAllowed(clientIp(req))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
       return send(res, 200, createProfile(b.name)), true;
     }
     if (req.method === 'POST' && route === 'me') {
       const b = await readBody(req);
       const p = bySecret(b.secret);
       if (!p) return send(res, 404, { error: 'Unknown profile' }), true;
+      if (typeof b.name === 'string' && b.name.trim() && !nameOk(cleanName(b.name))) return send(res, 400, { error: NAME_REFUSED }), true;
       if (typeof b.name === 'string' && b.name.trim()) { p.name = cleanName(b.name); writeJson('profiles.json', profiles); rescan(); }
       return send(res, 200, profileStats(p.id)), true;
     }

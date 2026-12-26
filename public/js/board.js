@@ -258,12 +258,13 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     return out;
   }
 
+  let shoals = false; // Exploration's numbered sea hexes are fish shoals, rolled on one die of their own
   function drawNums(board) {
     let out = drawRivers(board);
     for (const h of board.hexes) {
       if (!h.number || h.terrain === 'fog' || !drawn(h)) continue;
       const sh = h.terrain === 'sea'; // numbered sea hexes (e.g. fishing grounds) get a smaller token
-      out += `<g transform="${tr(h.x, h.y, 0, sh ? 0.62 : 0.88)}">${Art.numberToken(h.number)}` +
+      out += `<g transform="${tr(h.x, h.y, 0, sh ? 0.62 : 0.88)}">${Art.numberToken(h.number, sh && shoals)}` +
         (sh ? `<g stroke="#2a4a5a" stroke-width="0.03" fill="none" opacity=".8"><path d="M-.12,.2 L0,.34 L.12,.2 M-.12,.28 L.12,.28 M-.06,.2 L-.06,.34 M.06,.2 L.06,.34"/></g>` : '') + `</g>`;
     }
     set(numsG, out);
@@ -296,7 +297,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     let g = '';
     if (v.dice) {
       const sum = v.dice[0] + v.dice[1];
-      for (const h of B.hexes) if (h.number === sum) g += `<circle class="bd-glow" cx="${f(h.x)}" cy="${f(h.y)}" r="0.8" fill="#ffe27a" opacity=".4"/>`;
+      for (const h of B.hexes) if (h.number === sum && !(shoals && h.terrain === 'sea')) g += `<circle class="bd-glow" cx="${f(h.x)}" cy="${f(h.y)}" r="0.8" fill="#ffe27a" opacity=".4"/>`;
     }
     set(glowG, g);
   }
@@ -352,6 +353,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     if (!view || !view.board) return;
     const B = view.board;
     if (!defsDone) { defsG.innerHTML = `<defs>${Art.defs()}</defs>`; defsDone = true; }
+    shoals = !!view.config?.modules?.explorers;
     // Static layers (sea, tiles, harbors, numbers) are redrawn only when the terrain or numbers change.
     const sig = B.hexes.map((h) => h.terrain + ':' + (h.number || 0)).join('|') + JSON.stringify(view.config?.modules || {}) + (view.pieces || []).map((p) => p.at?.h ?? '').join(',');
     if (sig !== modeSig) {

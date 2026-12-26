@@ -136,11 +136,12 @@ function drawTerrain(terrain, seed) {
 // ---------------------------------------------------------------- number token
 
 const tokenMemo = memo(drawToken, 64);
-export function numberToken(n) { return tokenMemo(n, n); }
-function drawToken(n) {
-  const hot = n === 6 || n === 8;
+// oneDie: a number rolled on a single die (fish shoals), where every number is as likely: no dots and no red.
+export function numberToken(n, oneDie = false) { return tokenMemo(n + (oneDie ? '|1' : ''), n, oneDie); }
+function drawToken(n, oneDie) {
+  const hot = !oneDie && (n === 6 || n === 8);
   const ink = hot ? '#c1121f' : '#2a2016';
-  const pips = n ? 6 - Math.abs(7 - n) : 0;
+  const pips = n && !oneDie ? 6 - Math.abs(7 - n) : 0;
   let p = '';
   for (let i = 0; i < pips; i++) {
     const x = (i - (pips - 1) / 2) * 0.1;   // gap about 4/5 of a dot, so 4 and 5 dots stay countable at board size
@@ -149,7 +150,7 @@ function drawToken(n) {
   return `<g class="number-token" transform="translate(0 0.31)">` +
     `<rect x="-0.29" y="-0.26" width="0.58" height="0.58" rx="0.17" fill="rgba(0,0,0,.3)" transform="translate(0.02 0.035)"/>` +
     `<rect x="-0.29" y="-0.29" width="0.58" height="0.58" rx="0.17" fill="#f6ecd0" stroke="#2a2016" stroke-width="0.035"/>` +
-    `<text x="0" y="0.085" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="900" font-size="${n > 9 ? 0.34 : 0.4}" fill="${ink}"${hot ? ' stroke="#c1121f" stroke-width="0.012"' : ''}>${n}</text>` +
+    `<text x="0" y="${oneDie ? 0.14 : 0.085}" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="900" font-size="${n > 9 ? 0.34 : 0.4}" fill="${ink}"${hot ? ' stroke="#c1121f" stroke-width="0.012"' : ''}>${n}</text>` +
     `${p}</g>`;
 }
 

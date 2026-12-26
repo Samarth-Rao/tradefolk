@@ -322,6 +322,10 @@ async function createGame(nameArg) {
   localStorage.setItem('hx_name', name);
   const profile = await ensureProfile(name);
   const res = await post('/api/rooms', { name, profile });
+  const slip = $('.name-slip');
+  if (res.status === 400 && slip) { // the name was refused: show where to change it, even when it was a saved one
+    slip.hidden = false; $('#name-err').textContent = res.data.error; $('#in-name').focus(); return;
+  }
   if (!res.ok) return toast(res.data.error || 'Could not create a room.');
   localStorage.setItem(tokenKey(res.data.roomId), res.data.token);
   go(`/r/${res.data.roomId}`);
@@ -531,8 +535,8 @@ const VARIANT_BLURB = {
   specialBuild: 'Everyone may build after each turn.',
 };
 function variantRows(cfg, enabled, change) {
-  const v = normalizeConfig(cfg).variants;
-  return Object.entries(VARIANTS).map(([k, x]) => h('label', { class: 'vchk' + (v[k] ? ' on' : ''), title: t(x.text) },
+  const v = normalizeConfig(cfg).variants, off = (k) => k === 'harbormaster' && normalizeConfig(cfg).modules.explorers; // no harbors there
+  return Object.entries(VARIANTS).filter(([k]) => !off(k)).map(([k, x]) => h('label', { class: 'vchk' + (v[k] ? ' on' : ''), title: t(x.text) },
     h('input', { type: 'checkbox', checked: !!v[k], disabled: !enabled, onchange: () => change((c) => { c.variants = { ...(c.variants || {}), [k]: !v[k] }; }) }),
     h('span', {}, h('b', {}, t(x.label)), VARIANT_BLURB[k] ? h('small', { class: 'hint' }, t(VARIANT_BLURB[k])) : null)));
 }

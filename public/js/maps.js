@@ -400,6 +400,7 @@ export function mapsView() {
       const profile = await ensureProfile(name); // without it this seat could never play ranked
       const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, profile }) });
       const d = await r.json();
+      if (r.status === 400) { nameIn.hidden = false; nameIn.focus(); } // the name was refused: let them change it
       if (!r.ok || d.error) return toast(d.error || 'Could not create a room.');
       sessionStorage.setItem('hx_pending_map', code); // the new lobby picks it up
       localStorage.setItem(`hx_token_${d.roomId}`, d.token);

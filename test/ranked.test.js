@@ -252,6 +252,10 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   assert.ok(prof.id && prof.secret);
   const [, me] = await j('/me', post({ secret: prof.secret, name: 'Cyrus' }));
   assert.equal(me.name, 'Cyrus');
+  for (let i = 0; i < 40; i++) assert.equal((await j('/profile', post({ name: 'sh1t' })))[0], 400, 'an offensive name makes no profile, and trying again is free');
+  assert.equal((await j('/me', post({ secret: prof.secret, name: 'f u c k' })))[0], 400);
+  assert.equal((await j('/me', post({ secret: prof.secret })))[1].name, 'Cyrus', 'the old name stays');
+  assert.ok((await j('/profile', post({ name: 'Dee' })))[1].secret, 'a good name still works after refusals');
   const [lbStatus, lb] = await j('/leaderboard');
   assert.equal(lbStatus, 200); assert.equal(lb.format, 'base/3-4');
   assert.equal((await j('/admin/report'))[0], 403, 'admin needs the token');
