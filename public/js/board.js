@@ -1,7 +1,7 @@
 // Board renderer: SVG, zoom/pan, highlights. No deps.
 import * as Art from './art.js';
 import { L } from './i18n.js';
-import { N } from './say.js';
+import { N, say } from './say.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let styled = false;
@@ -320,7 +320,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
       x += (n % 3) * 0.22 - (n > 0 ? 0.11 : 0); y += Math.floor(n / 3) * 0.22 - (n > 0 ? 0.11 : 0);
       if (n > 0 && key[0] === 'h') x += 0.25;
       const col = (pc.p != null && v.players?.[pc.p]?.color) || '#9a9a9a';
-      o += `<g transform="${tr(x, y, 0, sc)}">${pc.title ? `<title>${esc(pc.title)}</title>` : ''}${Art.modPiece(pc.kind, col, { label: pc.label, dim: pc.dim })}</g>`;
+      o += `<g transform="${tr(x, y, 0, sc)}">${pc.title ? `<title>${esc(say(pc.title))}</title>` : ''}${Art.modPiece(pc.kind, col, { label: pc.label, dim: pc.dim })}</g>`;
     }
     return o;
   }

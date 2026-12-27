@@ -8,7 +8,7 @@ import { legalSettlements, legalRoads, legalShips, legalCities, movableShips, le
 import { RES, DEV_TEXT, VARIANTS, OPEN_OFFER_CAP } from '/shared/constants.js';
 import { N as EN, t } from '/shared/names.js';
 import { L } from './i18n.js';
-import { N, say, low, logParts, goodsOf, term } from './say.js';
+import { N, say, low, logParts, goodsOf, part, term } from './say.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
 import { openRules, togglePoints, openMenu } from './modals.js';
@@ -181,8 +181,9 @@ export function mountGame(rootEl, { send, toast }) {
       const name = (n) => { const i = V.players.findIndex((p) => p.name === n); return i < 0 ? esc(n) : `<b class="pn" style="--pc:${esc(pcol(i))}">${esc(n)}</b>`; };
       const show = { who: pre || name(own.vals.who ?? ''), other: name(own.vals.other ?? '') };
       for (const k of ['cards', 'cards2']) if (own.vals[k]) show[k] = goodsOf(own.vals[k]).map(([r, n]) => chip(r, n)).join(' ') || '0';
-      for (const k of ['terrain', 'res', 'card']) if (own.vals[k]) show[k] = esc(term(own.vals[k]));
-      body = L(own.key, { ...own.vals, game: EN('game'), ...show }).replace(/>([.,;:!?\u3002\uff0c\uff01])/g, '>\u2060$1'); // no line break before the period
+      for (const k in own.vals) if (!(k in show)) show[k] = esc(part(k, own.vals[k]));
+      if (own.vals.names) show.names = own.vals.names.split(', ').map(name).join(', ');
+      body = L(own.key, { game: EN('game'), ...show }).replace(/>([.,;:!?\u3002\uff0c\uff01])/g, '>\u2060$1'); // no line break before the period
       pre = ''; text = '';
     }
     tok.lastIndex = 0;
@@ -242,7 +243,7 @@ export function mountGame(rootEl, { send, toast }) {
       const hasA = k => aw[k] === i;
       const st = (ic, val, tip, cls = '') => `<span class="st ${cls}" title="${esc(tip)}">${ic}<b>${esc(val)}</b></span>`;
       const tg = p.tags || [], imp = tg.filter(g => IMP[g.icon]), prog = tg.find(g => g.icon === 'progress');
-      const impHtml = imp.length ? `<span class="imp" title="${esc(imp.map(g => `${say(g.hint)}: ${g.value}`).join(', '))}" aria-label="${esc(imp.map(g => `${say(g.hint)} ${g.value}`).join(', '))}">${imp.map(g => `<i style="--c:${IMP[g.icon]}">${[1, 2, 3, 4, 5].map(k => `<u class="${k <= g.value ? 'on' : ''}"></u>`).join('')}</i>`).join('')}</span>` : '';
+      const impHtml = imp.length ? `<span class="imp" title="${esc(imp.map(g => `${term(g.hint)}: ${g.value}`).join(', '))}" aria-label="${esc(imp.map(g => `${term(g.hint)} ${g.value}`).join(', '))}">${imp.map(g => `<i style="--c:${IMP[g.icon]}">${[1, 2, 3, 4, 5].map(k => `<u class="${k <= g.value ? 'on' : ''}"></u>`).join('')}</i>`).join('')}</span>` : '';
       const chipTag = g => {
         if (g.icon === 'knight' && /\//.test(String(g.value))) { const [a, b] = String(g.value).split('/'); return st(iconFor('knight', 16), a, `${say(g.hint || '')} (${a}/${b})`); }
         return st(iconFor(g.icon, 16), g.value, say(g.hint || ''));
@@ -501,7 +502,7 @@ export function mountGame(rootEl, { send, toast }) {
       'raids.move': ['knight'], 'knights.wall': ['wall', nn('wall', 'Wall'), () => U('wall')], 'knights.improve': ['improve', L('Improve'), () => U('improve')],
       'rivers.bridge': ['bridge', nn('bridge', 'Bridge'), () => G('bridge')],
       'rivers.buyGold': ['gold', nn('goldCoin', 'Gold'), () => G('coins')], 'rivers.exchange': ['gold'], 'raids.sell': ['gold'], 'raids.gold': ['gold'], 'wagons.goldRes': ['gold'], 'explorers.buy': ['gold'], 'explorers.sell': ['gold'],
-      'raids.buy': ['acard', nn('devCard', 'Action card'), () => uiIcon('devCard', 34)], 'wagons.buy': ['acard'],
+      'raids.buy': ['acard', nn('devCardShort', 'Action card'), () => uiIcon('devCard', 34)], 'wagons.buy': ['acard'],
       'wagons.move': ['wagon', nn('wagon', 'Wagon'), () => G('wagon')], 'wagons.upgrade': ['upgrade', L('Upgrade'), () => G('tools')], 'wagons.drive': ['drive', L('Drive off'), () => G('barbarian')],
       'explorers.buildShip': ['eship', nn('ship', 'Ship'), () => U('ship')], 'explorers.buildSettler': ['settler', nn('settler', 'Settler'), () => U('settlement')], 'explorers.buildCrew': ['crew', nn('crew', 'Crew'), () => U('soldier')], 'explorers.harbor': ['harbor', nn('harbor', 'Harbor'), () => U('anchor')],
       'events.repair': ['repair', L('Repair'), () => U('road')],

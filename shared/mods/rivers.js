@@ -77,7 +77,7 @@ export default {
               t(`You can have ${MAX_BRIDGES} at most.`),
               t('It counts as {a:road} for every rule, including {longestRoad}.')] },
           ] },
-        { title: '{goldCoin}', g: 'gi:coins', intro: t('{goldCoin} are tokens, not cards. They cannot be stolen.'),
+        { title: '{goldCoin}', g: 'gi:coins', intro: t('{goldCoin} comes as tokens, not cards. It cannot be stolen.'),
           items: [
             { g: ['piece:settlement', 'gi:river'], name: t('Settle by {a:river}'), tag: '+1 {goldCoin}', text: t('Build {a:settlement} touching {a:river} hex. Upgrading to {a:city} gives nothing.') },
             { g: ['road', 'gi:river'], name: t('{road} by {a:river}'), tag: '+1', text: t('Build {a:road} along {a:river} hex.') },

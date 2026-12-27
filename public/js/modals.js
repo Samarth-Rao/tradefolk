@@ -1,7 +1,7 @@
 // Rules modal, points popover and dropdown menu. CSS is injected once.
-import { N, t } from '/shared/names.js';
+import { N } from '/shared/names.js';
 import { L } from './i18n.js';
-import { N as TN, say } from './say.js';
+import { N as TN, say, rule } from './say.js';
 import { VARIANTS } from '/shared/constants.js';
 import { MODULE_LIST } from '/shared/mods/index.js';
 import { rulebookTabs, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
@@ -57,8 +57,8 @@ export function openRules(V, startTab) {
     const [, , pages, ctx] = all.find((x) => x[0] === tab);
     if (sec >= pages.length) sec = 0;
     const pg = pages[sec] || {};
-    back.innerHTML = `<div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-h" tabindex="-1"><div class="mdl-top"><div class="mdl-tabs">${all.map(([id, l]) => `<button class="mdl-tab${id === tab ? ' on' : ''}" data-tab="${esc(id)}">${esc(l)}</button>`).join('')}</div><button class="mdl-x" aria-label="${L('Close')}" title="${L('Close')}">${ic('close', 22) || '&times;'}</button></div>
-    <div class="mdl-body"><nav class="mdl-nav">${pages.map((p, k) => `<button data-sec="${k}" class="${k === sec ? 'on' : ''}">${glyph(p.g, 22)}<span>${esc(t(p.title))}</span></button>`).join('')}</nav><div class="mdl-main"><h3 id="mdl-h">${glyph(pg.g, 30)} ${esc(t(pg.title || ''))}</h3>${renderPage(pg, ctx)}<p class="mdl-credit">Some symbols: game-icons.net (Lorc, Delapouite, Sbed, Faithtoken), CC BY 3.0.</p></div></div></div>`;
+    back.innerHTML = `<div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-h" tabindex="-1"><div class="mdl-top"><div class="mdl-tabs">${all.map(([id, l]) => `<button class="mdl-tab${id === tab ? ' on' : ''}" data-tab="${esc(id)}">${esc(rule(l))}</button>`).join('')}</div><button class="mdl-x" aria-label="${L('Close')}" title="${L('Close')}">${ic('close', 22) || '&times;'}</button></div>
+    <div class="mdl-body"><nav class="mdl-nav">${pages.map((p, k) => `<button data-sec="${k}" class="${k === sec ? 'on' : ''}">${glyph(p.g, 22)}<span>${esc(rule(p.title))}</span></button>`).join('')}</nav><div class="mdl-main"><h3 id="mdl-h">${glyph(pg.g, 30)} ${esc(rule(pg.title || ''))}</h3>${renderPage(pg, ctx)}<p class="mdl-credit">${L('Some symbols:')} game-icons.net (Lorc, Delapouite, Sbed, Faithtoken), CC BY 3.0.</p></div></div></div>`;
   };
   // Keep the open tab in view in the tab strip (it scrolls sideways when every expansion is listed).
   const showTab = () => { const strip = back.querySelector('.mdl-tabs'), on = back.querySelector('.mdl-tab.on'); if (strip && on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - 40); };
@@ -97,7 +97,7 @@ export function togglePoints(anchor, V) {
   const v = V.config.variants || {}, m = V.config.modules;
   const row = (i, l, n) => `<div class="r">${ic(i, 18)}<span>${esc(l)}</span><em>+${n}</em></div>`;
   const rows = modulePoints(V);
-  const extra = rows.map((r) => `<div class="r">${glyph(r.g, 20)}<span>${esc(say(r.label))}</span><em>${esc(r.vp)}</em></div>`).join('') +
+  const extra = rows.map((r) => `<div class="r">${glyph(r.g, 20)}<span>${esc(say(r.label))}</span><em>${esc(rule(r.vp))}</em></div>`).join('') +
     MODULE_LIST.filter((i) => m[i.id] && i.vp != null && typeof i.points !== 'function').map((i) => `<div class="x"><b>${esc(L(N(i.id)))}</b>: ${esc(say(i.text || ''))}</div>`).join('');
   const pop = document.createElement('div'); pop.className = 'pts';
   pop.innerHTML = `<b class="h">${esc(L('Reach {n} {vp} to win', { n: V.vpTarget }))}</b>${row('settlement', TN('settlement'), 1)}${row('city', TN('city'), 2)}${V.devEnabled !== false ? row('vpCard', TN('victoryPoint'), 1) : ''}${row('longestRoad', TN('longestRoad'), 2)}${V.devEnabled !== false ? row('soldier', TN('largestArmy'), 2) : ''}${v.harbormaster ? row('ship', TN('harbormaster'), 2) : ''}${extra}`;

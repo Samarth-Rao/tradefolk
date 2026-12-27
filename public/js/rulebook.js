@@ -7,11 +7,15 @@ import { TIMER_PRESETS } from '/shared/timers.js';
 import { MODULE_LIST } from '/shared/mods/index.js';
 import { glyph, GLYPH_CSS } from './glyph.js';
 import { card } from './cards.js';
+import { rule } from './say.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const T = (s) => esc(t(String(s ?? '')));
+const T = (s) => esc(rule(String(s ?? '')));
 const countCol = (n) => (n <= 4 ? 0 : n <= 6 ? 1 : 2);
 const COUNT_HEAD = ['2-4', '5-6', '7-8'];
+const BIG_NOTE = '5-6 players follow the official 5-6 player rules. 7-8 players are our own extension, grown the same way.';
+/** Texts of renderPage itself, for the translations. */
+export const PAGE_TEXTS = [...COUNT_HEAD.map((x) => `${x} players`), 'your table', 'Base game', 'Now', BIG_NOTE];
 
 const costCards = (cost) => `<span class="hp-cost">${Object.entries(cost || {}).flatMap(([r, k]) => Array(k).fill(r)).map((r) => card(r, { w: 18, h: 25 })).join('')}</span>`;
 
@@ -20,7 +24,7 @@ export function renderPage(pg, ctx) {
   let h = '';
   if (pg.intro) h += `<p class="hp-intro">${T(pg.intro)}</p>`;
   if (pg.changes && pg.changes.length) {
-    h += `<table class="hp-chg"><thead><tr><th></th><th>${esc(ctx.before || 'Base game')}</th><th></th><th>${esc(ctx.after || 'Now')}</th></tr></thead><tbody>` +
+    h += `<table class="hp-chg"><thead><tr><th></th><th>${T(ctx.before || 'Base game')}</th><th></th><th>${T(ctx.after || 'Now')}</th></tr></thead><tbody>` +
       pg.changes.map(([g, label, from, to]) => `<tr><td class="hp-lab">${glyph(g, 30)}<b>${T(label)}</b></td><td class="hp-from">${T(from)}</td><td class="hp-arr">\u2192</td><td class="hp-to">${T(to)}</td></tr>`).join('') + '</tbody></table>';
   }
   if (pg.items && pg.items.length) {
@@ -33,9 +37,9 @@ export function renderPage(pg, ctx) {
   if (pg.table) {
     const tb = pg.table, hi = tb.byCount ? countCol(ctx.n) : -1;
     const head = tb.byCount ? COUNT_HEAD : tb.head || [];
-    h += `<table class="hp-tab"><thead><tr><th>${T(tb.title || '')}</th>${head.map((x, i) => `<th class="${i === hi ? 'hi' : ''}">${T(x)} ${tb.byCount ? 'players' : ''}${i === hi ? '<small>your table</small>' : ''}</th>`).join('')}</tr></thead><tbody>` +
+    h += `<table class="hp-tab"><thead><tr><th>${T(tb.title || '')}</th>${head.map((x, i) => `<th class="${i === hi ? 'hi' : ''}">${T(tb.byCount ? `${x} players` : x)}${i === hi ? `<small>${T('your table')}</small>` : ''}</th>`).join('')}</tr></thead><tbody>` +
       tb.rows.map((r) => `<tr><td class="hp-lab">${r.g ? glyph(r.g, 26) : ''}<span>${T(r.label)}</span></td>${r.v.map((x, i) => `<td class="${i === hi ? 'hi' : ''}">${T(x)}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
-    if (tb.byCount) h += `<p class="hp-note">5-6 players follow the official 5-6 player rules. 7-8 players are our own extension, grown the same way.</p>`;
+    if (tb.byCount) h += `<p class="hp-note">${T(BIG_NOTE)}</p>`;
   }
   if (pg.note) h += `<p class="hp-note">${T(pg.note)}</p>`;
   return h;
@@ -190,8 +194,8 @@ export function rulebookTabs(V) {
   for (const i of MODULE_LIST.filter((x) => m[x.id])) {
     let pages = [];
     try { pages = typeof i.help === 'function' ? i.help(ctx) || [] : []; } catch (e) { console.warn('help failed for', i.id, e); }
-    if (!pages.length) pages = [{ title: N(i.id), g: 'ui:info', intro: i.text || '' }];
-    tabs.push([i.id, N(i.id), pages, { n, before: 'Base game', after: `With ${N(i.id)}` }]);
+    if (!pages.length) pages = [{ title: `{${i.id}}`, g: 'ui:info', intro: i.text || '' }];
+    tabs.push([i.id, `{${i.id}}`, pages, { n, before: 'Base game', after: `With {${i.id}}` }]);
   }
   tabs.push(['vars', 'Variants', varPages(V), { n }], ['timers', 'Timers', timerPages(V), { n }]);
   return tabs;
@@ -221,5 +225,10 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-to{font-weight:bold}
 .hp-tab th.hi,.hp-tab td.hi{background:#fff3cf;font-weight:bold}
 .hp-tab th small{display:block;font-weight:normal;color:#8f4e0e}
+.hp-tx{min-width:0;overflow-wrap:break-word;hyphens:auto}
+@media(max-width:640px){.hp-chg tr,.hp-tab tr{display:flex;flex-wrap:wrap;border-top:1px solid #dccaa0}.hp-chg thead tr,.hp-tab thead tr{border-top:0;background:#e8dfc4}
+.hp-chg td,.hp-tab td,.hp-chg th,.hp-tab th{flex:1 1 0;min-width:0;border-top:0;overflow-wrap:break-word;hyphens:auto}
+.hp-chg tr>:first-child,.hp-tab tr>:first-child{flex:0 0 100%;box-sizing:border-box}.hp-chg td.hp-lab,.hp-tab td.hp-lab{padding-bottom:0}.hp-chg th:empty:first-child,.hp-tab th:empty:first-child{display:none}
+.hp-chg td.hp-arr,.hp-chg th:nth-child(3){flex:0 0 18px;padding-left:0;padding-right:0}}
 .hp-note{font-size:.82rem;opacity:.75;margin-top:8px!important}
 `;

@@ -219,7 +219,7 @@ export default {
           items: [
             { g: 'res:gold', name: 'Sell cards', text: 'Trade cards of one type for 1 {goldCoin} at your bank rate (4:1, 3:1 or 2:1). Any number of times.' },
             { g: 'res:gold', name: 'Buy', text: 'Trade 2 {goldCoin+s} for 1 resource you pick. Twice per turn.' },
-            { g: 'res:gold', name: 'Earn', text: 'Win a fight tie, play {treason}, or lose {a:raidKnight} after a win.' },
+            { g: 'res:gold', name: 'Earn', text: 'Lose the roll for a tied fight, play {treason}, or lose {a:raidKnight} after a win.' },
           ] },
         { title: 'The 7', g: 'die:red:1',
           intro: 'The {robber} is gone.',

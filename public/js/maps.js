@@ -1,7 +1,8 @@
 // Map maker: build a map with the generator, tweak it by hand, then print it or play it.
 import { MAP_OPTIONS, normalizeOptions, generateMap, encodeMap, decodeMap, layoutToGen, mapStats, needsShips, TERRAINS, NUMBERS, HARBOR_TYPES, PRODUCING } from '/shared/mapgen.js';
 import { buildBoard } from '/shared/hex.js';
-import { N, t } from '/shared/names.js';
+import { L } from './i18n.js';
+import { N, say } from './say.js';
 import { createBoard, layTiles } from './board.js';
 import { glyph, GLYPH_CSS } from './glyph.js';
 import { card, RES_COLORS } from './cards.js';
@@ -118,7 +119,7 @@ export function mapsView() {
   const qs = new URLSearchParams(location.search);
   let opts = normalizeOptions(load(OPT_KEY, {}));
   // sel / swapFrom: the picked hex as 'q,r'. Board hex ids change when the layout changes, coordinates do not.
-  let L = null, edited = false, tool = null, sel = null, swapFrom = null, board = null, view = null, code = '';
+  let plan = null, edited = false, tool = null, sel = null, swapFrom = null, board = null, view = null, code = '';
 
   const left = el('div', { class: 'panel mp-left' });
   const seedBox = el('div', {});   // Map number control, filled by buildControls, shown under Map file
@@ -130,7 +131,7 @@ export function mapsView() {
   const right = el('div', {});
   const saved = el('div', {});
   const playSeg = el('div', { class: 'seg' });
-  const nameIn = el('input', { placeholder: 'Your name', maxLength: 20, value: localStorage.getItem('hx_name') || '', 'aria-label': 'Your name' });
+  const nameIn = el('input', { placeholder: L('Your name'), maxLength: 20, value: localStorage.getItem('hx_name') || '', 'aria-label': L('Your name') });
   const toast = (m) => { const x = document.querySelector('#toast'); x.textContent = m; x.classList.add('show'); setTimeout(() => x.classList.remove('show'), 2200); };
   const saveOpts = () => localStorage.setItem(OPT_KEY, JSON.stringify(opts));
 
@@ -141,31 +142,31 @@ export function mapsView() {
     if (opts.resources === 'custom' && !opts.counts) opts.counts = { ...DEF_COUNTS };
     let m = null;
     try { m = generateMap(opts); } catch (e) { console.error(e); }
-    if (!m) { toast('This setup cannot make a map.'); return; }
-    L = { v: 1, players: m.players, tiles: m.tiles, harbors: m.harbors };
+    if (!m) { toast(L('This setup cannot make a map.')); return; }
+    plan = { v: 1, players: m.players, tiles: m.tiles, harbors: m.harbors };
     if (m.opts && m.opts.seed != null) opts.seed = m.opts.seed;
     edited = false; tool = null; sel = null; swapFrom = null;
     saveOpts(); draw(); buildControls();
   }
   function setLayout(next, ed = true) {
-    if (!layoutToGen(next)) { toast('A map needs at least 7 land tiles.'); return false; }
-    L = next; edited = ed; draw(); return true;
+    if (!layoutToGen(next)) { toast(L('A map needs at least 7 land tiles.')); return false; }
+    plan = next; edited = ed; draw(); return true;
   }
   // A map from a code or the saved list: start fresh, nothing picked.
-  function openLayout(next) { L = next; edited = true; tool = null; sel = null; swapFrom = null; draw(); }
+  function openLayout(next) { plan = next; edited = true; tool = null; sel = null; swapFrom = null; draw(); }
 
   // ---- drawing ----
   function draw() {
-    const gen = layoutToGen(L);
+    const gen = layoutToGen(plan);
     if (!gen) return;
-    code = encodeMap(L) || '';
+    code = encodeMap(plan) || '';
     const b = buildBoard(gen.tiles, gen.harbors.map((h) => ({ q: h.q, r: h.r, side: h.side, type: h.type })));
-    const water = needsShips(L) || L.tiles.some((x) => x.t === 'sea');
+    const water = needsShips(plan) || plan.tiles.some((x) => x.t === 'sea');
     view = { board: b, config: { modules: water ? { seafarers: true } : {} }, players: [], roads: {}, ships: {}, buildings: {}, pieces: [] };
     board && board.destroy(); boardBox.replaceChildren();
     board = createBoard(boardBox, { frame: true, gestures: false, onClick: (c) => c.type === 'hex' && clickHex(c.id) });
     board.render(view, { hexes: b.hexes.map((h) => h.id) });
-    flag.textContent = edited ? 'Edited by hand' : '';
+    flag.textContent = edited ? L('Edited by hand') : '';
     drawSel(); drawStats();
   }
   // Picking a hex only changes the highlight and the palette, so the board (and its zoom) stays as it is.
@@ -175,7 +176,7 @@ export function mapsView() {
   }
   const keyOf = (h) => h.q + ',' + h.r;
   const hexAt = (k) => (k == null ? null : view.board.hexes.find((h) => keyOf(h) === k));
-  const tileAt = (h) => L.tiles.find((x) => x.q === h.q && x.r === h.r);
+  const tileAt = (h) => plan.tiles.find((x) => x.q === h.q && x.r === h.r);
 
   // ---- editing ----
   function clickHex(id) {
@@ -187,10 +188,10 @@ export function mapsView() {
         const ta = tileAt(a) || { q: a.q, r: a.r, t: 'sea' }, tb = tileAt(c) || { q: c.q, r: c.r, t: 'sea' };
         const keep = (x) => ({ t: x.t, n: x.n, home: x.home });
         const A = keep(ta), B = keep(tb);
-        const tiles = L.tiles.filter((x) => x !== ta && x !== tb);
+        const tiles = plan.tiles.filter((x) => x !== ta && x !== tb);
         for (const [pos, v] of [[ta, B], [tb, A]]) { const o = { q: pos.q, r: pos.r, t: v.t }; if (v.n) o.n = v.n; if (v.home) o.home = true; tiles.push(o); }
         swapFrom = null;
-        if (!setLayout({ ...L, tiles })) drawSel();
+        if (!setLayout({ ...plan, tiles })) drawSel();
         return;
       }
       swapFrom = null; return drawSel();
@@ -203,9 +204,9 @@ export function mapsView() {
     const nt = { q: h.q, r: h.r, t: change.t || cur.t };
     if (cur.home) nt.home = true;
     if (PRODUCING.includes(nt.t)) nt.n = change.n || cur.n || 9;
-    const tiles = L.tiles.filter((x) => x !== cur);
+    const tiles = plan.tiles.filter((x) => x !== cur);
     if (!(nt.t === 'sea' && !tileAt(h))) tiles.push(nt);
-    if (!setLayout({ ...L, tiles })) drawSel();
+    if (!setLayout({ ...plan, tiles })) drawSel();
   }
   boardBox.addEventListener('click', (e) => {
     const svg = boardBox.querySelector('svg'); if (!svg || !view) return;
@@ -221,22 +222,22 @@ export function mapsView() {
         const he = view.board.edges[hb.edge], hx = view.board.hexes[he.hexes.find((i) => view.board.hexes[i].terrain !== 'sea')];
         const side = hx.sides.indexOf(hb.edge);
         const next = HARBOR_TYPES[(HARBOR_TYPES.indexOf(hb.type) + 1) % HARBOR_TYPES.length];
-        const harbors = L.harbors.map((q) => (q.q === hx.q && q.r === hx.r && q.side === side ? { ...q, type: next } : q));
-        setLayout({ ...L, harbors });
+        const harbors = plan.harbors.map((q) => (q.q === hx.q && q.r === hx.r && q.side === side ? { ...q, type: next } : q));
+        setLayout({ ...plan, harbors });
         return;
       }
     }
   }, true);
 
   function drawPalette() {
-    if (swapBtn) { const on = tool === 'swap'; swapBtn.textContent = on ? 'Stop swapping' : 'Swap two tiles'; swapBtn.classList.toggle('on', on); swapBtn.setAttribute('aria-pressed', String(on)); }
+    if (swapBtn) { const on = tool === 'swap'; swapBtn.textContent = on ? L('Stop swapping') : L('Swap two tiles'); swapBtn.classList.toggle('on', on); swapBtn.setAttribute('aria-pressed', String(on)); }
     pal.replaceChildren();
     const on = tool === 'swap' || (tool === 'edit' && hexAt(sel));
     pal.hidden = !on;
     if (!on) return;
     const b = (inner, on, fn, title) => el('button', { class: 'pb' + (typeof inner === 'string' ? ' sw' : '') + (on ? ' on' : ''), onclick: fn, title: title || '', type: 'button' }, inner);
-    const done = b('Done', false, () => { tool = null; sel = null; swapFrom = null; drawSel(); });
-    if (tool === 'swap') { pal.append(el('span', { class: 'mp-palh' }, swapFrom ? 'Now click the tile to swap with.' : 'Click a tile to swap.'), done); return; }
+    const done = b(L('Done'), false, () => { tool = null; sel = null; swapFrom = null; drawSel(); });
+    if (tool === 'swap') { pal.append(el('span', { class: 'mp-palh' }, swapFrom ? L('Now click the tile to swap with.') : L('Click a tile to swap.')), done); return; }
     const h = hexAt(sel);
     const cur = tileAt(h) || { t: 'sea' };
     for (const k of TERRAINS) pal.append(b(el('span', { html: glyph('tile:' + k, 28) }), cur.t === k, () => applyTile({ t: k }), N(k)));
@@ -246,33 +247,33 @@ export function mapsView() {
 
   // ---- stats ----
   function drawStats() {
-    const s = mapStats(L); right.replaceChildren();
+    const s = mapStats(plan); right.replaceChildren();
     if (!s) return;
     const rs = ['wood', 'brick', 'wool', 'grain', 'stone'].concat(s.pips.gold ? ['gold'] : []);
     const max = Math.max(1, ...rs.map((r) => s.pips[r] || 0));
-    right.append(el('h3', {}, 'Dots per resource'), el('div', { class: 'mp-hint' }, 'Dots show how often a number rolls. More dots, more income.'), el('div', { class: 'mp-bars' }, rs.map((r) => el('div', { class: 'mp-bar-r' },
+    right.append(el('h3', {}, L('Dots per resource')), el('div', { class: 'mp-hint' }, L('Dots show how often a number rolls. More dots, more income.')), el('div', { class: 'mp-bars' }, rs.map((r) => el('div', { class: 'mp-bar-r' },
       el('span', { html: card(r, { w: 22, h: 30 }) }),
       el('i', { style: `width:${Math.max(2, (s.pips[r] || 0) / max * 100)}%;background:${RES_COLORS[r].bg}` }),
       el('b', {}, s.pips[r] || 0)))));
-    right.append(el('div', { class: 'mp-fact', style: 'margin-top:8px' }, el('span', {}, 'Strongest corner'), el('b', {}, s.bestSpot + ' dots')),
-      el('div', { class: 'mp-fact' }, el('span', { title: 'How evenly income is shared between players' }, 'Fairness (even start)'), el('b', {}, s.fairness + '%')),
-      el('div', { class: 'mp-fact' }, el('span', {}, 'Islands'), el('b', {}, s.islands)));
+    right.append(el('div', { class: 'mp-fact', style: 'margin-top:8px' }, el('span', {}, L('Strongest corner')), el('b', {}, L('{n} dots', { n: s.bestSpot }))),
+      el('div', { class: 'mp-fact' }, el('span', { title: L('How evenly income is shared between players') }, L('Fairness (even start)')), el('b', {}, s.fairness + '%')),
+      el('div', { class: 'mp-fact' }, el('span', {}, L('Islands')), el('b', {}, s.islands)));
     const chk = (label, items) => [el('h3', {}, label), el('div', { class: 'mp-chk' }, items)];
-    right.append(...chk('Tiles', TERRAINS.filter((k) => s.byTerrain[k]).map((k) => el('span', { html: glyph('tile:' + k, 24) + '<b>' + s.byTerrain[k] + '</b><small class="mp-stat-lab">' + N(k) + '</small>' }))));
-    right.append(...chk('How many of each number', NUMBERS.filter((n) => s.tokens[n]).map((n) => el('span', { html: glyph('token:' + n, 24) + '<b>' + s.tokens[n] + '</b>' }))));
-    right.append(...chk(t('{harbor+s}'), HARBOR_TYPES.filter((k) => s.harbors[k]).map((k) => el('span', { html: glyph('harbor:' + k, 26) + '<b>' + s.harbors[k] + '</b><small class="mp-stat-lab">' + (k === 'any' ? '3:1' : N(k)) + '</small>' }))));
+    right.append(...chk(L('Tiles'), TERRAINS.filter((k) => s.byTerrain[k]).map((k) => el('span', { html: glyph('tile:' + k, 24) + '<b>' + s.byTerrain[k] + '</b><small class="mp-stat-lab">' + N(k) + '</small>' }))));
+    right.append(...chk(L('How many of each number'), NUMBERS.filter((n) => s.tokens[n]).map((n) => el('span', { html: glyph('token:' + n, 24) + '<b>' + s.tokens[n] + '</b>' }))));
+    right.append(...chk(L('#harbor+', {}), HARBOR_TYPES.filter((k) => s.harbors[k]).map((k) => el('span', { html: glyph('harbor:' + k, 26) + '<b>' + s.harbors[k] + '</b><small class="mp-stat-lab">' + (k === 'any' ? '3:1' : N(k)) + '</small>' }))));
   }
 
   // ---- controls ----
   const HINTS = {
-    numbers: 'Balanced keeps strong numbers apart.',
-    maxSpot: 'Caps how strong one corner can be. A corner scores 1 to 5 per tile by its number, and 6 and 8 score highest. Off means no cap.',
-    fairPips: 'Gives every resource about the same chance to be rolled.',
-    seed: 'The same number always gives the same map. Leave empty for a new one each time.',
+    numbers: L('Balanced keeps strong numbers apart.'),
+    maxSpot: L('Caps how strong one corner can be. A corner scores 1 to 5 per tile by its number, and 6 and 8 score highest. Off means no cap.'),
+    fairPips: L('Gives every resource about the same chance to be rolled.'),
+    seed: L('The same number always gives the same map. Leave empty for a new one each time.'),
   };
   const SEA = ['islands', 'archipelago', 'twin', 'ring'];
   const D = Object.fromEntries(MAP_OPTIONS.map((d) => [d.id, d]));
-  const LABEL = { maxSpot: 'Strongest corner limit', seed: 'Map number', resources: 'Tile mix' };
+  const LABEL = { maxSpot: L('Strongest corner limit'), seed: L('Map number'), resources: L('Tile mix') };
   // "Only tiles from the box" picks the box that fits the player count and the map.
   const boxKit = (o) => (SEA.includes(o.shape) || (o.gold || 0) > 0 ? (o.players > 4 ? 'seafarers56' : 'seafarers') : (o.players > 4 ? 'base56' : 'base'));
   let openExtra = false, openSea = false;
@@ -287,7 +288,7 @@ export function mapsView() {
     playSeg.replaceChildren(...[['3-4', 4], ['5-6', 6], ['7-8', 8]].map(([l, v]) => el('button', { type: 'button', class: 'seg-b' + (grp === v ? ' on' : ''), onclick: () => set('players', v) }, l)));
     // One control for one option. extra: { label, choices, value, pick } to show a subset or map a value.
     const ctl = (id, extra = {}) => {
-      const d = { ...D[id], ...extra }, label = extra.label || LABEL[id] || t(d.label), cur = 'value' in extra ? extra.value : opts[id];
+      const d = { ...D[id], ...extra }, label = extra.label || LABEL[id] || L(d.label), cur = 'value' in extra ? extra.value : opts[id];
       const pick = extra.pick || ((v) => set(id, v));
       const tip = HINTS[id] || extra.tip;
       const lab = () => el('span', tip ? { class: 'mp-lab', title: tip } : { class: 'mp-lab' }, tip ? el('span', { class: 'mp-tt' }, label) : label);
@@ -295,14 +296,14 @@ export function mapsView() {
       if (d.type === 'bool') node = el('label', tip ? { class: 'mp-tog', title: tip } : { class: 'mp-tog' }, tip ? el('span', { class: 'mp-tt' }, label) : label, el('input', { type: 'checkbox', checked: !!cur, onchange: (e) => pick(e.target.checked) }));
       else if (d.type === 'choice') {
         const keys = Object.keys(d.choices);
-        const c = keys.map((k) => t(d.choices[k])).join('').length > 22 ? el('select', { onchange: (e) => pick(e.target.value) }, keys.map((k) => el('option', { value: k, selected: cur === k }, t(d.choices[k]))))
-          : el('div', { class: 'seg' }, keys.map((k) => el('button', { type: 'button', class: 'seg-b' + (cur === k ? ' on' : ''), onclick: () => pick(k) }, t(d.choices[k]))));
+        const c = keys.map((k) => L(d.choices[k])).join('').length > 22 ? el('select', { onchange: (e) => pick(e.target.value) }, keys.map((k) => el('option', { value: k, selected: cur === k }, L(d.choices[k]))))
+          : el('div', { class: 'seg' }, keys.map((k) => el('button', { type: 'button', class: 'seg-b' + (cur === k ? ' on' : ''), onclick: () => pick(k) }, L(d.choices[k]))));
         node = el('div', { class: 'mp-row' }, lab(), c);
       } else if (d.type === 'int') {
         // The number changes at once; the map is rebuilt once the presses stop, so fast clicking stays smooth.
         const ladder = extra.ladder || null;
         let val = cur, timer = 0;
-        const shown = (v) => (v == null ? 'Auto' : ladder && v === ladder[0] && extra.off ? extra.off : String(v));
+        const shown = (v) => (v == null ? L('Auto') : ladder && v === ladder[0] && extra.off ? extra.off : String(v));
         const next = (v, dl) => {
           if (ladder) {
             const i = ladder.findIndex((x) => x >= (v ?? ladder[0]));
@@ -312,8 +313,8 @@ export function mapsView() {
           return v == null ? (dl > 0 ? d.min : null) : v + dl < d.min ? (d.def == null ? null : d.min) : Math.min(d.max, v + dl);
         };
         const num = el('b', { 'aria-live': 'polite' }, shown(val));
-        const minus = el('button', { type: 'button', class: 'btn small', 'aria-label': 'Fewer', onclick: () => step(-1) }, '-');
-        const plus = el('button', { type: 'button', class: 'btn small', 'aria-label': 'More', onclick: () => step(1) }, '+');
+        const minus = el('button', { type: 'button', class: 'btn small', 'aria-label': L('Fewer'), onclick: () => step(-1) }, '-');
+        const plus = el('button', { type: 'button', class: 'btn small', 'aria-label': L('More'), onclick: () => step(1) }, '+');
         const sync = () => {
           num.textContent = shown(val);
           minus.disabled = ladder ? val === ladder[0] : val == null || (d.def != null && val <= d.min);
@@ -327,7 +328,7 @@ export function mapsView() {
         node = el('div', { class: 'mp-row col' }, lab(), el('div', { class: 'mp-grid' }, d.keys.map((k) =>
           el('label', {}, el('span', { html: glyph('tile:' + k, 22) }), el('input', { type: 'number', min: 0, max: 20, value: c[k] ?? 0, 'aria-label': N(k), onchange: (e) => set('counts', { ...c, [k]: +e.target.value }) })))));
       } else if (d.type === 'seed') {
-        const inp = el('input', { type: 'number', min: 0, placeholder: 'Random', value: opts.seed ?? '', 'aria-label': 'Map number', onchange: (e) => { opts.seed = e.target.value === '' ? null : +e.target.value; regen(); } });
+        const inp = el('input', { type: 'number', min: 0, placeholder: L('Random'), value: opts.seed ?? '', 'aria-label': L('Map number'), onchange: (e) => { opts.seed = e.target.value === '' ? null : +e.target.value; regen(); } });
         node = el('div', { class: 'mp-row' }, lab(), el('div', { class: 'mp-seed' }, inp));
       }
       return node;
@@ -339,47 +340,47 @@ export function mapsView() {
       return d;
     };
     const sea = SEA.includes(opts.shape);
-    const box = opts.players <= 6 ? el('label', { class: 'mp-tog', title: 'Use no more tiles than one box has, so you can build it on the table.' },
-      el('span', { class: 'mp-tt' }, 'Only tiles from the box'), el('input', { type: 'checkbox', checked: opts.kit !== 'any', onchange: (e) => set('kit', e.target.checked ? boxKit(opts) : 'any') })) : null;
+    const box = opts.players <= 6 ? el('label', { class: 'mp-tog', title: L('Use no more tiles than one box has, so you can build it on the table.') },
+      el('span', { class: 'mp-tt' }, L('Only tiles from the box')), el('input', { type: 'checkbox', checked: opts.kit !== 'any', onchange: (e) => set('kit', e.target.checked ? boxKit(opts) : 'any') })) : null;
     seedBox.replaceChildren(ctl('seed'));
     left.append(...[
       ctl('shape', { choices: { classic: D.shape.choices.classic, continent: D.shape.choices.continent }, value: sea ? null : opts.shape }),
       ctl('desert'),
-      head('Number tokens'), ctl('numbers'), ctl('no68'), ctl('noSame'), ctl('spread'), ctl('fairPips'), ctl('maxSpot', { ladder: [0, 10, 11, 12, 13, 14, 15], off: 'Off' }),
+      head(L('Number tokens')), ctl('numbers'), ctl('no68'), ctl('noSame'), ctl('spread'), ctl('fairPips'), ctl('maxSpot', { ladder: [0, 10, 11, 12, 13, 14, 15], off: L('Off') }),
       ctl('harbors'),
-      drop(sea ? `${N('seafarers')} (${t(D.shape.choices[opts.shape])})` : N('seafarers'), openSea, (v) => { openSea = v; }, [
-        el('div', { class: 'mp-hint' }, 'Islands and the sea between them need ships to reach.'),
-        ctl('shape', { label: 'Islands', choices: { none: 'No islands', islands: D.shape.choices.islands, archipelago: D.shape.choices.archipelago, twin: D.shape.choices.twin, ring: D.shape.choices.ring },
+      drop(sea ? `${N('seafarers')} (${L(D.shape.choices[opts.shape])})` : N('seafarers'), openSea, (v) => { openSea = v; }, [
+        el('div', { class: 'mp-hint' }, L('Islands and the sea between them need ships to reach.')),
+        ctl('shape', { label: L('Islands'), choices: { none: L('No islands'), islands: D.shape.choices.islands, archipelago: D.shape.choices.archipelago, twin: D.shape.choices.twin, ring: D.shape.choices.ring },
           value: sea ? opts.shape : 'none', pick: (k) => set('shape', k === 'none' ? (sea ? 'classic' : opts.shape) : k) }),
         D.islands.show(opts) ? ctl('islands') : null,
         D.channel.show(opts) ? ctl('channel') : null,
         opts.resources !== 'custom' ? ctl('gold') : null]),
-      drop('Extra pieces', openExtra, (v) => { openExtra = v; }, [
-        el('div', { class: 'mp-hint' }, 'For when you own more tiles than one box.'),
-        box, ctl('size'), ctl('players', { label: 'Exact player count' }),
+      drop(L('Extra pieces'), openExtra, (v) => { openExtra = v; }, [
+        el('div', { class: 'mp-hint' }, L('For when you own more tiles than one box.')),
+        box, ctl('size'), ctl('players', { label: L('Exact player count') }),
         ctl('resources'), opts.resources === 'custom' ? ctl('counts') : null,
         opts.resources !== 'custom' ? ctl('deserts') : null,
         opts.harbors !== 'none' ? ctl('harborCount') : null]),
-      el('div', { class: 'mp-reset' }, el('button', { type: 'button', class: 'btn small', onclick: () => { opts = normalizeOptions({}); saveOpts(); regen(); } }, 'Reset to defaults'))].flat(Infinity).filter(Boolean));
+      el('div', { class: 'mp-reset' }, el('button', { type: 'button', class: 'btn small', onclick: () => { opts = normalizeOptions({}); saveOpts(); regen(); } }, L('Reset to defaults')))].flat(Infinity).filter(Boolean));
   }
 
   // ---- actions ----
-  const copy = async (s) => { try { await navigator.clipboard.writeText(s); toast('Copied.'); } catch { prompt('Map code', s); } };
+  const copy = async (s) => { try { await navigator.clipboard.writeText(s); toast(L('Copied.')); } catch { prompt(L('Map code'), s); } };
   function paste() {
-    const c = (prompt('Map code') || '').trim(); if (!c) return;
-    const m = decodeMap(c); if (!m) return toast('That code is not valid.');
+    const c = (prompt(L('Map code')) || '').trim(); if (!c) return;
+    const m = decodeMap(c); if (!m) return toast(L('That code is not valid.'));
     openLayout(m);
   }
   function drawSaved() {
     const list = load(SAVE_KEY, []);
-    saved.replaceChildren(el('h3', {}, 'My maps'), list.length ? list.map((m, i) => el('div', { class: 'mp-saved' },
+    saved.replaceChildren(el('h3', {}, L('My maps')), list.length ? list.map((m, i) => el('div', { class: 'mp-saved' },
       el('button', { class: 'btn small', onclick: () => { const d = decodeMap(m.code); if (d) openLayout(d); } }, m.name),
-      el('button', { class: 'btn small', 'aria-label': 'Delete', onclick: () => { list.splice(i, 1); localStorage.setItem(SAVE_KEY, JSON.stringify(list)); drawSaved(); } }, 'x'))) : el('p', { class: 'muted' }, 'Nothing saved yet. Press Save to keep this map.'));
+      el('button', { class: 'btn small', 'aria-label': L('Delete'), onclick: () => { list.splice(i, 1); localStorage.setItem(SAVE_KEY, JSON.stringify(list)); drawSaved(); } }, 'x'))) : el('p', { class: 'muted' }, L('Nothing saved yet. Press Save to keep this map.')));
   }
   function save() {
-    const name = (prompt('Name') || '').trim(); if (!name) return;
+    const name = (prompt(L('Name')) || '').trim(); if (!name) return;
     const list = load(SAVE_KEY, []); list.unshift({ name, code, date: Date.now() });
-    localStorage.setItem(SAVE_KEY, JSON.stringify(list.slice(0, 50))); drawSaved(); toast('Saved.');
+    localStorage.setItem(SAVE_KEY, JSON.stringify(list.slice(0, 50))); drawSaved(); toast(L('Saved.'));
   }
   function png() {
     const svg = boardBox.querySelector('svg'); if (!svg) return;
@@ -390,44 +391,44 @@ export function mapsView() {
       const cv = el('canvas', { width: W, height: H }); cv.getContext('2d').drawImage(img, 0, 0, W, H);
       cv.toBlob((b) => { const a = el('a', { href: URL.createObjectURL(b), download: 'map.png' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
     };
-    img.onerror = () => toast('Could not make the image.');
+    img.onerror = () => toast(L('Could not make the image.'));
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
   }
   async function playOnline() {
-    const name = nameIn.value.trim(); if (!name) { nameIn.hidden = false; nameIn.focus(); return toast('Enter your name first.'); }
+    const name = nameIn.value.trim(); if (!name) { nameIn.hidden = false; nameIn.focus(); return toast(L('Enter your name first.')); }
     localStorage.setItem('hx_name', name);
     try {
       const profile = await ensureProfile(name); // without it this seat could never play ranked
       const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, profile }) });
       const d = await r.json();
       if (r.status === 400) { nameIn.hidden = false; nameIn.focus(); } // the name was refused: let them change it
-      if (!r.ok || d.error) return toast(d.error || 'Could not create a room.');
+      if (!r.ok || d.error) return toast(say(d.error || L('Could not create a room.')));
       sessionStorage.setItem('hx_pending_map', code); // the new lobby picks it up
       localStorage.setItem(`hx_token_${d.roomId}`, d.token);
       go(`/r/${d.roomId}`);
-    } catch { toast('Network error. Check your connection.'); }
+    } catch { toast(L('Network error. Check your connection.')); }
   }
 
   const btn = (label, fn, cls = '') => el('button', { type: 'button', class: 'btn ' + cls, onclick: fn }, label);
   nameIn.hidden = true;
-  const onlineBtn = btn('Play online', () => {
+  const onlineBtn = btn(L('Play online'), () => {
     if (!(localStorage.getItem('hx_name') || '').trim() && !nameIn.value.trim()) { nameIn.hidden = false; nameIn.focus(); return; }
     playOnline();
   });
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') playOnline(); });
-  const roll = el('button', { class: 'plank painted mp-roll mp-noprint', type: 'button', onclick: () => { regen(true); layTiles(boardBox.querySelector('svg')); } }, el('span', { html: glyph('die:red:5', 34) }), 'Roll a new map');
+  const roll = el('button', { class: 'plank painted mp-roll mp-noprint', type: 'button', onclick: () => { regen(true); layTiles(boardBox.querySelector('svg')); } }, el('span', { html: glyph('die:red:5', 34) }), L('Roll a new map'));
   // A toggle: press again (or Done) to leave swap mode.
-  swapBtn = btn('Swap two tiles', () => { if (tool === 'swap') tool = null; else { tool = 'swap'; sel = null; } swapFrom = null; drawSel(); });
+  swapBtn = btn(L('Swap two tiles'), () => { if (tool === 'swap') tool = null; else { tool = 'swap'; sel = null; } swapFrom = null; drawSel(); });
   swapBtn.setAttribute('aria-pressed', 'false');
   const mp = el('div', { class: 'mp' });
   const main = el('div', { class: 'mp-main' });
-  const side = el('aside', { class: 'mp-side mp-noprint', 'aria-label': 'Map options', id: 'mp-side' });
-  const moreBtn = el('button', { type: 'button', class: 'btn mp-morebtn mp-noprint', 'aria-controls': 'mp-side', 'aria-expanded': 'false', onclick: () => toggleSide() }, 'More options');
+  const side = el('aside', { class: 'mp-side mp-noprint', 'aria-label': L('Map options'), id: 'mp-side' });
+  const moreBtn = el('button', { type: 'button', class: 'btn mp-morebtn mp-noprint', 'aria-controls': 'mp-side', 'aria-expanded': 'false', onclick: () => toggleSide() }, L('More options'));
   // Desktop: the options open beside the map and the map slides left. Phone: they open under it.
   function toggleSide(open = !mp.classList.contains('side-open')) {
     const x0 = main.getBoundingClientRect().left;
     mp.classList.toggle('side-open', open);
-    moreBtn.setAttribute('aria-expanded', String(open)); moreBtn.textContent = open ? 'Hide options' : 'More options';
+    moreBtn.setAttribute('aria-expanded', String(open)); moreBtn.textContent = open ? L('Hide options') : L('More options');
     localStorage.setItem('hx_mapmore', JSON.stringify(open));
     const dx = x0 - main.getBoundingClientRect().left;
     if (dx && !reduced()) main.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -436,20 +437,20 @@ export function mapsView() {
   const drop = (title, kids) => el('details', { class: 'panel mp-drop' }, el('summary', {}, title), el('div', { class: 'mp-dropb' }, kids));
   seedBox.className = 'mp-seedbox';
   side.append(
-    el('div', { class: 'mp-side-h' }, el('h2', {}, 'Options'), el('button', { type: 'button', class: 'icon-x', 'aria-label': 'Close options', onclick: () => toggleSide(false) }, '\u00d7')),
-    el('div', { class: 'mp-tip' }, swapBtn, el('span', {}, 'or click a tile to change it.'), flag),
+    el('div', { class: 'mp-side-h' }, el('h2', {}, L('Options')), el('button', { type: 'button', class: 'icon-x', 'aria-label': L('Close options'), onclick: () => toggleSide(false) }, '\u00d7')),
+    el('div', { class: 'mp-tip' }, swapBtn, el('span', {}, L('or click a tile to change it.')), flag),
     left,
-    drop('Map stats', right),
-    drop('Map file', [seedBox, el('div', { class: 'mp-files' }, btn('Copy code', () => copy(code)), btn('Paste code', paste), btn('Save', save), btn('Download image', png)), saved]));
+    drop(L('Map stats'), right),
+    drop(L('Map file'), [seedBox, el('div', { class: 'mp-files' }, btn(L('Copy code'), () => copy(code)), btn(L('Paste code'), paste), btn(L('Save'), save), btn(L('Download image'), png)), saved]));
   main.append(
     el('div', { class: 'mp-stage' }, pal, boardBox, el('div', { class: 'mp-zoom mp-noprint' },
-      el('button', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => board && board.zoomBy(0.75) }, '+'),
-      el('button', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => board && board.zoomBy(1 / 0.75) }, '\u2212'))),
-    el('div', { class: 'mp-rollrow' }, roll, el('div', { class: 'mp-row1 mp-noprint' }, el('span', { class: 'mp-lab' }, 'Players'), playSeg)),
-    el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn('Practice', () => go('/practice?map=' + code)), btn('Print', () => print()), moreBtn));
+      el('button', { type: 'button', title: L('Zoom in'), 'aria-label': L('Zoom in'), onclick: () => board && board.zoomBy(0.75) }, '+'),
+      el('button', { type: 'button', title: L('Zoom out'), 'aria-label': L('Zoom out'), onclick: () => board && board.zoomBy(1 / 0.75) }, '\u2212'))),
+    el('div', { class: 'mp-rollrow' }, roll, el('div', { class: 'mp-row1 mp-noprint' }, el('span', { class: 'mp-lab' }, L('Players')), playSeg)),
+    el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn(L('Practice'), () => go('/practice?map=' + code)), btn(L('Print'), () => print()), moreBtn));
   mp.append(main, side);
   root.replaceChildren(mp, selStyle);
-  if (load('hx_mapmore', false)) { mp.classList.add('side-open'); moreBtn.setAttribute('aria-expanded', 'true'); moreBtn.textContent = 'Hide options'; }
+  if (load('hx_mapmore', false)) { mp.classList.add('side-open'); moreBtn.setAttribute('aria-expanded', 'true'); moreBtn.textContent = L('Hide options'); }
   drawSaved();
 
   const c0 = qs.get('code') && decodeMap(qs.get('code'));

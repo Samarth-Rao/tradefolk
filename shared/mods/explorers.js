@@ -343,7 +343,7 @@ function help(ctx) {
       ] },
     { title: '{goldCoin}', g: G.coin, intro: '{goldCoin} is a second currency. You can trade it with players.',
       items: [
-        { g: G.coin, name: 'Earn', text: ['1 {goldCoin} when a roll (not a 7) gives you nothing.', '2 {goldCoin} for each new {sea}, shoal, lair or {settlement} hex.', '2 {goldCoin} from {a:gold} per {settlement} on its number.', '2 {goldCoin} for each {pirateLair} you help capture.', 'Everyone starts with 2 {goldCoin}.'] },
+        { g: G.coin, name: 'Earn', text: ['1 {goldCoin} when a roll (not a 7) gives you nothing.', '2 {goldCoin} for each new {sea}, {fishingGround}, {pirateLair} or {spiceVillage} hex.', '2 {goldCoin} from {a:gold} per {settlement} on its number.', '2 {goldCoin} for each {pirateLair} you help capture.', 'Everyone starts with 2 {goldCoin}.'] },
         { g: 'res:wool', name: 'Buy', tag: '2 for 1', text: `Pay ${askGold} {goldCoin} for any resource, up to ${cap} times a turn.` },
         { g: G.coin, name: 'Sell', tag: '3 for 1', text: 'Return 3 of one resource for 1 {goldCoin}.' },
       ] },
@@ -372,7 +372,7 @@ function help(ctx) {
         { g: G.flag, name: '{council}', text: 'Bring each {spice} to a dock for 1 step on the track.' },
         { g: 'ui:ship', name: '{swiftVoyage}', tag: '+1 step', text: 'Your ships sail 1 more step. Both villages give 2.' },
         { g: G.pirate, name: '{pirateBonus}', text: 'Chase the {pirate} on a 5 or 6. Both villages: 4, 5 or 6.' },
-        { g: G.coin, name: '{fastGold}', tag: '1 for 1', text: 'Sell 1 card for 1 {goldCoin}, once per turn for each {settlement} you hold.' },
+        { g: G.coin, name: '{fastGold}', tag: '1 for 1', text: 'Sell 1 card for 1 {goldCoin}, once per turn for each {spiceVillage} with this advantage that you hold.' },
       ] },
     { title: '{scFull}', g: 'ui:trophy', intro: 'All missions and rules together. Win at ' + SCEN.full.vp + ' {vp}.',
       items: [

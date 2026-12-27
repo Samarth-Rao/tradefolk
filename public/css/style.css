@@ -88,7 +88,6 @@ body.in-game .corner { display: none; }
 .lang-pop { position: absolute; right: 0; top: calc(100% + 8px); width: 180px; max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; padding: 6px; }
 .lang-pop[hidden] { display: none; }
 .lang-pop button { font: inherit; font-size: 1rem; text-align: left; min-height: 36px; padding: 4px 10px 4px 30px; color: var(--ink); background: none; border: 0; border-radius: 6px; cursor: pointer; position: relative; }
-.lang-note { margin: 6px 10px 4px; font-size: .82rem; }
 .lang-pop button:hover, .lang-pop button:focus-visible { background: rgba(60, 35, 8, .14); }
 .lang-pop button[aria-checked="true"] { font-weight: 700; }
 .lang-pop button[aria-checked="true"]::before { content: '\2713'; position: absolute; left: 10px; }

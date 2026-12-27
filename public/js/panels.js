@@ -1,6 +1,6 @@
 // Renders module panel descriptors (rows, bars, cards, track, chart) to HTML.
 import { L } from './i18n.js';
-import { N, say } from './say.js';
+import { N, say, term } from './say.js';
 import { resourceIcon } from './art.js';
 import * as I from './icons.js';
 
@@ -57,14 +57,14 @@ function injectCss() {
 }
 
 function track(k) {
-  let h = `<div class="hx-track" title="${esc(k.label)}: ${k.at}/${k.steps}">`;
+  let h = `<div class="hx-track" title="${esc(term(k.label))}: ${k.at}/${k.steps}">`;
   h += `<span style="flex:none;margin-right:4px">${k.start ? ico(k.start.icon, 22) : ''}</span>`;
   for (let i = 0; i <= k.steps; i++) {
     if (i) h += `<span class="ln${i <= k.at ? ' on' : ''}"></span>`;
     const cur = i === k.at;
     h += `<span class="st${i <= k.at ? ' on' : ''}${cur ? ' cur' : ''}">${cur && k.marker ? ico(k.marker.icon, 18) : ''}</span>`;
   }
-  if (k.end) h += `<span class="end">${ico(k.end.icon, 24)}${k.end.label ? `<div>${esc(k.end.label)}</div>` : ''}</span>`;
+  if (k.end) h += `<span class="end">${ico(k.end.icon, 24)}${k.end.label ? `<div>${esc(term(k.end.label))}</div>` : ''}</span>`;
   return h + '</div>';
 }
 
@@ -79,8 +79,8 @@ function chartCols(c) {
         + `<span class="box${l.mine ? ' on' : ''}"></span><span class="hx-dice">${(l.dice || []).map((d) => `<span class="hx-die">${d}</span>`).join('')}</span>`
         + `<span class="hx-lb">${esc(say(l.label))}</span><span class="hx-ow">${(l.owners || []).map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}${metro}</span></div>`;
     }).join('');
-    return `<div class="hx-col"><div class="hx-roof" style="background:${esc(col.color)}">${ico(col.icon, 18)}</div><div class="hx-name">${esc(say(col.name))}</div>`
-      + `<div class="hx-body" style="border-color:${esc(col.color)}">${lv}</div>${col.note ? `<div class="hx-note">${esc(say(col.note))}</div>` : ''}</div>`;
+    return `<div class="hx-col"><div class="hx-roof" style="background:${esc(col.color)}">${ico(col.icon, 18)}</div><div class="hx-name">${esc(term(col.name))}</div>`
+      + `<div class="hx-body" style="border-color:${esc(col.color)}">${lv}</div>${col.note ? `<div class="hx-note">${esc(term(col.note))}</div>` : ''}</div>`;
   }).join('');
 }
 let lastChart = null;
@@ -103,7 +103,7 @@ export function renderPanel(pn) {
   let h = `<div class="hx-pn"><h4>${esc(say(pn.title || ''))}</h4>`;
   if (pn.track) h += track(pn.track);
   for (const b of pn.bars || []) h += `<div class="hx-bar" title="${esc(say(b.label))}"><div><i style="width:${Math.min(100, 100 * b.value / (b.max || 1))}%"></i></div><small>${esc(say(b.label))} ${b.value}/${b.max}</small></div>`;
-  for (const r of pn.rows || []) h += `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(r.value)}</b></div>`;
+  for (const r of pn.rows || []) h += `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(say(r.value))}</b></div>`;
   if (pn.chart) { lastChart = pn.chart; h += chart(pn.chart); }
   if (pn.cards && pn.cards.length) {
     h += '<div class="hx-cards">' + pn.cards.map((c) => `<div class="hx-card${c.deck ? '' : ' plain'}" style="${c.deck ? `background:${DECK[c.deck] || '#efe3c1'}` : ''}" title="${esc(say(c.text || ''))}">${esc(say(c.name))}${c.count > 1 ? `<b>×${c.count}</b>` : ''}</div>`).join('') + '</div>';

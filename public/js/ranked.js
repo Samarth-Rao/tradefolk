@@ -1,5 +1,6 @@
 // Ranked pages: profile, leaderboard, profile page, admin.
-import { N } from '/shared/names.js';
+import { L } from './i18n.js';
+import { N, say } from './say.js';
 import { uiIcon } from './icons.js';
 
 // Bot level names live in shared/bot.js, which also pulls in the bots: load it only on pages that name a bot.
@@ -23,7 +24,7 @@ const ico = (name, size = 18) => el('span', { class: 'ico', html: uiIcon(name, s
 const go = (path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); };
 // A real link, so it can be reached with the keyboard and opened in a new tab.
 const profLink = (id, text, cls) => el('a', { class: cls, href: '/profile/' + encodeURIComponent(id), onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go('/profile/' + id); } }, text);
-const lvl = (l) => (l && botLabel(l) !== l ? botLabel(l) : '') || (l ? l[0].toUpperCase() + l.slice(1) : '');
+const lvl = (l) => { const x = (l && botLabel(l) !== l ? botLabel(l) : '') || (l ? l[0].toUpperCase() + l.slice(1) : ''); return x && say(x); };
 
 
 // ---- Profile (stored in the browser) -------------------------------------
@@ -45,7 +46,7 @@ const api = async (path, opts = {}) => {
     const r = await fetch(path, opts);
     const data = await r.json().catch(() => ({}));
     return { ok: r.ok && !data.error, data };
-  } catch { return { ok: false, data: { error: 'Network error.' } }; }
+  } catch { return { ok: false, data: { error: L('Network error.') } }; }
 };
 
 function shell(title, ...kids) {
@@ -53,12 +54,12 @@ function shell(title, ...kids) {
   root.hidden = false;
   const page = el('div', { class: 'rk-wrap' },
     el('div', { class: 'panel' },
-      el('div', { class: 'rk-row' }, el('button', { class: 'btn', onclick: () => go('/') }, 'Back'), el('h2', {}, title))),
+      el('div', { class: 'rk-row' }, el('button', { class: 'btn', onclick: () => go('/') }, L('Back')), el('h2', {}, title))),
     ...kids);
   root.replaceChildren(page);
   return page;
 }
-const errBox = (msg) => el('div', { class: 'panel err' }, msg || 'Not found.');
+const errBox = (msg) => el('div', { class: 'panel err' }, say(msg) || L('Not found.'));
 const stat = (label, value) => el('div', { class: 'rk-stat' }, el('small', {}, label), el('b', {}, value));
 
 // ---- Leaderboard ---------------------------------------------------------
@@ -66,12 +67,12 @@ export async function leaderboardView(format) {
   const body = el('div', { class: 'panel' });
   const picker = el('div', { class: 'seg sm' });
   const intro = el('div', { class: 'panel rk-intro' },
-    el('h3', {}, 'How ratings work'),
-    el('p', {}, 'A rating is a number that goes up when you beat strong players and down when you lose. New players start near 1500. Your first few games show a "?" until the rating settles.'),
-    el('p', {}, 'To get one, play a game with ', el('b', {}, 'Ranked'), ' switched on in the lobby.'),
-    el('div', { class: 'rk-row' }, el('button', { class: 'btn primary', onclick: () => go('/') }, 'Play a ranked game')));
-  shell('Leaderboard', intro,
-    el('div', { class: 'panel rk-row' }, el('b', {}, 'Game type'), picker, el('small', { class: 'muted' }, 'Ratings are kept separately for each kind of game.')), body);
+    el('h3', {}, L('How ratings work')),
+    el('p', {}, L('A rating is a number that goes up when you beat strong players and down when you lose. New players start near 1500. Your first few games show a "?" until the rating settles.')),
+    el('p', {}, L('To get one, play a game with Ranked switched on in the lobby.')),
+    el('div', { class: 'rk-row' }, el('button', { class: 'btn primary', onclick: () => go('/') }, L('Play a ranked game'))));
+  shell(L('Leaderboard'), intro,
+    el('div', { class: 'panel rk-row' }, el('b', {}, L('Game type')), picker, el('small', { class: 'muted' }, L('Ratings are kept separately for each kind of game.'))), body);
   const load = async (f) => {
     const [{ ok, data }] = await Promise.all([api('/api/ranked/leaderboard' + (f ? '?format=' + encodeURIComponent(f) : '')), loadBotNames()]);
     if (!ok) { body.replaceChildren(errBox(data.error)); return; }
@@ -85,17 +86,18 @@ export async function leaderboardView(format) {
     let n = 0;
     body.replaceChildren(
       el('table', { class: 'rk-tbl' },
-        el('tr', {}, el('th', {}, 'Rank'), el('th', {}, 'Name'), el('th', {}, 'Rating'), el('th', {}, 'Games'), el('th', {}, 'Recent change')),
+        el('tr', {}, el('th', {}, L('Rank')), el('th', {}, L('Name')), el('th', {}, L('Rating')), el('th', {}, L('Games')), el('th', {}, L('Recent change'))),
         all.map((r) => r.kind === 'b'
-          ? el('tr', { class: 'bot' }, el('td', {}, '-'), el('td', {}, lvl(r.level) + ' bot ', el('span', { class: 'rk-badge' }, 'reference')), el('td', {}, r.mu), el('td', {}, '-'), el('td', {}, '-'))
+          ? el('tr', { class: 'bot' }, el('td', {}, '-'), el('td', {}, L('{name} bot', { name: lvl(r.level) }) + ' ', el('span', { class: 'rk-badge' }, L('reference'))), el('td', {}, r.mu), el('td', {}, '-'), el('td', {}, '-'))
           : el('tr', {}, el('td', {}, r.provisional ? '-' : (++n, r.rank)), el('td', {}, profLink(r.id, r.name)),
             el('td', {}, r.mu, r.provisional ? '?' : ''), el('td', {}, r.games),
             el('td', { class: r.trend > 0 ? 'up' : r.trend < 0 ? 'down' : '' }, (r.trend > 0 ? '+' : '') + r.trend)))),
-      el('p', { class: 'muted' }, rows.length ? 'Bots are fixed reference ratings. Compare yourself to them.' : 'No players are rated yet. Be the first: play a game with Ranked on. Bots are shown as reference ratings to compare against.'));
+      el('p', { class: 'muted' }, rows.length ? L('Bots are fixed reference ratings. Compare yourself to them.') : L('No players are rated yet. Be the first: play a game with Ranked on. Bots are shown as reference ratings to compare against.')));
   };
   load(format);
 }
-const fmtLabel = (f) => { const [set, size] = String(f).split('/'); const names = set.split('+').filter((x) => !x.includes('=')).map((x) => (x === 'base' ? 'Base game' : N(x))); return names.join(' + ') + (set.match(/map=(\w+)/) ? ` (${set.match(/map=(\w+)/)[1]})` : '') + (set.match(/vp=(\d+)/) ? `, to ${set.match(/vp=(\d+)/)[1]}` : '') + (size ? ', ' + size.replace('-', ' to ') + ' players' : ''); };
+const MAPS = { islands: '{mapIslands}', fog: '{mapFog}' };
+const fmtLabel = (f) => { const [set, size] = String(f).split('/'); const names = set.split('+').filter((x) => !x.includes('=')).map((x) => (x === 'base' ? L('Base game') : N(x))); return names.join(' + ') + (set.match(/map=(\w+)/) ? ` (${MAPS[set.match(/map=(\w+)/)[1]] ? L(MAPS[set.match(/map=(\w+)/)[1]]) : set.match(/map=(\w+)/)[1]})` : '') + (set.match(/vp=(\d+)/) ? `, ${L('to {n} {vp}', { n: set.match(/vp=(\d+)/)[1] })}` : '') + (size ? ', ' + L('Players: {a}', { a: size }) : ''); };
 
 // ---- Profile page --------------------------------------------------------
 function chart(points) {
@@ -110,7 +112,7 @@ function chart(points) {
 
 export async function profileView(id) {
   const body = el('div', { class: 'rk-wrap', style: 'margin:0' });
-  shell('Profile', body);
+  shell(L('Profile'), body);
   const [{ ok, data: p }] = await Promise.all([api('/api/ranked/profile/' + encodeURIComponent(id)), loadBotNames()]);
   if (!ok) { body.replaceChildren(errBox(p.error)); return; }
   const fkeys = Object.keys(p.formats || {});
@@ -122,14 +124,14 @@ export async function profileView(id) {
       fkeys.length ? el('div', { class: 'seg sm' }, fkeys.map((x) => el('button', { class: 'seg-b' + (x === f ? ' on' : ''), onclick: () => draw(x) }, fmtLabel(x)))) : null,
       fm ? el('div', { class: 'panel' }, chart(pts)) : null,
       el('div', { class: 'rk-stats' },
-        fm ? stat('Rating', fm.mu + (fm.provisional ? '?' : '')) : null,
-        fm ? stat('Trend', (fm.trend > 0 ? '+' : '') + fm.trend) : null,
-        fm ? stat('Best', fm.best) : null,
-        fm && fm.playsLike ? stat('Plays like', lvl(fm.playsLike)) : null,
-        stat('Games', p.games), stat('Wins', p.wins),
-        stat('Avg place', p.avgPlace ?? '-'), stat('Avg points', p.avgVp ?? '-'),
-        stat(N('longestRoad'), p.winsBy.road), stat(N('largestArmy'), p.winsBy.army), stat(`${N('vp')} cards`, p.winsBy.vpCards),
-        stat('Trades per game', p.tradesPerGame)));
+        fm ? stat(L('Rating'), fm.mu + (fm.provisional ? '?' : '')) : null,
+        fm ? stat(L('Trend'), (fm.trend > 0 ? '+' : '') + fm.trend) : null,
+        fm ? stat(L('Best'), fm.best) : null,
+        fm && fm.playsLike ? stat(L('Plays like'), lvl(fm.playsLike)) : null,
+        stat(L('Games'), p.games), stat(L('Wins'), p.wins),
+        stat(L('Avg place'), p.avgPlace ?? '-'), stat(L('Avg points'), p.avgVp ?? '-'),
+        stat(N('longestRoad'), p.winsBy.road), stat(N('largestArmy'), p.winsBy.army), stat(L('{vp} cards'), p.winsBy.vpCards),
+        stat(L('Trades per game'), p.tradesPerGame)));
   };
   draw(fkeys[0]);
 }

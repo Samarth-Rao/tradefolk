@@ -249,7 +249,7 @@ body.in-game{overflow:hidden}
 .pcard{position:relative}.pcard .pl{position:absolute;left:3px;right:3px;bottom:6px;font-size:10px;line-height:1.1;color:#fff;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none}
 .pcard:disabled{opacity:.55}
 .b-acts{flex-wrap:nowrap}
-.b-acts.sm .tile{width:72px;min-width:72px;height:72px;min-height:72px}.b-acts.sm .tile .tl{max-width:68px}
+.b-acts.sm .tile{width:72px;min-width:72px;height:72px;min-height:72px}.b-acts.sm .tile .tl{max-width:70px}
 
 .die.red{background:#c8302c !important;border-color:#5a1210 !important}.die.red i.on{background:#fff !important}
 .die.yel{background:#f2c230 !important;border-color:#6b4d0a !important}.die.yel i.on{background:#2a1d0e !important}
