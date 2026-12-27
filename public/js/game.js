@@ -634,7 +634,7 @@ export function mountGame(rootEl, { send, toast }) {
         said.push(L('{who} offers {cards} for {cards2}.', { who: nm(tr.from), cards: words(tr.give), cards2: words(tr.get) }));
       }
       const id = `data-id="${tr.id}"`;
-      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${cost(tr.give)} <span>${L('for')}</span> ${cost(tr.get)}</div>${clockOf(tr)}
+      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><div class="oh"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${cost(tr.give)} <span>${L('for')}</span> ${cost(tr.get)}</div></div>${clockOf(tr)}
         <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>${L('Accept')}</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>${L('Decline')}</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>${L('Counter-offer')}</button></div>
         ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? `<p class="dim">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
     }
@@ -720,7 +720,7 @@ export function mountGame(rootEl, { send, toast }) {
         const hd = hand();
         counterFor = tr.id; tradeOpen = true;
         pt = { give: Object.fromEntries(Object.entries(tr.get).map(([r, n]) => [r, Math.min(n, hd[r] || 0)])), get: { ...tr.give } };
-        return keep();
+        keep(); el.float.querySelector('.trade')?.scrollIntoView({ block: 'nearest' }); return; // small screens: bring the form into view
       }
       case 'docounter': {
         const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
