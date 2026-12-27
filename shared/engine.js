@@ -49,7 +49,10 @@ const d6 = () => 1 + Math.floor(Math.random() * 6);
 const NB = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 
 // ---------------------------------------------------------------- plugin plumbing
-const active = (s) => MOD_ORDER.filter((id) => s.config.modules[id] && MODS[id] && !MODS[id].info.disabled).map((id) => MODS[id]);
+// s.memo: set only by playouts of the base game (sambot/playout.js), which replace s.buildings and s.roads whenever
+// they change: what follows from the pieces alone is then worked out once. { b, r, len, pts }.
+const NONE = [];
+const active = (s) => s.memo ? NONE : MOD_ORDER.filter((id) => s.config.modules[id] && MODS[id] && !MODS[id].info.disabled).map((id) => MODS[id]);
 function hook(s, name, ...args) {
   const out = [];
   for (const m of active(s)) if (typeof m[name] === 'function') out.push(m[name](s, ctx, ...args));
@@ -279,8 +282,13 @@ function updateAward(s, key, scores, min) {
 
 function recompute(s) {
   const n = s.players.length;
-  const routes = routePieces(s);
-  s.players.forEach((pl, i) => { pl.roadLen = longestRoad(s, i, routes[i]); });
+  const mo = s.memo;
+  if (mo && mo.b === s.buildings && mo.r === s.roads) s.players.forEach((pl, i) => { pl.roadLen = mo.len[i]; });
+  else {
+    const routes = routePieces(s);
+    s.players.forEach((pl, i) => { pl.roadLen = longestRoad(s, i, routes[i]); });
+    if (mo) { mo.b = null; mo.pts = s.players.map((_, i) => piecePoints(s, i)); mo.len = s.players.map((pl) => pl.roadLen); mo.b = s.buildings; mo.r = s.roads; }
+  }
   if (awardsEnabled(s)) {
     updateAward(s, 'longestRoad', s.players.map((pl) => pl.roadLen), LONGEST_ROAD_MIN);
     if (devEnabled(s)) updateAward(s, 'largestArmy', s.players.map((pl) => pl.soldiers), LARGEST_ARMY_MIN);
@@ -294,9 +302,14 @@ function recompute(s) {
   s.players.forEach((pl, i) => { pl.vp = publicVp(s, i); });
 }
 
-function publicVp(s, p) {
+function piecePoints(s, p) {
+  if (s.memo && s.memo.b === s.buildings) return s.memo.pts[p];
   let vp = 0;
   for (const v in s.buildings) if (s.buildings[v].p === p) vp += kindInfo(s, s.buildings[v].kind).vp;
+  return vp;
+}
+function publicVp(s, p) {
+  let vp = piecePoints(s, p);
   for (const k in s.awards) if (s.awards[k] === p) vp += 2;
   return vp + s.players[p].islandVp + hookSum(s, 'vp', p);
 }

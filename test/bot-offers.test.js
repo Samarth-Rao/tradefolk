@@ -49,6 +49,7 @@ export function botAction(v, p) {
   if (made && open) return { type: 'wait' };
   return fallback(v, p);
 }
+export const botStart = (v, p) => ({ act: botAction(v, p), done: true, step: () => true });
 function fallback(v, p) {
   if (v.phase === 'main') return v.current === p ? { type: 'endTurn' } : null;
   return null; // server and practice mode then use the engine's default move

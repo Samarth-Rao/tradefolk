@@ -1,6 +1,7 @@
 // Offline practice: the whole engine + bots run in the browser. Saved to localStorage so you can resume.
 import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '/shared/engine.js';
-import { botAction, DEFAULT_BOT } from '/shared/bot.js';
+import { botStart, DEFAULT_BOT } from '/shared/bot.js';
+import { think } from '/shared/think.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { decisionKey, timeLimit, deadline } from '/shared/timers.js';
 import { tradeTick, holdCancel, secondOffer } from '/shared/trade-clock.js';
@@ -24,7 +25,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   window.__hx = s; // handy for debugging in the console
   const gameId = 'practice:' + Date.now().toString(36); // keeps SamBot's per-game memory apart
   const chat = [];
-  let dead = false, timer = null;
+  let dead = false, timer = null, thinking = false;
   const room = () => ({ id: 'PRACTICE', hostSeat: 0, config: s.config, started: true, chat,
     seats: s.players.map((p, i) => ({ seat: i, name: p.name, color: p.color, isBot: i > 0, connected: true })) });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* quota */ } };
@@ -60,7 +61,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   };
   const api = mountGame(root, { send, toast });
   function schedule() {
-    if (timer || dead) return;
+    if (timer || thinking || dead) return;
     timer = setTimeout(() => { timer = null; step(); }, 550);
   }
   function step() {
@@ -69,14 +70,19 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     const who = whoMustAct(s), from = s.phase === 'main' && s.trades?.length ? s.current : null;
     const p = (from != null ? who.filter((i) => i !== from).concat(who.includes(from) ? [from] : []) : who).find((i) => i !== 0);
     if (p === undefined) return;
+    const v0 = s.v, ask = () => botStart(viewFor(s, p), p, level, { gameId });
+    let job = { act: null, done: true };
+    try { job = ask(); } catch (e) { console.error(e); }
+    thinking = true; // the strongest bot takes a second or so for a close move; the page stays alive meanwhile
+    think(job, () => !dead && s.v === v0, (a) => { thinking = false; play(p, a, ask); }, () => { thinking = false; schedule(); });
+  }
+  function play(p, a, ask) {
     let r = { error: 'none' };
     try {
-      const ask = () => botAction(viewFor(s, p), p, level, { gameId });
-      const a = ask();
       const held = a && a.type === 'cancelTrade' && !a.now && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null); // answers can still change (now: a deal just made this offer useless)
       if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
       if (a) r = applyAction(s, p, a);
-      secondOffer(a, r, ask, (b) => applyAction(s, p, b));
+      secondOffer(a, r, () => ask().act, (b) => applyAction(s, p, b));
     } catch (e) { console.error(e); }
     if (r.error) { const fb = fallbackAction(s, p); if (fb) applyAction(s, p, fb); }
     save(); render(); schedule();

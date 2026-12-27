@@ -9,6 +9,7 @@ import { nameOk, NAME_REFUSED } from './server/name-filter.js';
 import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { N, SITE } from './shared/names.js';
+import { think } from './shared/think.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = process.env.HEXSTEAD_ENGINE_DIR || './shared';
@@ -17,7 +18,7 @@ const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeC
 const { createRanked } = await import('./ranked/index.js');
 const { decisionKey, timeLimit, deadline } = await import(path.join(engineDir, 'timers.js'));
 const { tradeTick, holdCancel, secondOffer } = await import(path.join(engineDir, 'trade-clock.js'));
-const { botAction, BOT_LEVELS, DEFAULT_BOT } = await import(path.join(engineDir, 'bot.js'));
+const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT } = await import(path.join(engineDir, 'bot.js'));
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp });
@@ -239,27 +240,32 @@ function kickBots(room) {
   if (p === undefined) return;
   bs.pending = true;
   setTimeout(() => {
-    bs.pending = false;
     try {
-      if (!room.game || !room.seats[p]?.isBot) return;
-      if (!(whoMustAct(room.game) || []).includes(p)) return;
-      let a = null;
-      const ask = () => botAction(viewFor(room.game, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId });
-      try { a = ask(); } catch (e) { console.error('bot', e); }
-      if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
-      if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
-      let r = a ? ranked.apply(room, p, a, applyAction) : null;
-      secondOffer(a, r, ask, (b) => ranked.apply(room, p, b, applyAction));
-      if (!r || r.error) {
-        if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
-        const fb = fallbackAction(room.game, p);
-        if (fb) r = ranked.apply(room, p, fb, applyAction);
-      }
-      if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
-      else bs.fails = 0;
-      broadcast(room);
-    } catch (e) { bs.fails++; console.error('bot step', e); }
+      const g = room.game;
+      if (!g || !room.seats[p]?.isBot || !(whoMustAct(g) || []).includes(p)) { bs.pending = false; return; }
+      const v0 = g.v, ask = () => botStart(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId });
+      let job = { act: null, done: true };
+      try { job = ask(); } catch (e) { console.error('bot', e); }
+      // The strongest bot thinks for a second or so on a close move, a few ms at a time: other rooms go on. If this game has moved on by then, it is asked again.
+      think(job, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot, (a) => { bs.pending = false; botPlays(room, bs, p, a, ask); }, () => { bs.pending = false; if (rooms.get(room.id) === room) kickBots(room); });
+    } catch (e) { bs.pending = false; bs.fails++; console.error('bot step', e); }
   }, 700);
+}
+function botPlays(room, bs, p, a, ask) {
+  try {
+    if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
+    if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
+    let r = a ? ranked.apply(room, p, a, applyAction) : null;
+    secondOffer(a, r, () => ask().act, (b) => ranked.apply(room, p, b, applyAction));
+    if (!r || r.error) {
+      if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
+      const fb = fallbackAction(room.game, p);
+      if (fb) r = ranked.apply(room, p, fb, applyAction);
+    }
+    if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
+    else bs.fails = 0;
+    broadcast(room);
+  } catch (e) { bs.fails++; console.error('bot step', e); }
 }
 
 // ---- persistence

@@ -5,7 +5,7 @@ import { RES, TERRAIN_RES, pips, handSize } from './constants.js';
 import * as R from './rules.js';
 import { MODS } from './mods/index.js';
 import { strongAction } from './bot-strong.js';
-import { samAction, SAM_LEVELS } from './sambot/index.js';
+import { samStart, SAM_LEVELS } from './sambot/index.js';
 import { N } from './names.js';
 
 const counts = new Map();
@@ -353,7 +353,9 @@ function decide(v, p) {
 }
 
 // Bot strengths. sam1..sam10 are SamBot (shared/sambot): a learned model that also trades with people.
-// sam10max is its max mode: plays only to win and trades harder. Expansion prompts SamBot doesn't
+// sam10max is the strongest: at 3-4 seats without modules it is level 10 that plays close moves out to see
+// what comes of them (sambot/playout.js, about a second for such a move); elsewhere SamBot's max mode, which
+// plays only to win and trades harder. Expansion prompts SamBot doesn't
 // handle go to the classic 'hard' bot. The classic bots: 'hard' scores
 // every candidate move with a position evaluator (shared/bot-strong.js), 'easy' is 'normal' with slack.
 // Ranked play reads each id's rating from data/ranked/anchors.json, so keep the ids as they are.
@@ -383,6 +385,19 @@ export const botLabel = (id) => (BOT_PRESETS.find((l) => l.id === id) || BOT_LEV
 // opts.ratings: { seat: rating } in ranked games, so SamBot can weigh strong players as bigger threats.
 // opts.gameId: a stable id per game, so SamBot's per-game memory never mixes two games.
 export function botAction(view, p, level = 'normal', opts = {}) {
+  const job = botStart(view, p, level, opts);
+  while (!job.done) job.step(8);
+  return job.act;
+}
+const PLAYOUTS = { n1: 24, n2: 72, turns: 16, mine: true, others: true }; // with 5 offers in 3 waits, against level 10: varied +4.0 ±1.5 (71.8%), people +2.4 ±0.6 (93.1%); the max mode on the same boards: +0.1 ±1.6 and +0.6 ±0.7
+const playsOut = (v) => v.players.length >= 3 && v.players.length <= 4 && !Object.values(v.config?.modules || {}).some((x) => x === true);
+/** botAction in slices, for a server with other games to run: { act, done, step(n) } (sambot/index.js samStart). think.js runs it. */
+export function botStart(view, p, level = 'normal', opts = {}) {
+  let job = null;
+  const act = decideFor(view, p, level, opts, (j) => { job = j; });
+  return job || { act, done: true, step: () => true };
+}
+function decideFor(view, p, level, opts, later) {
   if (!view || view.phase === 'over') return null;
   // Moves this turn, per game and seat: one server runs many rooms, and their counts must not mix.
   const pre = `${opts.gameId ?? ''}|${p}|`;
@@ -402,7 +417,8 @@ export function botAction(view, p, level = 'normal', opts = {}) {
   const sam = /^sam(\d+)(max)?$/.exec(level);
   if (sam) {
     const so = { ratings: opts.ratings, gameId: opts.gameId };
-    const a = samAction(view, p, sam[2] ? { ...so, mode: 'max' } : { ...so, level: Number(sam[1]) });
+    const job = samStart(view, p, !sam[2] ? { ...so, level: Number(sam[1]) } : playsOut(view) ? { ...so, level: 10, playouts: PLAYOUTS } : { ...so, mode: 'max' }), a = job.act;
+    if (!job.done) later(job);
     if (a && a.type === 'wait') return a; // waiting for answers to its own offer: not a move, so not counted
     st.n++;
     if (a !== undefined) return a;
