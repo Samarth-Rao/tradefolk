@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Piratenbestrijder",
  "#pirateBonus+": "Piratenbestrijders",
  "#fastGold": "Snel goud",
- "#fastGold+": "Snel goud"
+ "#fastGold+": "Snel goud",
+ "Chat rules": "Chatregels",
+ "Before you chat": "Voordat je chat",
+ "I understand": "Begrepen",
+ "Be kind. People of all ages play here.": "Wees aardig. Hier spelen mensen van alle leeftijden.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Extreem beledigende berichten, zoals haatwoorden of seksuele bedreigingen, worden gemarkeerd om te worden bekeken.",
+ "They can get you muted in chat, for a while or permanently.": "Daarvoor kun je in de chat het zwijgen opgelegd krijgen, tijdelijk of voorgoed.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Je kunt dit teruglezen onder ‘Chatregels’ op de startpagina en in het spelmenu.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Je mag niet chatten vanwege beledigende berichten. Resterende uren: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Je mag nooit meer chatten vanwege beledigende berichten.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatberichten met extreem beledigende woorden worden gemarkeerd. We bewaren een kopie van het bericht, tot drie chatregels ervoor en de naam en het profiel of account van de speler, maximaal 90 dagen, zodat de beheerder van de site het kan bekijken. Spelers die niet mogen chatten, blijven op een lijst staan tot dat voorbij is. Als je de chatregels accepteert, noteren we dat bij je account, of op je apparaat als je zonder account speelt."
 }

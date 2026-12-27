@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Lotta ai pirati",
  "#pirateBonus+": "Lotte ai pirati",
  "#fastGold": "Oro rapido",
- "#fastGold+": "Ori rapidi"
+ "#fastGold+": "Ori rapidi",
+ "Chat rules": "Regole della chat",
+ "Before you chat": "Prima di scrivere in chat",
+ "I understand": "Ho capito",
+ "Be kind. People of all ages play here.": "Sii gentile. Qui giocano persone di tutte le età.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "I messaggi estremamente offensivi, come insulti d’odio o minacce sessuali, vengono segnalati per un controllo.",
+ "They can get you muted in chat, for a while or permanently.": "Possono farti silenziare in chat, per un po’ o per sempre.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Puoi rileggere tutto in «Regole della chat», nella pagina principale e nel menu della partita.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Non puoi scrivere in chat a causa di messaggi offensivi. Ore rimanenti: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Non puoi più scrivere in chat, per sempre, a causa di messaggi offensivi.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "I messaggi della chat con parole estremamente offensive vengono segnalati. Conserviamo una copia del messaggio, fino a tre righe di chat precedenti e il nome e il profilo o l’account di chi l’ha scritto, per un massimo di 90 giorni, così chi gestisce il sito può controllarlo. Chi è silenziato resta in un elenco fino alla fine del silenziamento. Quando accetti le regole della chat, lo annotiamo nel tuo account, o sul tuo dispositivo se giochi senza account."
 }

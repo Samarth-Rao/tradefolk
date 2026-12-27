@@ -139,6 +139,10 @@ async function fakeFetch(url, opt = {}) {
   const rn = await post('/api/auth/name', { ...c, ...self }, { name: '  Ali\u0000ce  ' });
   assert.equal((await rn.json()).account.name, 'Ali ce');
   assert.equal((await post('/api/auth/logout', { ...c, origin: 'https://evil.example' })).status, 403, 'other sites cannot sign you out');
+  assert.equal((await (await get('/api/auth/me', c)).json()).account.chatOk, false);
+  assert.equal((await post('/api/auth/chat-rules', { ...c, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post('/api/auth/chat-rules', { ...c, ...self })).status, 200);
+  assert.equal((await (await get('/api/auth/me', c)).json()).account.chatOk, true, 'reading the chat rules is kept with the account');
   const lo = await post('/api/auth/logout', { ...c, ...self });
   assert.match(setCookies(lo).find((x) => x.startsWith('tf_sid=')), /Max-Age=0/);
   me = await (await get('/api/auth/me', c)).json();
@@ -272,7 +276,8 @@ async function fakeFetch(url, opt = {}) {
     const [, g1] = await postJ(`/api/rooms/${ar.roomId}/join`, { name: 'Here' }, from('192.0.2.21'));
     const aact = (action, token) => postJ(`/api/rooms/${ar.roomId}/action`, { token, action });
     const hostNow = async () => (await j(`/api/rooms/${ar.roomId}/state?token=${g1.token}`))[1].room.hostSeat;
-    const watch = (token) => { const c = new AbortController(); return fetch(`${B}/api/rooms/${ar.roomId}/stream?token=${token}`, { signal: c.signal }).then(() => () => c.abort()); };
+    const held = []; // an unread response nobody holds is closed when memory is cleaned up
+    const watch = (token) => { const c = new AbortController(); return fetch(`${B}/api/rooms/${ar.roomId}/stream?token=${token}`, { signal: c.signal }).then((res) => { held.push(res); return () => c.abort(); }); };
     const stopHost = await watch(ar.token), stopGuest = await watch(g1.token);
     assert.equal((await aact({ type: 'lobby.addBot' }, g1.token))[1].error, 'host only', 'not while the host is here');
     stopHost();
@@ -336,6 +341,29 @@ async function fakeFetch(url, opt = {}) {
     assert.equal((await fJoin({ name: 'Sh1t', token: fr.token }))[1].seat, 0, 'rejoining still works');
     assert.deepEqual(await fName(), ['Fine']);
     ok('offensive names are refused');
+
+    // Chat: extreme messages reach the admin, who can mute for a while or for good. Nothing is hidden or automatic.
+    const say = (text) => postJ(`/api/rooms/${fr.roomId}/action`, { token: fr.token, action: { type: 'chat', text } }, from('192.0.2.42'));
+    const key = { 'x-admin-token': JSON.parse(fs.readFileSync(path.join(data, 'ranked', 'admin-token.json'), 'utf8')).token };
+    const report = async () => (await j('/api/chat/admin/report', { headers: key }))[1];
+    const adm = (op, b, h = key) => postJ('/api/chat/admin/' + op, b, h);
+    assert.equal((await say('damn this fucking robber'))[0], 200);
+    assert.equal((await say('go kill yourself'))[0], 200, 'flagged, but still sent');
+    assert.equal((await j('/api/chat/admin/report'))[0], 403);
+    assert.equal((await adm('mute', { flagId: 'x', days: 1 }, {}))[0], 403);
+    const { flags } = await report();
+    assert.deepEqual(flags.map((f) => [f.text, f.before.length]), [['go kill yourself', 1]]);
+    assert.equal(JSON.stringify(flags).includes(fr.token), false, 'no seat keys in the report');
+    for (const days of [0, -1, 'x', 1e9]) assert.equal((await adm('mute', { flagId: flags[0].id, days }))[0], 400);
+    assert.equal((await adm('mute', { flagId: flags[0].id, days: 1 }))[0], 200);
+    assert.deepEqual([(await say('hello'))[0], (await say('hello'))[1].error], [400, 'You are muted in chat for offensive messages. Hours left: 24.']);
+    let rep = await report();
+    assert.deepEqual([rep.flags.length, rep.mutes.length], [0, 1]);
+    assert.equal((await adm('unmute', { id: rep.mutes[0].id }))[0], 200);
+    assert.equal((await say('kys'))[0], 200, 'unmuted');
+    assert.equal((await adm('mute', { flagId: (await report()).flags[0].id, days: null }))[0], 200);
+    assert.match((await say('hello'))[1].error, /permanently muted/);
+    ok('extreme chat is flagged; mutes work');
 
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;

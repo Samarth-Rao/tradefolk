@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Piratenkämpfer",
  "#pirateBonus+": "Piratenkämpfer",
  "#fastGold": "Schnelles Gold",
- "#fastGold+": "Schnelles Gold"
+ "#fastGold+": "Schnelles Gold",
+ "Chat rules": "Chatregeln",
+ "Before you chat": "Bevor du chattest",
+ "I understand": "Verstanden",
+ "Be kind. People of all ages play here.": "Sei freundlich. Hier spielen Menschen jeden Alters.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Extrem beleidigende Nachrichten, etwa Hassausdrücke oder sexuelle Drohungen, werden zur Prüfung markiert.",
+ "They can get you muted in chat, for a while or permanently.": "Dafür kannst du im Chat stummgeschaltet werden, für eine Weile oder dauerhaft.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Du kannst das jederzeit unter „Chatregeln“ auf der Startseite und im Spielmenü nachlesen.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Du bist wegen beleidigender Nachrichten im Chat stummgeschaltet. Verbleibende Stunden: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Du bist wegen beleidigender Nachrichten dauerhaft im Chat stummgeschaltet.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatnachrichten mit extrem beleidigenden Wörtern werden markiert. Wir bewahren eine Kopie der Nachricht, bis zu drei Chatzeilen davor sowie den Namen und das Profil oder Konto der Person bis zu 90 Tage lang auf, damit die Betreiber der Website sie prüfen können. Wer stummgeschaltet ist, bleibt auf einer Liste, bis die Stummschaltung endet. Wenn du die Chatregeln akzeptierst, vermerken wir das bei deinem Konto oder, wenn du ohne Konto spielst, auf deinem Gerät."
 }

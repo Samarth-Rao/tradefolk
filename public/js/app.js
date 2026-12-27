@@ -30,6 +30,7 @@ const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), i
 const loadMaps = () => import('./maps.js');
 const loadPrivacy = () => import('./privacy.js');
 import { initAccount, drawAccount, account, accountReady } from './account.js';
+import { openChatRules, beforeChat } from './chat-rules.js';
 
 const $ = (sel) => document.querySelector(sel);
 const HEX = Object.fromEntries(PLAYER_COLORS.map((c) => [c.id, c.hex]));
@@ -205,7 +206,7 @@ function homeView() {
         h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, L('Join'))),
         codeErr),
       h('nav', { class: 'post-links', 'aria-label': L('More') }, link('book', L('Rules'), () => openHomeRules()), link('crown', L('Leaderboard'), () => go('/leaderboard'))),
-      h('p', { class: 'post-fine' }, L(SITE.disclaimer, { game: N('game') }) + ' ', h('a', { href: '/privacy', onclick: (e) => { e.preventDefault(); go('/privacy'); } }, L('Privacy'))))));
+      h('p', { class: 'post-fine' }, L(SITE.disclaimer, { game: N('game') }) + ' ', h('a', { href: '/privacy', onclick: (e) => { e.preventDefault(); go('/privacy'); } }, L('Privacy')), ' ', h('button', { class: 'linkish', type: 'button', onclick: openChatRules }, L('Chat rules'))))));
   drawHeroBoard(hero);
 }
 
@@ -684,16 +685,18 @@ function renderLobby(p) {
   const log = h('div', { class: 'chat-log' + (room.chat.length ? '' : ' empty') },
     room.chat.length ? room.chat.map((m) => h('div', { class: 'chat-msg' }, h('b', {}, m.name + ': '), m.text)) : h('p', { class: 'hint' }, L('No messages yet.')));
   const chat = h('section', { class: 'panel col chat' },
-    h('h2', {}, L('Chat')), log,
+    h('div', { class: 'chat-head' }, h('h2', {}, L('Chat')), h('button', { class: 'btn small', type: 'button', onclick: openChatRules }, L('Chat rules'))), log,
     h('form', {
       class: 'chat-form',
       onsubmit: (e) => {
         e.preventDefault();
         const t = chatDraft.trim();
         if (!t) return;
-        chatDraft = '';
-        chatDraftInput.value = '';
-        send({ type: 'chat', text: t });
+        beforeChat(() => {
+          chatDraft = '';
+          const box = document.getElementById('in-chat'); if (box) box.value = ''; // the lobby may have been drawn again meanwhile
+          send({ type: 'chat', text: t });
+        });
       },
     }, chatDraftInput, h('button', { class: 'btn small', type: 'submit' }, L('Send'))));
 

@@ -26,6 +26,9 @@ async function postJson(url, body = {}) {
   } catch { return { ok: false, data: {} }; }
 }
 
+/** The chat rules were read: kept with the account, so the card never comes up by itself again. */
+export function chatRulesRead() { if (me) { me.chatOk = true; postJson('/api/auth/chat-rules'); } }
+
 export async function initAccount(root, toast) {
   if (!root) return ready();
   try {

@@ -262,6 +262,13 @@ svg.lay :is([data-layer=roads], [data-layer=buildings], [data-layer=pawns]) { an
 .chat-log.empty { display: flex; align-items: center; justify-content: center; }
 .chat-msg { margin: 3px 0; word-break: break-word; }
 .chat-form { display: flex; gap: 8px; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-rules { width: min(430px, calc(100vw - 32px)); padding: 20px 22px; color: var(--ink); }
+.chat-rules::backdrop { background: rgba(18, 12, 6, .65); }
+.chat-rules h2 { margin: 0 0 8px; }
+.chat-rules p { margin: 8px 0; }
+.chat-rules-row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .chat-form input { flex: 1; }
 .cta { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
 .cta .btn.primary { flex: 1; min-height: 48px; font-size: 1.05rem; }

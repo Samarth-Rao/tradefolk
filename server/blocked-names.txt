@@ -5,6 +5,7 @@
 #   word    blocked as a whole word (or with -s, -es, -ed, -er, -ing, -y)
 #   native  as typed, for other scripts and accented words: blocked anywhere
 #   nativeword  the same, as whole words only
+#   severe  not for names: whole words so extreme that a chat message with one is flagged for the admin (ordinary swearing is not here)
 #   allow   innocent words that would be caught (whole words, or whole runs for "allowany")
 
 [any]
@@ -77,3 +78,11 @@ cockatoo cockatiel cockpit cockney alcock dickens dickinson dickson dickerson di
 crackle cracker crackers firecracker firecrackers analyst analysts pinched pinches picante vergara horace horatio nazir nazim nazia heroine spice spicy
 bassist bassoon fickle niger nigeria nigerian niggle nigel wankel
 amina aminata lauda laudato babis pulaski hunter anusha anushka shital shitala ashit cockrell cocker lapidary pinchers
+
+[severe]
+nigger nigga niglet faggot fagot tranny trannie chink gook kike spic beaner wetback raghead towelhead sandnig jigaboo porchmonkey paki coon zipperhead pikey
+rape raped raping molest molester pedophile paedophile kys gasthejew siegheil heilhitler whitepower gestapo hitler nazi
+neger zhid zyd maricon marica bougnoul youpin kanake schwuchtel vergewaltigen untermensch estupro estuprar stupro stuprare
+frocio ricchion gwalt ciota pidor pidoras pidar viado kankerjood verkrachten verkracht suicidate
+пидор пидорас пидар ниггер нигер жид жиды хохол хач чурка изнасилую убейся гитлер
+死ね 氏ね レイプ 强姦 強姦 强奸 去死 黑鬼 支那 希特勒 ヒトラー

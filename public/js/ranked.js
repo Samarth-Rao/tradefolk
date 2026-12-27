@@ -159,7 +159,17 @@ export async function adminView() {
     const pid = el('input', { placeholder: 'Profile id', 'aria-label': 'Profile id' });
     const gid = el('input', { placeholder: 'Game id', 'aria-label': 'Game id' });
     const flags = data.flags || [];
+    const chat = (await call('../../chat/admin/report')).data || {}, chatAct = (op, b) => act('../../chat/admin/' + op, b);
     body.replaceChildren(
+      el('div', { class: 'panel' }, el('h3', {}, 'Flagged chat'),
+        (chat.flags || []).length ? el('table', { class: 'rk-tbl' }, chat.flags.map((f) => el('tr', {},
+          el('td', {}, new Date(f.ts).toLocaleString(), ' ', f.room),
+          el('td', {}, ...f.before.map((x) => el('div', { class: 'muted' }, x)), el('div', {}, el('b', {}, f.name + ': '), f.text)),
+          el('td', {}, el('div', { class: 'rk-row' }, [['Mute 1 day', 1], ['Mute 7 days', 7], ['Mute permanently', null]].map(([label, n]) => el('button', { class: 'btn small', onclick: () => chatAct('mute', { flagId: f.id, days: n }) }, label)),
+            el('button', { class: 'btn small', onclick: () => chatAct('dismiss', { flagId: f.id }) }, 'Dismiss')))))) : el('p', { class: 'muted' }, '-'),
+        (chat.mutes || []).length ? el('h3', {}, 'Muted') : null,
+        el('table', { class: 'rk-tbl' }, (chat.mutes || []).map((m) => el('tr', {}, el('td', {}, m.name), el('td', {}, m.text), el('td', {}, m.until ? new Date(m.until).toLocaleString() : 'Permanently'),
+          el('td', {}, el('button', { class: 'btn small', onclick: () => chatAct('unmute', { id: m.id }) }, 'Unmute')))))),
       el('div', { class: 'panel' }, el('h3', {}, 'Watchlist'),
         flags.length ? el('table', { class: 'rk-tbl' }, flags.map((f) => el('tr', {},
           el('td', {}, f.type, ' ', f.severity), el('td', {}, (f.profiles || []).map((x) => who(x, x))),

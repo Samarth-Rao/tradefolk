@@ -51,7 +51,8 @@ export const LOG = [
 // Refusals from the rules and the server that carry a number or a term.
 export const REFUSALS = ['Illegal {piece} spot', 'Discard exactly {n} cards you hold', 'Choose {n} resources the {bank} has', 'Pick {n} resources the {bank} has', '{res} trades at {n}:1', 'At most {n} offers at once',
   'You cannot build {a:road} there', 'You cannot build {a:ship} there', 'You cannot build {a:settlement} there', 'You cannot build {a:city} there',
-  'Give exactly {n} cards', 'You need {n} {fish}', 'You need {n} {goldCoin}', 'You need {n} of one resource', 'Only {n} times per turn', 'You do not hold that {progressCard}'];
+  'Give exactly {n} cards', 'You need {n} {fish}', 'You need {n} {goldCoin}', 'You need {n} of one resource', 'Only {n} times per turn', 'You do not hold that {progressCard}',
+  'You are muted in chat for offensive messages. Hours left: {n}.', 'You are permanently muted in chat for offensive messages.'];
 // Buttons, questions and panels of the expansions that carry a value. Fixed texts are found by themselves (L.find).
 export const TEXTS = ['{n} left', '{n} left this turn', 'Needs {goods}', 'Improve {what} ({n} to {n2})', 'Improve {what} ({n} to {n2}) + {card}', 'Level {n}', 'Number token {n}', 'Too many {progressCard+s}: discard one (max {n}).',
   '{who} gets married: give {n} cards.', '{who} offers {cards}: give 1 {commodity} for it.', "{who}'s hand: take {n} cards.", "{who}'s {progressCard+s}: take one.", '{what} (inactive)', 'Your {knight} {n} vs their {city} {n2}', '{what}: cards for low dice',

@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Combate antipirata",
  "#pirateBonus+": "Combates antipiratas",
  "#fastGold": "Oro rápido",
- "#fastGold+": "Oros rápidos"
+ "#fastGold+": "Oros rápidos",
+ "Chat rules": "Normas del chat",
+ "Before you chat": "Antes de chatear",
+ "I understand": "Entendido",
+ "Be kind. People of all ages play here.": "Sé amable. Aquí juega gente de todas las edades.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Los mensajes extremadamente ofensivos, como insultos de odio o amenazas sexuales, se marcan para revisarlos.",
+ "They can get you muted in chat, for a while or permanently.": "Por ellos pueden silenciarte en el chat, por un tiempo o para siempre.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Puedes volver a leer esto en «Normas del chat», en la página principal y en el menú de la partida.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Se te ha silenciado en el chat por mensajes ofensivos. Horas restantes: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Se te ha silenciado para siempre en el chat por mensajes ofensivos.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Los mensajes del chat con palabras extremadamente ofensivas se marcan. Guardamos una copia del mensaje, hasta tres líneas anteriores del chat y el nombre y el perfil o la cuenta de quien lo escribió, durante un máximo de 90 días, para que quien administra el sitio pueda revisarlo. Quienes están silenciados siguen en una lista hasta que termina el silencio. Cuando aceptas las normas del chat, lo anotamos en tu cuenta, o en tu dispositivo si juegas sin cuenta."
 }

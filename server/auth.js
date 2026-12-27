@@ -109,7 +109,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
     if (now - s.seen > 36e5) { s.seen = now; a.seen = now; save(); }
     return a;
   }
-  const publicAccount = (a) => (a ? { id: a.id, name: a.name, provider: a.provider } : null);
+  const publicAccount = (a) => (a ? { id: a.id, name: a.name, provider: a.provider, chatOk: !!a.chatOk } : null);
   const redirectUri = (prov) => `${baseUrl().replace(/\/$/, '')}/auth/${prov}/callback`;
 
   function newSession(acct) {
@@ -210,6 +210,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
       a.name = name; save();
       return json(res, 200, { account: publicAccount(a) }), true;
     }
+    if (op === 'chat-rules') { a.chatOk = Date.now(); save(); return json(res, 200, { account: publicAccount(a) }), true; } // read the chat rules
     if (op === 'delete') { // forget the account and sign out everywhere
       for (const [k, s] of Object.entries(sessions)) if (s.acct === a.id) delete sessions[k];
       byLogin.delete(a.provider + ':' + a.sub); delete accounts[a.id]; save();

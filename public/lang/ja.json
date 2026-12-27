@@ -2034,5 +2034,15 @@
  "#pirateBonus": "対海賊の勇士",
  "#pirateBonus+": "対海賊の勇士",
  "#fastGold": "クイックゴールド",
- "#fastGold+": "クイックゴールド"
+ "#fastGold+": "クイックゴールド",
+ "Chat rules": "チャットのルール",
+ "Before you chat": "チャットを始める前に",
+ "I understand": "わかりました",
+ "Be kind. People of all ages play here.": "思いやりを持って話しましょう。ここではあらゆる年齢の人が遊んでいます。",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "差別用語や性的な脅しなど、極端に攻撃的なメッセージは、確認のために記録されます。",
+ "They can get you muted in chat, for a while or permanently.": "その場合、一時的に、または永久にチャットが禁止されることがあります。",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "この内容は、トップページとゲームメニューの「チャットのルール」でいつでも読めます。",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "攻撃的なメッセージのため、チャットが禁止されています。残り時間: {n}時間。",
+ "You are permanently muted in chat for offensive messages.": "攻撃的なメッセージのため、チャットが永久に禁止されています。",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "極端に攻撃的な言葉を含むチャットメッセージは記録されます。メッセージの写し、その前のチャット最大三行、プレイヤーの名前とプロフィールまたはアカウントを、最長90日間保存し、サイトの運営者が確認できるようにします。チャットを禁止されたプレイヤーは、禁止が終わるまで一覧に残ります。チャットのルールに同意すると、そのことをアカウントに、アカウントなしで遊ぶ場合は端末に記録します。"
 }

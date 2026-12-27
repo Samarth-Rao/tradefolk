@@ -8,6 +8,7 @@ import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
 import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
+import { createChatWatch } from './server/chat-watch.js';
 import { N, SITE } from './shared/names.js';
 import { think } from './shared/think.js';
 
@@ -22,6 +23,7 @@ const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), 
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp });
+const chatWatch = createChatWatch({ dir: DATA_DIR, adminToken: () => ranked.adminToken });
 // Known ratings by seat in a ranked game, handed to SamBot so it treats strong players as bigger threats.
 function rankedRatings(room) {
   const info = room.ranked ? ranked.roomInfo(room) : null;
@@ -322,8 +324,10 @@ function serverAction(room, seat, a) {
   if (t === 'chat') {
     const text = cleanText(a.text, 300);
     if (!text) return { error: 'empty' };
+    const muted = chatWatch.refusal(room.seats[seat]); if (muted) return { error: muted };
     room.chat.push({ seat, name: room.seats[seat].name, text, ts: Date.now() });
     if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
+    chatWatch.look(room, room.seats[seat], text);
     return { ok: true };
   }
   if (t === 'lobby.reset') { // rematch: back to the lobby with the same seats
@@ -500,6 +504,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && !originOk(req)) return send(res, 403, { error: 'bad origin' }); // a page on another site
       const parts = pn.split('/').filter(Boolean); // api rooms [id] [op]
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
+      if (parts[1] === 'chat' && parts[2] === 'admin') return send(res, ...chatWatch.admin(req, parts[3], req.method === 'POST' ? (await body(req)) || {} : {}));
       if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl() });
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {

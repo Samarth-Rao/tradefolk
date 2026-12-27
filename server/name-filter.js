@@ -15,14 +15,14 @@ const latin = (s) => [...s.normalize('NFD').replace(/\p{M}/gu, '')].map((c) => L
 const single = (s) => s.replace(/(.)\1+/gu, '$1');
 const only = (s) => s.replace(/[^a-z]/g, '');
 
-const lists = { any: new Set(), edge: new Set(), word: new Set(), native: new Set(), nativeword: new Set(), allow: new Set() };
+const lists = { any: new Set(), edge: new Set(), word: new Set(), native: new Set(), nativeword: new Set(), allow: new Set(), severe: new Set() };
 {
   let into = null;
   for (const line of fs.readFileSync(new URL('./blocked-names.txt', import.meta.url), 'utf8').split('\n')) {
     if (line.startsWith('#')) continue;
     const head = /^\[(\w+)\]$/.exec(line.trim());
     if (head) { into = lists[head[1]]; continue; }
-    for (const w of line.trim().split(/\s+/)) if (w && into) into.add(into === lists.native || into === lists.nativeword ? typed(w) : latin(typed(w)));
+    for (const w of line.trim().split(/\s+/)) if (w && into) into.add(into === lists.native || into === lists.nativeword || into === lists.severe ? typed(w) : latin(typed(w)));
   }
 }
 const ANY = [...lists.any], EDGE = [...lists.edge], NATIVE = [...lists.native];
@@ -74,6 +74,26 @@ export function blockedWord(name) {
         if (hit && hidden && hidden <= w.length - 2 && masked[i] === w[0]) return w;
       }
     }
+  }
+  return null;
+}
+// Chat is not filtered. This finds only the extreme: slurs, sexual violence, Nazi praise, telling someone to hurt themselves.
+const HARM = /\b(kill|hang) (yo)?u?r ?sel(f|ves)\b|\b(go|(yo)?u should|hope (yo)?u) (and )?(die|get raped|get cancer)\b(?! roll)|\bcommit suicide\b|\bi(ll| will|m going to|m gonna)? (rape|molest) (yo)?u\b/;
+/** The extreme word or phrase in a chat message, or null. Whole words only, so ordinary talk is left alone. */
+export function severeWord(message) {
+  const raw = typed(message);
+  for (const w of raw.split(/[^\p{L}\p{M}\p{N}]+/u)) if (lists.severe.has(w)) return w;
+  for (const w of lists.severe) if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(w) && raw.includes(w)) return w; // written without spaces
+  const base = latin(raw).replace(/['\u2019]/g, '');
+  for (const text of new Set([base, ...['i', 'l'].map((one) => [...base].map((c) => (/[1!|]/.test(c) ? one : SIGNS[c] ?? c)).join(''))])) {
+    const words = text.split(/[^a-z]+/).filter(Boolean);
+    const spaced = words.map((w) => (w.length > 1 ? ` ${w} ` : w)).join('').split(' ').filter((w) => w.length > 2); // "k y s"
+    for (const w of [...words, ...spaced]) for (const x of [w, single(w), w.replace(/(.)\1{2,}/g, '$1$1')]) {
+      if (lists.severe.has(x)) return x;
+      const e = ['s', 'z', 'es'].find((e) => x.endsWith(e) && x.length - e.length > 3 && lists.severe.has(x.slice(0, -e.length)));
+      if (e) return x;
+    }
+    const m = HARM.exec(words.join(' ')); if (m) return m[0];
   }
   return null;
 }

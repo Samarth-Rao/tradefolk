@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Pogromca piratów",
  "#pirateBonus+": "Pogromcy piratów",
  "#fastGold": "Szybkie złoto",
- "#fastGold+": "Szybkie złoto"
+ "#fastGold+": "Szybkie złoto",
+ "Chat rules": "Zasady czatu",
+ "Before you chat": "Zanim napiszesz na czacie",
+ "I understand": "Rozumiem",
+ "Be kind. People of all ages play here.": "Szanuj innych. Grają tu osoby w każdym wieku.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Skrajnie obraźliwe wiadomości, takie jak mowa nienawiści lub groźby seksualne, są oznaczane do sprawdzenia.",
+ "They can get you muted in chat, for a while or permanently.": "Możesz za nie stracić możliwość pisania na czacie, na pewien czas lub na stałe.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Możesz przeczytać to ponownie w „Zasadach czatu” na stronie głównej i w menu gry.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Nie możesz pisać na czacie z powodu obraźliwych wiadomości. Pozostałe godziny: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Nie możesz już nigdy pisać na czacie z powodu obraźliwych wiadomości.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Wiadomości na czacie ze skrajnie obraźliwymi słowami są oznaczane. Przechowujemy kopię wiadomości, do trzech wcześniejszych wierszy czatu oraz nick i profil lub konto gracza przez maksymalnie 90 dni, aby osoba prowadząca serwis mogła je sprawdzić. Gracze z blokadą czatu pozostają na liście do końca blokady. Gdy zaakceptujesz zasady czatu, zapisujemy to przy twoim koncie albo na twoim urządzeniu, jeśli grasz bez konta."
 }

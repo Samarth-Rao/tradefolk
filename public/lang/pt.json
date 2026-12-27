@@ -2034,5 +2034,15 @@
  "#pirateBonus": "Combate aos piratas",
  "#pirateBonus+": "Combates aos piratas",
  "#fastGold": "Ouro rápido",
- "#fastGold+": "Ouros rápidos"
+ "#fastGold+": "Ouros rápidos",
+ "Chat rules": "Regras do chat",
+ "Before you chat": "Antes de usar o chat",
+ "I understand": "Entendi",
+ "Be kind. People of all ages play here.": "Seja gentil. Pessoas de todas as idades jogam aqui.",
+ "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Mensagens extremamente ofensivas, como insultos de ódio ou ameaças sexuais, são marcadas para análise.",
+ "They can get you muted in chat, for a while or permanently.": "Elas podem fazer você perder o acesso ao chat, por um tempo ou para sempre.",
+ "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Você pode reler isto em “Regras do chat”, na página inicial e no menu da partida.",
+ "You are muted in chat for offensive messages. Hours left: {n}.": "Você não pode usar o chat por causa de mensagens ofensivas. Horas restantes: {n}.",
+ "You are permanently muted in chat for offensive messages.": "Você não pode mais usar o chat, para sempre, por causa de mensagens ofensivas.",
+ "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Mensagens do chat com palavras extremamente ofensivas são marcadas. Guardamos uma cópia da mensagem, até três linhas anteriores do chat e o nome e o perfil ou a conta de quem escreveu, por até 90 dias, para que quem mantém o site possa analisar. Quem perde o acesso ao chat continua em uma lista até o fim do bloqueio. Quando você aceita as regras do chat, registramos isso na sua conta, ou no seu dispositivo se você joga sem conta."
 }

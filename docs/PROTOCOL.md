@@ -86,6 +86,7 @@ All return arrays of ids (numbers). Setup placement is handled when s.phase==='s
 
 ## Server (rooms + lobby live in server, game state in engine)
 - `/api/ranked/*` profiles, leaderboard, admin (see ranked/README.md). Create and join also take `profile` (the stored secret); `room.ranked` = format, per-seat ratings, and rating changes after the game.
+- Chat: messages are never filtered. `server/chat-watch.js` flags extreme ones (`[severe]` in `server/blocked-names.txt`) for the admin page: `GET /api/chat/admin/report`, `POST /api/chat/admin/mute {flagId, days|null}`, `unmute {id}`, `dismiss {flagId}`, with the ranked `x-admin-token`. `POST /api/auth/chat-rules` notes that an account accepted the chat rules card (`account.chatOk`).
 - `POST /api/rooms {name, profile?}` → `{roomId, token, seat}` (creator = host)
 - `POST /api/rooms/:id/join {name, token?, password?}` → `{token, seat}` (token re-claims a seat; joining after start only via token). A locked room needs `password` for a new seat: 403 `{error, locked: true}` when it is missing or wrong, 429 after 8 tries per address and room.
 - Locked rooms: `GET state` without a seat token returns only `{locked: true, room: {id, locked, started, players}}`, and `GET stream` without one is refused (403).

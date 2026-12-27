@@ -12,6 +12,7 @@ import { N, say, low, logParts, goodsOf, part, term } from './say.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
 import { openRules, togglePoints, openMenu } from './modals.js';
+import { openChatRules, beforeChat } from './chat-rules.js';
 import { dieFace, eventFace } from './glyph.js';
 import { tradeWindow } from '/shared/trade-clock.js';
 
@@ -663,7 +664,7 @@ export function mountGame(rootEl, { send, toast }) {
       case 'bot': return send({ type: 'host.bot', seat: +d });
       case 'gear': {
         const on = localStorage.getItem('hx_bankCounts') === '1';
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, { label: on ? L('Hide {bank} counts') : L('Show {bank} counts'), onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, { label: on ? L('Hide {bank} counts') : L('Show {bank} counts'), onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
@@ -740,7 +741,8 @@ export function mountGame(rootEl, { send, toast }) {
   rootEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el.dice && el.dice.dataset.a) { e.preventDefault(); send({ type: 'roll' }); } });
   el.form.addEventListener('submit', e => {
     e.preventDefault(); const i = el.form.querySelector('input'), v = i.value.trim();
-    if (v) { send({ type: 'chat', text: v }); i.value = ''; }
+    const go = () => { send({ type: 'chat', text: v }); i.value = ''; };
+    if (v) { if (location.pathname.startsWith('/practice')) go(); else beforeChat(go); } // in practice nobody else reads it
   });
   document.addEventListener('keydown', function onKey(e) {
     if (!alive()) return document.removeEventListener('keydown', onKey);
