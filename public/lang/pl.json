@@ -320,8 +320,6 @@
  "Avg points": "Śr. punkty",
  "{vp} cards": "PZ z kart",
  "Trades per game": "Wymiany na grę",
- "Failed": "Nie udało się.",
- "Denied.": "Brak dostępu.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "Osoba prowadząca tę kopię gry {game} nie dodała jeszcze danych kontaktowych. Nadal możesz samodzielnie usunąć konto w menu konta.",
  "Questions or requests: {what}.": "Pytania i prośby: {what}.",
  "Shape": "Kształt",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "Złodziej oszczędza graczy, którzy mają 2 punkty lub mniej.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 punkty za najwięcej punktów portowych; gra toczy się do wyniku o 1 wyższego.",
  "Everyone may build after each turn.": "Po każdej turze każdy może budować.",
- "Admin": "Administrator",
  "Player": "Gracz",
  "Seafaring": "Żegluga",
  "{mapIslands}": "Nowe wyspy",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Zanim napiszesz na czacie",
  "I understand": "Rozumiem",
  "Be kind. People of all ages play here.": "Szanuj innych. Grają tu osoby w każdym wieku.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Skrajnie obraźliwe wiadomości, takie jak mowa nienawiści lub groźby seksualne, są oznaczane do sprawdzenia.",
- "They can get you muted in chat, for a while or permanently.": "Możesz za nie stracić możliwość pisania na czacie, na pewien czas lub na stałe.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "Za mowę nienawiści, groźby seksualne i namawianie kogoś do zrobienia sobie krzywdy od razu tracisz możliwość pisania na czacie: najpierw na jeden dzień, potem za każdym razem na dłużej.",
+ "A moderator sees these messages and can mute you permanently.": "Moderator widzi te wiadomości i może zablokować ci czat na stałe.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Możesz przeczytać to ponownie w „Zasadach czatu” na stronie głównej i w menu gry.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Nie możesz pisać na czacie z powodu obraźliwych wiadomości. Pozostałe godziny: {n}.",
  "You are permanently muted in chat for offensive messages.": "Nie możesz już nigdy pisać na czacie z powodu obraźliwych wiadomości.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Wiadomości na czacie ze skrajnie obraźliwymi słowami są oznaczane. Przechowujemy kopię wiadomości, do trzech wcześniejszych wierszy czatu oraz nick i profil lub konto gracza przez maksymalnie 90 dni, aby osoba prowadząca serwis mogła je sprawdzić. Gracze z blokadą czatu pozostają na liście do końca blokady. Gdy zaakceptujesz zasady czatu, zapisujemy to przy twoim koncie albo na twoim urządzeniu, jeśli grasz bez konta."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Wiadomości na czacie są automatycznie sprawdzane pod kątem skrajnie obraźliwych słów. Najgorsze, takie jak mowa nienawiści i groźby, od razu blokują graczowi czat: najpierw na jeden dzień, potem za każdym razem na dłużej, do 30 dni. Przechowujemy kopię wiadomości, do trzech wcześniejszych wierszy czatu oraz nick i profil lub konto gracza przez maksymalnie 90 dni, aby osoba prowadząca serwis mogła je sprawdzić, cofnąć blokadę lub ustawić ją na stałe. Gracze z blokadą czatu pozostają na liście do końca blokady. Jeśli uważasz, że blokada to pomyłka, skontaktuj się z nami. Gdy zaakceptujesz zasady czatu, zapisujemy to przy twoim koncie albo na twoim urządzeniu, jeśli grasz bez konta."
 }

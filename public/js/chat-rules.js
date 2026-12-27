@@ -15,8 +15,8 @@ function card(first, onOk) {
   const button = (label, cls, go) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.onclick = () => { d.close(); go?.(); }; row.append(b); return b; };
   if (first) button(L('Cancel'), 'btn');
   const ok = button(first ? L('I understand') : L('Close'), 'btn primary', onOk);
-  d.append(h, p(L('Be kind. People of all ages play here.')), p(L('Extremely offensive messages, such as slurs or sexual threats, are flagged for review.')),
-    p(L('They can get you muted in chat, for a while or permanently.')));
+  d.append(h, p(L('Be kind. People of all ages play here.')), p(L('Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.')),
+    p(L('A moderator sees these messages and can mute you permanently.')));
   if (first) d.append(p(L('You can read this again under "Chat rules" on the main page and in the game menu.')));
   d.append(row);
   d.addEventListener('close', () => d.remove());

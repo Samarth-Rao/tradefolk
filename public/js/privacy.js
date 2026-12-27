@@ -2,7 +2,7 @@
 import { N } from '/shared/names.js';
 import { L, lang } from './i18n.js';
 
-const UPDATED = '2026-12-26';
+const UPDATED = '2026-12-27';
 const NOTE = 'This is a translation. Where it differs from the English page, the English page counts.';
 // h3: heading, p: paragraph. {game} is the game's name.
 export const TEXT = [
@@ -26,7 +26,7 @@ export const TEXT = [
   ['p', 'There are no ads, no analytics and no tracking, and we never sell your data or share it with other companies. Fonts and images come from this site, so opening a page doesn\'t contact other companies. The only outside services are Discord and Google, and only if you choose to sign in with them. Their own privacy policies cover what they do.'],
   ['h3', 'Who can see what'],
   ['p', 'Players in your room see your name, colour, moves and chat. Whoever runs the site can read the stored rooms (chat included) and the ranked records, and uses them only to run the game and to deal with abuse or cheating.'],
-  ['p', 'Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.'],
+  ['p', 'Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.'],
   ['h3', 'Your rights'],
   ['p', 'We use this data only to run the game you asked to play and to keep it safe. Depending on where you live (for example the EU, the UK or California), you have rights over your personal data, including seeing it, correcting it, deleting it and objecting to how it\'s used. Contact us and we\'ll reply within a month. Most of what we store deletes itself: rooms after a few days, and sign-in sessions after 30 days without a visit.'],
   ['h3', 'Children'],

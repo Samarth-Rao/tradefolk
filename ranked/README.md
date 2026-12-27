@@ -109,8 +109,16 @@ room: { ..., ranked: ranked.roomInfo(room) }   // format, per-seat ratings, rati
 | GET | /api/ranked/leaderboard | `?format=base/3-4` | rows, bot anchors, formats played |
 | GET | /api/ranked/profile/:id | | stats, per-format rating, trend, best, nearest bot level, history |
 | GET | /api/ranked/games | `?profile=` | last 50 games |
-| GET | /api/ranked/admin/report | `x-admin-token` header | flags, bans, voids, shared devices |
-| POST | /api/ranked/admin/{ban,unban,void,unvoid,dismiss,anchors} | `{id, reason, days}` / `{gameId}` / `{flagId}` / `{anchors}` | |
+
+The admin routes answer 404 on the game's port. The admin app (`server/admin.js`) serves them on its own port, by default
+3901 on localhost (`ADMIN_PORT`, `ADMIN_BIND`, `ADMIN_HOST`), and passes them on to `ranked.http`:
+
+| method | path (admin app) | body | returns |
+|---|---|---|---|
+| GET | /api/report | `x-admin-token` header | flags, bans, voids, shared devices |
+| POST | /api/ranked/{ban,unban,void,unvoid,dismiss} | `{id, reason, days}` / `{gameId}` / `{flagId}` | |
+
+`ranked.http` also knows `anchors` (`{anchors}`); the admin app does not offer it.
 
 The admin token comes from `RANKED_ADMIN_TOKEN`, or is generated into `data/ranked/admin-token.json`.
 
@@ -118,7 +126,7 @@ The admin token comes from `RANKED_ADMIN_TOKEN`, or is generated into `data/rank
 
 Profile creation (name, stored secret), a Ranked switch in the lobby with rating badges per seat,
 a rating-change panel after the game, a leaderboard, a profile page (rating history chart, trend,
-win conditions, "plays like" bot level), and an admin page (watchlist, ban/unban, void, dismiss).
+win conditions, "plays like" bot level). The admin page is `admin/`.
 Player-facing words come from `shared/names.js` (see docs/WRITING.md).
 
 ## Bot lab

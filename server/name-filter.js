@@ -15,14 +15,15 @@ const latin = (s) => [...s.normalize('NFD').replace(/\p{M}/gu, '')].map((c) => L
 const single = (s) => s.replace(/(.)\1+/gu, '$1');
 const only = (s) => s.replace(/[^a-z]/g, '');
 
-const lists = { any: new Set(), edge: new Set(), word: new Set(), native: new Set(), nativeword: new Set(), allow: new Set(), severe: new Set() };
+const CHAT = [['threat', 3], ['slur', 2], ['mention', 1]]; // sections for chat, worst first
+const lists = { any: new Set(), edge: new Set(), word: new Set(), native: new Set(), nativeword: new Set(), allow: new Set(), slur: new Set(), threat: new Set(), mention: new Set() };
 {
   let into = null;
   for (const line of fs.readFileSync(new URL('./blocked-names.txt', import.meta.url), 'utf8').split('\n')) {
     if (line.startsWith('#')) continue;
     const head = /^\[(\w+)\]$/.exec(line.trim());
     if (head) { into = lists[head[1]]; continue; }
-    for (const w of line.trim().split(/\s+/)) if (w && into) into.add(into === lists.native || into === lists.nativeword || into === lists.severe ? typed(w) : latin(typed(w)));
+    for (const w of line.trim().split(/\s+/)) if (w && into) into.add(into === lists.native || into === lists.nativeword || CHAT.some(([k]) => into === lists[k]) ? typed(w) : latin(typed(w)));
   }
 }
 const ANY = [...lists.any], EDGE = [...lists.edge], NATIVE = [...lists.native];
@@ -77,25 +78,32 @@ export function blockedWord(name) {
   }
   return null;
 }
-// Chat is not filtered. This finds only the extreme: slurs, sexual violence, Nazi praise, telling someone to hurt themselves.
-const HARM = /\b(kill|hang) (yo)?u?r ?sel(f|ves)\b|\b(go|(yo)?u should|hope (yo)?u) (and )?(die|get raped|get cancer)\b(?! roll)|\bcommit suicide\b|\bi(ll| will|m going to|m gonna)? (rape|molest) (yo)?u\b/;
-/** The extreme word or phrase in a chat message, or null. Whole words only, so ordinary talk is left alone. */
+// Chat is not filtered. This finds only the extreme: 3 threats and telling someone to hurt themselves, 2 slurs and
+// Nazi praise, 1 words that may just be talked about.
+const PHRASES = [
+  [/(?<!\b(?:dont|not|never|didnt|wont) )\b(kill|hang) (yo)?u?r ?sel(f|ves)\b|\b(go|(yo)?u should|hope (yo)?u) (and )?(die|get cancer)\b(?! roll)|\b(go|just|please|(yo)?u should) (and )?commit suicide\b/, 3],
+  [/\b(ill|i|we|gonna|will|to|wanna|should|imma|ima) (\w+ )?(rape|molest) (u|you|ur|your|her|him|them)\b|\b(hope|should|deserve|deserves|need|needs|gonna|will) (\w+ ){0,2}(get|be) raped\b/, 3],
+  [/\b(heil hitler|sieg heil|gas the jews|white power)\b/, 2],
+  [/\bcommit suicide\b/, 1],
+];
+/** The worst thing in a chat message, { word, level }, or null. Whole words only, so ordinary talk is left alone. */
 export function severeWord(message) {
-  const raw = typed(message);
-  for (const w of raw.split(/[^\p{L}\p{M}\p{N}]+/u)) if (lists.severe.has(w)) return w;
-  for (const w of lists.severe) if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(w) && raw.includes(w)) return w; // written without spaces
+  let worst = null;
+  const found = (word, level) => { if (!worst || level > worst.level) worst = { word, level }; };
+  const raw = typed(message), ends = ['s', 'z', 'es'];
+  const words = new Set(raw.split(/[^\p{L}\p{M}\p{N}]+/u));
   const base = latin(raw).replace(/['\u2019]/g, '');
   for (const text of new Set([base, ...['i', 'l'].map((one) => [...base].map((c) => (/[1!|]/.test(c) ? one : SIGNS[c] ?? c)).join(''))])) {
-    const words = text.split(/[^a-z]+/).filter(Boolean);
-    const spaced = words.map((w) => (w.length > 1 ? ` ${w} ` : w)).join('').split(' ').filter((w) => w.length > 2); // "k y s"
-    for (const w of [...words, ...spaced]) for (const x of [w, single(w), w.replace(/(.)\1{2,}/g, '$1$1')]) {
-      if (lists.severe.has(x)) return x;
-      const e = ['s', 'z', 'es'].find((e) => x.endsWith(e) && x.length - e.length > 3 && lists.severe.has(x.slice(0, -e.length)));
-      if (e) return x;
+    const plain = text.split(/[^a-z]+/).filter(Boolean);
+    const spaced = plain.map((w) => (w.length > 1 ? ` ${w} ` : w)).join('').split(' ').filter((w) => w.length > 2); // "k y s"
+    for (const w of [...plain, ...spaced]) for (const x of [w, single(w), w.replace(/(.)\1{2,}/g, '$1'), w.replace(/(.)\1{2,}/g, '$1$1')]) {
+      words.add(x);
+      for (const e of ends) if (x.endsWith(e) && x.length - e.length > 2) words.add(x.slice(0, -e.length));
     }
-    const m = HARM.exec(words.join(' ')); if (m) return m[0];
+    for (const [re, level] of PHRASES) { const m = re.exec(plain.join(' ')); if (m) found(m[0], level); }
   }
-  return null;
+  for (const [k, level] of CHAT) for (const w of lists[k]) if (words.has(w) || (/[\u3040-\u30ff\u4e00-\u9fff]/.test(w) && raw.includes(w))) found(w, level); // Chinese and Japanese have no spaces
+  return worst;
 }
 export const nameOk = (name) => blockedWord(name) === null;
 export const NAME_REFUSED = 'That name can\u2019t be used here. Please pick another.';

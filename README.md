@@ -26,6 +26,19 @@ docker build -t tradefolk . && docker run -p 3000:3000 tradefolk
 
 Set `PUBLIC_URL` if invite links should use a custom domain. Behind a load balancer (Render, Fly, Railway, nginx on another machine) also set `TRUST_PROXY=1` so rate limits see each player's address. Don't set it if people connect to the server directly, or they could pretend to be anyone. `MAX_ROOMS` (default 3000) and `MAX_CONNECTIONS` (default 4000) can also be changed. Set `CONTACT` to an email or web address for privacy questions; it appears on the `/privacy` page, which describes what the site stores.
 
+## Admin app
+
+Reviewing flagged chat, muting players, ranked bans and voided games happen in a separate app. The game site has no admin page, link, code or API.
+
+- By default it runs at `http://localhost:3901` on the machine that runs the server, and nothing outside that machine can reach it. `ADMIN_PORT` changes the port (`0` turns the app off).
+- The key is `RANKED_ADMIN_TOKEN`, or the one generated in `data/ranked/admin-token.json`.
+- **In a container:** set `ADMIN_BIND=0.0.0.0`, publish only the game port to the internet, and keep port 3901 on the private network, for example `docker run -p 3000:3000 -p 127.0.0.1:3901:3901 -e ADMIN_BIND=0.0.0.0 -v tradefolk-data:/app/data tradefolk`. The port only answers to `localhost` or to the name in `ADMIN_HOST`, so set `ADMIN_HOST` to the private hostname if you open it by one.
+- **On hosts with a single public port (Render):** set `ADMIN_HOST=admin.example.com` and point that domain at the same service. The key page is then on the internet, so also set a long random `RANKED_ADMIN_TOKEN` (20 characters or more) and, if you can, put an access gate such as Cloudflare Access in front. Leave `ADMIN_HOST` empty otherwise.
+
+Everything is stored as files in `data/` (`DATA_DIR`): rooms, accounts, ranked results, chat offences and mutes. Give a container a persistent volume there and run one instance.
+
+A slur, a threat or telling someone to hurt themselves mutes the sender at once: 1 day, then 3, 7 and 30 for repeats within 90 days. Words that may only be a mention are listed without a mute. The word lists are the `[slur]`, `[threat]` and `[mention]` sections of `server/blocked-names.txt`.
+
 ## Sign-in
 
 Guests never need an account. Signing in keeps a name and lets a player reclaim their seat from another device. Discord and Google are supported. No passwords or email addresses are stored.

@@ -320,8 +320,6 @@
  "Avg points": "平均点",
  "{vp} cards": "勝利点カード",
  "Trades per game": "ゲームごとの交易数",
- "Failed": "失敗しました。",
- "Denied.": "権限がありません。",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "この{game}の運営者は、まだ連絡先を登録していません。アカウントメニューからご自分でアカウントを削除することはできます。",
  "Questions or requests: {what}.": "ご質問やご要望: {what}。",
  "Shape": "形",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "盗賊は2点以下のプレイヤーを狙いません。",
  "+2 {vp} for the most {harbor} points; play to one more.": "港の点数が一番多いと勝利点+2。目標点は1点増えます。",
  "Everyone may build after each turn.": "各手番のあと、全員が建設できます。",
- "Admin": "管理",
  "Player": "プレイヤー",
  "Seafaring": "航海",
  "{mapIslands}": "新しい島々",
@@ -2039,10 +2036,10 @@
  "Before you chat": "チャットを始める前に",
  "I understand": "わかりました",
  "Be kind. People of all ages play here.": "思いやりを持って話しましょう。ここではあらゆる年齢の人が遊んでいます。",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "差別用語や性的な脅しなど、極端に攻撃的なメッセージは、確認のために記録されます。",
- "They can get you muted in chat, for a while or permanently.": "その場合、一時的に、または永久にチャットが禁止されることがあります。",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "差別用語、性的な脅し、自分を傷つけるよう人に言うことは、すぐにチャット禁止になります。最初は1日で、回を重ねるごとに長くなります。",
+ "A moderator sees these messages and can mute you permanently.": "モデレーターがこれらのメッセージを確認し、チャットを永久に禁止することがあります。",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "この内容は、トップページとゲームメニューの「チャットのルール」でいつでも読めます。",
  "You are muted in chat for offensive messages. Hours left: {n}.": "攻撃的なメッセージのため、チャットが禁止されています。残り時間: {n}時間。",
  "You are permanently muted in chat for offensive messages.": "攻撃的なメッセージのため、チャットが永久に禁止されています。",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "極端に攻撃的な言葉を含むチャットメッセージは記録されます。メッセージの写し、その前のチャット最大三行、プレイヤーの名前とプロフィールまたはアカウントを、最長90日間保存し、サイトの運営者が確認できるようにします。チャットを禁止されたプレイヤーは、禁止が終わるまで一覧に残ります。チャットのルールに同意すると、そのことをアカウントに、アカウントなしで遊ぶ場合は端末に記録します。"
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "チャットメッセージに極端に攻撃的な言葉がないか、自動で確認します。差別用語や脅しなど特にひどいものを送ると、すぐにチャットが禁止されます。最初は1日で、回を重ねるごとに長くなり、最長30日です。メッセージの写し、その前のチャット最大三行、プレイヤーの名前とプロフィールまたはアカウントを、最長90日間保存し、サイトの運営者が確認して、禁止を取り消したり永久にしたりできるようにします。チャットを禁止されたプレイヤーは、禁止が終わるまで一覧に残ります。禁止が間違いだと思う場合は、ご連絡ください。チャットのルールに同意すると、そのことをアカウントに、アカウントなしで遊ぶ場合は端末に記録します。"
 }

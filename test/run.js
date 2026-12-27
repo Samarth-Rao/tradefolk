@@ -17,7 +17,7 @@ const t0 = Date.now();
 function runOne(f) {
   return new Promise((resolve) => {
     const start = Date.now(), out = [];
-    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(dir, f)], { env: { ADMIN_PORT: '0', ...process.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => out.push(d));
     child.on('error', (e) => out.push(Buffer.from(String(e.stack || e) + '\n')));

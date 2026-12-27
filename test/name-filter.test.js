@@ -15,10 +15,13 @@ const FINE = ['Sam', 'Sam 2', 'sAM', 'I am Sam', 'Land Baron', 'iPhone', 'Bot Ad
 assert.deepEqual(BAD.filter((n) => !blockedWord(n)), [], 'these must be refused');
 assert.deepEqual(FINE.filter((n) => blockedWord(n)).map((n) => [n, blockedWord(n)]), [], 'these must be allowed');
 for (const odd of ['', ' ', '***', '...', '123', '\ud83d\udc11', 'a'.repeat(20), '*'.repeat(20)]) assert.equal(blockedWord(odd), null);
-// Chat: only the extreme is flagged; swearing, game talk and innocent words are not.
-const FLAG = ['you n1gger', 'faggots', 'k y s', 'kys', 'go kill yourself', 'KILL URSELF', 'hope you die', 'i will rape you', 'heil hitler', '\u0441\u0434\u043e\u0445\u043d\u0438 \u043f\u0438\u0434\u043e\u0440', '\u6b7b\u306d\u3088', '\u4f60\u53bb\u6b7b\u5427'];
-const TALK = ['fuck this dice roll', 'what the shit', 'you bitch lol', 'damn, robbed again', 'I will kill your road', 'roll the die', 'go die roll', 'the robber should die', 'you shot yourself in the foot', 'el negro va ganando', 'no puedes violar las reglas', 'grapes and drapes', 'scraped by',
-  'Sieg!', 'hoe gaat het', 'spice for coins', 'my therapist', 'raccoon', 'Nigeria', 'Montenegro', 'skyscraper', 'a b c d', '10:1?', 'wood for wheat?', '', '???'];
-assert.deepEqual(FLAG.filter((t) => !severeWord(t)), [], 'these must be flagged');
-assert.deepEqual(TALK.filter((t) => severeWord(t)).map((t) => [t, severeWord(t)]), [], 'these must not be flagged');
+// Chat: 3 threats, 2 slurs, 1 mentions; swearing, game talk and innocent words are nothing.
+const CHAT = {
+  3: ['kys', 'k y s', 'go kill yourself', 'KILL URSELF', 'hope you die', 'i will rape you', "I'll rape u", 'i hope you get raped', 'you should commit suicide', 'nazi, kys', '\u6b7b\u306d\u3088', '\u4f60\u53bb\u6b7b\u5427'],
+  2: ['you n1gger', 'faggots', 'N I G G A', 'niiiigger', 'heil hitler', 'Sieg Heil!', '\u0441\u0434\u043e\u0445\u043d\u0438 \u043f\u0438\u0434\u043e\u0440'],
+  1: ['grammar nazi', 'that documentary about Hitler', 'rape is a crime', 'he tried to commit suicide', 'hola marica'],
+  0: ['fuck this dice roll', 'what the shit', 'you bitch lol', 'damn, robbed again', 'I will kill your road', 'roll the die', 'go die roll', 'the robber should die', "don't kill yourself over it", 'you shot yourself in the foot', 'el negro va ganando', 'no puedes violar las reglas', 'grapes and drapes', 'scraped by',
+    'Sieg!', 'hoe gaat het', 'spice for coins', 'my therapist', 'raccoon', 'Nigeria', 'Montenegro', 'skyscraper', 'a b c d', '10:1?', 'wood for wheat?', '', '???'],
+};
+for (const [level, lines] of Object.entries(CHAT)) assert.deepEqual(lines.filter((t) => (severeWord(t)?.level || 0) !== +level).map((t) => [t, severeWord(t)]), [], `these are level ${level}`);
 console.log(`name filter OK (${BAD.length} refused, ${FINE.length} allowed)`);

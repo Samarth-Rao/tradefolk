@@ -1,4 +1,4 @@
-// Ranked pages: profile, leaderboard, profile page, admin.
+// Ranked pages: profile, leaderboard, profile page.
 import { L } from './i18n.js';
 import { N, say } from './say.js';
 import { uiIcon } from './icons.js';
@@ -134,57 +134,4 @@ export async function profileView(id) {
         stat(L('Trades per game'), p.tradesPerGame)));
   };
   draw(fkeys[0]);
-}
-
-// ---- Admin ---------------------------------------------------------------
-export async function adminView() {
-  const body = el('div', { class: 'rk-wrap', style: 'margin:0' });
-  shell('Admin', body);
-  const tok = () => sessionStorage.getItem('hx_admin') || '';
-  const call = (path, method = 'GET', b) => api('/api/ranked/admin/' + path, {
-    method, headers: { 'x-admin-token': tok(), 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
-  const act = async (op, b) => { const r = await call(op, 'POST', b); await load(); if (!r.ok) body.prepend(el('p', { class: 'err' }, r.data.error || 'Failed')); };
-  const login = (msg) => {
-    const inp = el('input', { type: 'password', placeholder: 'Token', 'aria-label': 'Token', autocomplete: 'off' });
-    body.replaceChildren(el('form', { class: 'panel rk-row', onsubmit: (e) => { e.preventDefault(); sessionStorage.setItem('hx_admin', inp.value.trim()); load(); } },
-      inp, el('button', { class: 'btn primary', type: 'submit' }, 'Enter'), msg ? el('span', { class: 'err' }, msg) : null));
-  };
-  async function load() {
-    if (!tok()) return login();
-    const { ok, data } = await call('report');
-    if (!ok) { sessionStorage.removeItem('hx_admin'); return login(data.error || 'Denied.'); }
-    const who = (id, name) => profLink(id, name || id, 'rk-link');
-    const reason = el('input', { placeholder: 'Reason', 'aria-label': 'Reason' });
-    const days = el('input', { type: 'number', min: 1, placeholder: 'Days', 'aria-label': 'Days', style: 'width:5em' });
-    const pid = el('input', { placeholder: 'Profile id', 'aria-label': 'Profile id' });
-    const gid = el('input', { placeholder: 'Game id', 'aria-label': 'Game id' });
-    const flags = data.flags || [];
-    const chat = (await call('../../chat/admin/report')).data || {}, chatAct = (op, b) => act('../../chat/admin/' + op, b);
-    body.replaceChildren(
-      el('div', { class: 'panel' }, el('h3', {}, 'Flagged chat'),
-        (chat.flags || []).length ? el('table', { class: 'rk-tbl' }, chat.flags.map((f) => el('tr', {},
-          el('td', {}, new Date(f.ts).toLocaleString(), ' ', f.room),
-          el('td', {}, ...f.before.map((x) => el('div', { class: 'muted' }, x)), el('div', {}, el('b', {}, f.name + ': '), f.text)),
-          el('td', {}, el('div', { class: 'rk-row' }, [['Mute 1 day', 1], ['Mute 7 days', 7], ['Mute permanently', null]].map(([label, n]) => el('button', { class: 'btn small', onclick: () => chatAct('mute', { flagId: f.id, days: n }) }, label)),
-            el('button', { class: 'btn small', onclick: () => chatAct('dismiss', { flagId: f.id }) }, 'Dismiss')))))) : el('p', { class: 'muted' }, '-'),
-        (chat.mutes || []).length ? el('h3', {}, 'Muted') : null,
-        el('table', { class: 'rk-tbl' }, (chat.mutes || []).map((m) => el('tr', {}, el('td', {}, m.name), el('td', {}, m.text), el('td', {}, m.until ? new Date(m.until).toLocaleString() : 'Permanently'),
-          el('td', {}, el('button', { class: 'btn small', onclick: () => chatAct('unmute', { id: m.id }) }, 'Unmute')))))),
-      el('div', { class: 'panel' }, el('h3', {}, 'Watchlist'),
-        flags.length ? el('table', { class: 'rk-tbl' }, flags.map((f) => el('tr', {},
-          el('td', {}, f.type, ' ', f.severity), el('td', {}, (f.profiles || []).map((x) => who(x, x))),
-          el('td', {}, f.text || ''),
-          el('td', {}, (f.games || []).slice(-1).map((g) => el('a', { class: 'rk-link', onclick: () => { gid.value = g; } }, 'Game'))),
-          el('td', {}, el('button', { class: 'btn small', onclick: () => act('dismiss', { flagId: f.id }) }, 'Dismiss'))))) : el('p', { class: 'muted' }, '-')),
-      el('div', { class: 'panel' }, el('h3', {}, 'Bans'),
-        el('table', { class: 'rk-tbl' }, (data.bans || []).map((b) => el('tr', {}, el('td', {}, who(b.id, b.name)), el('td', {}, b.reason || ''),
-          el('td', {}, b.until ? new Date(b.until).toLocaleDateString() : 'Forever'),
-          el('td', {}, el('button', { class: 'btn small', onclick: () => act('unban', { id: b.id }) }, 'Unban'))))),
-        el('div', { class: 'rk-row' }, pid, reason, days, el('button', { class: 'btn', onclick: () => act('ban', { id: pid.value.trim(), reason: reason.value, days: Number(days.value) || null }) }, 'Ban'))),
-      el('div', { class: 'panel' }, el('h3', {}, 'Voids'),
-        el('table', { class: 'rk-tbl' }, Object.entries(data.voids || {}).map(([g, v]) => el('tr', {}, el('td', {}, g), el('td', {}, v.reason || ''),
-          el('td', {}, el('button', { class: 'btn small', onclick: () => act('unvoid', { gameId: g }) }, 'Unvoid'))))),
-        el('div', { class: 'rk-row' }, gid, el('button', { class: 'btn', onclick: () => act('void', { gameId: gid.value.trim(), reason: reason.value }) }, 'Void'))));
-  }
-  load();
 }

@@ -33,6 +33,7 @@ export const LIMITS = {
   action: { burst: 60, per: 100 },       // game actions: 10 a second
   chat: { burst: 6, per: 2500 },         // per seat: one line every 2.5 s after a burst of 6
   auth: { burst: 12, per: 20e3 },        // sign-in starts and callbacks
+  adminKey: { burst: 5, per: 60e3 },     // wrong admin keys: 5, then one a minute
   roomPass: { burst: 8, per: 15e3 },     // password tries for one room: 8, then one every 15 s
 };
 const buckets = new Map();

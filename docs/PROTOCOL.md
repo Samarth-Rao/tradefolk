@@ -85,8 +85,9 @@ Module actions are named `<module>.<action>` (for example `caravans.bid`) and li
 All return arrays of ids (numbers). Setup placement is handled when s.phase==='setup'.
 
 ## Server (rooms + lobby live in server, game state in engine)
-- `/api/ranked/*` profiles, leaderboard, admin (see ranked/README.md). Create and join also take `profile` (the stored secret); `room.ranked` = format, per-seat ratings, and rating changes after the game.
-- Chat: messages are never filtered. `server/chat-watch.js` flags extreme ones (`[severe]` in `server/blocked-names.txt`) for the admin page: `GET /api/chat/admin/report`, `POST /api/chat/admin/mute {flagId, days|null}`, `unmute {id}`, `dismiss {flagId}`, with the ranked `x-admin-token`. `POST /api/auth/chat-rules` notes that an account accepted the chat rules card (`account.chatOk`).
+- `/api/ranked/*` profiles, leaderboard (see ranked/README.md). Create and join also take `profile` (the stored secret); `room.ranked` = format, per-seat ratings, and rating changes after the game.
+- Chat: messages are never hidden. `server/chat-watch.js` records extreme ones per person and mutes for slurs and threats; the action answers `{ok, notice}` when a message muted its sender, and `{error}` while muted. `POST /api/auth/chat-rules` notes that an account accepted the chat rules card (`account.chatOk`).
+- Admin app (`server/admin.js`, page in `admin/`; own port or `ADMIN_HOST`, never on the game site; header `x-admin-token`): `GET /api/report` → `{site, chat: [people, worst first], ranked}`; `POST /api/chat/mute {id, days|null}`, `unmute {id}`, `reviewed {id}`, `forgive {id, offence}`; `POST /api/ranked/{ban,unban,void,unvoid,dismiss}` with the bodies in ranked/README.md.
 - `POST /api/rooms {name, profile?}` → `{roomId, token, seat}` (creator = host)
 - `POST /api/rooms/:id/join {name, token?, password?}` → `{token, seat}` (token re-claims a seat; joining after start only via token). A locked room needs `password` for a new seat: 403 `{error, locked: true}` when it is missing or wrong, 429 after 8 tries per address and room.
 - Locked rooms: `GET state` without a seat token returns only `{locked: true, room: {id, locked, started, players}}`, and `GET stream` without one is refused (403).

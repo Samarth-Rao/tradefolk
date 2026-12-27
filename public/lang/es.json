@@ -320,8 +320,6 @@
  "Avg points": "Puntos de media",
  "{vp} cards": "Cartas de PV",
  "Trades per game": "Intercambios por partida",
- "Failed": "Algo falló",
- "Denied.": "Acceso denegado.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "Quien gestiona esta copia de {game} todavía no ha añadido datos de contacto. Aun así, puedes eliminar tu cuenta desde el menú de la cuenta.",
  "Questions or requests: {what}.": "Preguntas o solicitudes: {what}.",
  "Shape": "Forma",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "El ladrón deja en paz a quienes tengan 2 puntos o menos.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 puntos para quien tenga más puntos de puerto; se juega a un punto más.",
  "Everyone may build after each turn.": "Todos pueden construir después de cada turno.",
- "Admin": "Administración",
  "Player": "Jugador",
  "Seafaring": "Navegación",
  "{mapIslands}": "Islas nuevas",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Antes de chatear",
  "I understand": "Entendido",
  "Be kind. People of all ages play here.": "Sé amable. Aquí juega gente de todas las edades.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Los mensajes extremadamente ofensivos, como insultos de odio o amenazas sexuales, se marcan para revisarlos.",
- "They can get you muted in chat, for a while or permanently.": "Por ellos pueden silenciarte en el chat, por un tiempo o para siempre.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "Los insultos de odio, las amenazas sexuales y decirle a alguien que se haga daño te silencian en el chat al instante: un día la primera vez y más tiempo cada vez.",
+ "A moderator sees these messages and can mute you permanently.": "Un moderador ve estos mensajes y puede silenciarte para siempre.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Puedes volver a leer esto en «Normas del chat», en la página principal y en el menú de la partida.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Se te ha silenciado en el chat por mensajes ofensivos. Horas restantes: {n}.",
  "You are permanently muted in chat for offensive messages.": "Se te ha silenciado para siempre en el chat por mensajes ofensivos.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Los mensajes del chat con palabras extremadamente ofensivas se marcan. Guardamos una copia del mensaje, hasta tres líneas anteriores del chat y el nombre y el perfil o la cuenta de quien lo escribió, durante un máximo de 90 días, para que quien administra el sitio pueda revisarlo. Quienes están silenciados siguen en una lista hasta que termina el silencio. Cuando aceptas las normas del chat, lo anotamos en tu cuenta, o en tu dispositivo si juegas sin cuenta."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Los mensajes del chat se revisan automáticamente en busca de palabras extremadamente ofensivas. Los peores, como los insultos de odio y las amenazas, silencian a quien los escribe al instante: un día la primera vez y más tiempo cada vez, hasta 30 días. Guardamos una copia del mensaje, hasta tres líneas anteriores del chat y el nombre y el perfil o la cuenta de quien lo escribió, durante un máximo de 90 días, para que quien administra el sitio pueda revisarlo, quitar el silencio o hacerlo permanente. Quienes están silenciados siguen en una lista hasta que termina el silencio. Si crees que un silencio es un error, contáctanos. Cuando aceptas las normas del chat, lo anotamos en tu cuenta, o en tu dispositivo si juegas sin cuenta."
 }

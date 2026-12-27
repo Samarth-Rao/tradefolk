@@ -183,9 +183,9 @@ async function fakeFetch(url, opt = {}) {
 
 // ---------------------------------------------------------------- the live server
 {
-  const port = 41000 + Math.floor(Math.random() * 8000);
+  const port = 41000 + Math.floor(Math.random() * 8000), adminPort = port + 8001;
   const data = tmp();
-  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: String(adminPort), ADMIN_HOST: 'admin.test.example', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((ready, fail) => {
       const t = setTimeout(() => fail(new Error('server did not start')), 15000);
@@ -342,28 +342,37 @@ async function fakeFetch(url, opt = {}) {
     assert.deepEqual(await fName(), ['Fine']);
     ok('offensive names are refused');
 
-    // Chat: extreme messages reach the admin, who can mute for a while or for good. Nothing is hidden or automatic.
-    const say = (text) => postJ(`/api/rooms/${fr.roomId}/action`, { token: fr.token, action: { type: 'chat', text } }, from('192.0.2.42'));
+    // Chat: a slur or threat mutes at once and reaches the admin app, which the game site knows nothing about.
+    const say = async (text) => (await postJ(`/api/rooms/${fr.roomId}/action`, { token: fr.token, action: { type: 'chat', text } }, from('192.0.2.42'))).slice(0, 2);
     const key = { 'x-admin-token': JSON.parse(fs.readFileSync(path.join(data, 'ranked', 'admin-token.json'), 'utf8')).token };
-    const report = async () => (await j('/api/chat/admin/report', { headers: key }))[1];
-    const adm = (op, b, h = key) => postJ('/api/chat/admin/' + op, b, h);
-    assert.equal((await say('damn this fucking robber'))[0], 200);
-    assert.equal((await say('go kill yourself'))[0], 200, 'flagged, but still sent');
-    assert.equal((await j('/api/chat/admin/report'))[0], 403);
-    assert.equal((await adm('mute', { flagId: 'x', days: 1 }, {}))[0], 403);
-    const { flags } = await report();
-    assert.deepEqual(flags.map((f) => [f.text, f.before.length]), [['go kill yourself', 1]]);
-    assert.equal(JSON.stringify(flags).includes(fr.token), false, 'no seat keys in the report');
-    for (const days of [0, -1, 'x', 1e9]) assert.equal((await adm('mute', { flagId: flags[0].id, days }))[0], 400);
-    assert.equal((await adm('mute', { flagId: flags[0].id, days: 1 }))[0], 200);
-    assert.deepEqual([(await say('hello'))[0], (await say('hello'))[1].error], [400, 'You are muted in chat for offensive messages. Hours left: 24.']);
-    let rep = await report();
-    assert.deepEqual([rep.flags.length, rep.mutes.length], [0, 1]);
-    assert.equal((await adm('unmute', { id: rep.mutes[0].id }))[0], 200);
-    assert.equal((await say('kys'))[0], 200, 'unmuted');
-    assert.equal((await adm('mute', { flagId: (await report()).flags[0].id, days: null }))[0], 200);
+    const ask = async (p, b, h = key) => { const r = await fetch(`http://127.0.0.1:${adminPort}${p}`, { method: b ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...h }, body: b && JSON.stringify(b) }); return [r.status, await r.json().catch(() => null)]; };
+    const top = async () => (await ask('/api/report'))[1].chat[0];
+    assert.deepEqual(await say('damn this fucking robber'), [200, { ok: true }]);
+    assert.deepEqual(await say('grammar nazi'), [200, { ok: true }], 'a mention is only recorded');
+    assert.match((await say('go kill yourself'))[1].notice, /Hours left: 24\./, 'sent, and muted for a day');
+    assert.match((await say('hello'))[1].error, /Hours left: 24\./);
+    let p = await top();
+    assert.deepEqual([p.offences.map((o) => o.level), p.mute.by, p.score], [[3, 1], 'auto', 5]);
+    assert.equal(JSON.stringify(p).includes(fr.token), false, 'no seat keys in the report');
+    for (const days of [0, -1, 'x', 1e9, undefined]) assert.equal((await ask('/api/chat/mute', { id: p.id, days }))[0], 400);
+    assert.equal((await ask('/api/chat/unmute', { id: p.id }))[0], 200);
+    assert.deepEqual(await say('hello'), [200, { ok: true }]);
+    assert.equal((await ask('/api/chat/mute', { id: p.id, days: null }))[0], 200);
     assert.match((await say('hello'))[1].error, /permanently muted/);
-    ok('extreme chat is flagged; mutes work');
+    ok('threats mute at once; the admin can undo or extend it');
+
+    for (const bad of ['/api/ranked/admin/report', '/api/ranked//admin/report', '/api/ranked/%61dmin/report', '/api/ranked/x/../admin/report', '/api/chat/admin/report', '/api/report', '/admin.js', '/admin/admin.js', '/../admin/admin.js', '/server/admin.js']) assert.equal((await fetch(B + bad, { headers: key })).status, 404, `${bad} is not on the game site`);
+    assert.equal((await postJ('/api/ranked/admin/ban', { id: 'x' }, key))[0], 404);
+    const html = async (u) => (await fetch(B + u)).text();
+    assert.equal((await html('/admin')).replaceAll('/admin', '/zzzzz'), await html('/zzzzz'), '/admin is any unknown address');
+    const viaHost = (host, prt) => new Promise((r) => { http.get({ port: prt, path: '/', headers: { host } }, (x) => { let d = ''; x.on('data', (c) => { d += c; }); x.on('end', () => r(x.statusCode + (d.includes('/admin.js') ? ' admin' : ''))); }); });
+    assert.deepEqual([await viaHost('evil.example', adminPort), await viaHost('admin.test.example', adminPort), await viaHost('admin.test.example', port), await viaHost('localhost', port)], ['404', '200 admin', '200 admin', '200']);
+    for (let i = 0; i < 5; i++) assert.equal((await ask('/api/report', null, { 'x-admin-token': 'no' }))[0], 403);
+    assert.equal((await ask('/api/report', null, {}))[0], 429, 'guessing the key is slowed down');
+    assert.equal((await ask('/api/report'))[0], 200, 'the right key still works');
+    assert.equal((await ask('/api/ranked/anchors', {}))[0], 404);
+    assert.deepEqual(await ask('/api/ranked/ban', { id: 'nobody' }), [400, { error: 'Unknown profile' }]);
+    ok('the admin app is apart from the game site');
 
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;

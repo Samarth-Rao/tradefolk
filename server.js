@@ -9,6 +9,7 @@ import { nameOk, NAME_REFUSED } from './server/name-filter.js';
 import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
+import { createAdmin } from './server/admin.js';
 import { N, SITE } from './shared/names.js';
 import { think } from './shared/think.js';
 
@@ -23,7 +24,7 @@ const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), 
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp });
-const chatWatch = createChatWatch({ dir: DATA_DIR, adminToken: () => ranked.adminToken });
+const chatWatch = createChatWatch({ dir: DATA_DIR });
 // Known ratings by seat in a ranked game, handed to SamBot so it treats strong players as bigger threats.
 function rankedRatings(room) {
   const info = room.ranked ? ranked.roomInfo(room) : null;
@@ -327,8 +328,8 @@ function serverAction(room, seat, a) {
     const muted = chatWatch.refusal(room.seats[seat]); if (muted) return { error: muted };
     room.chat.push({ seat, name: room.seats[seat].name, text, ts: Date.now() });
     if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100);
-    chatWatch.look(room, room.seats[seat], text);
-    return { ok: true };
+    const notice = chatWatch.look(room, room.seats[seat], text);
+    return notice ? { ok: true, notice } : { ok: true };
   }
   if (t === 'lobby.reset') { // rematch: back to the lobby with the same seats
     if (!host) return { error: 'host only' };
@@ -493,7 +494,10 @@ function pushOne(room, c) {
 }
 function forgetLobby(ip, id) { const set = lobbiesByIp.get(ip); if (set) { set.delete(id); if (!set.size) lobbiesByIp.delete(ip); } }
 
+// The admin app has its own port or address; nothing on the game site leads to it.
+const admin = createAdmin({ ranked, chatWatch, body, site: () => publicUrl() || `http://localhost:${PORT}` });
 const server = http.createServer(async (req, res) => {
+  if (admin.isAdminHost(req)) return admin.handle(req, res);
   try {
     securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
@@ -503,8 +507,8 @@ const server = http.createServer(async (req, res) => {
       if (!allow('api', ip)) return tooMany(res, 'api', ip);
       if (req.method === 'POST' && !originOk(req)) return send(res, 403, { error: 'bad origin' }); // a page on another site
       const parts = pn.split('/').filter(Boolean); // api rooms [id] [op]
+      if (parts[1] === 'ranked' && parts[2] === 'admin') return send(res, 404, { error: 'not found' }); // only in the admin app
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
-      if (parts[1] === 'chat' && parts[2] === 'admin') return send(res, ...chatWatch.admin(req, parts[3], req.method === 'POST' ? (await body(req)) || {} : {}));
       if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl() });
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {
@@ -629,6 +633,7 @@ const server = http.createServer(async (req, res) => {
 server.headersTimeout = 15000;
 server.requestTimeout = 30000;
 server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
+admin.listen();
 server.listen(PORT, () => console.log(`Tradefolk running on http://localhost:${PORT}`));
 // One bad request must not take every game down with it.
 process.on('uncaughtException', (e) => console.error('uncaught', e));

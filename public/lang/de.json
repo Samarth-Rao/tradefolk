@@ -320,8 +320,6 @@
  "Avg points": "Ø Punkte",
  "{vp} cards": "SP-Karten",
  "Trades per game": "Handel pro Partie",
- "Failed": "Fehlgeschlagen",
- "Denied.": "Abgelehnt.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "Wer diese Kopie von {game} betreibt, hat noch keine Kontaktdaten hinterlegt. Dein Konto kannst du trotzdem selbst über das Kontomenü löschen.",
  "Questions or requests: {what}.": "Fragen oder Anliegen: {what}.",
  "Shape": "Form",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "Der Räuber verschont alle mit 2 oder weniger Punkten.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 Punkte für die meisten Hafenpunkte; das Ziel steigt um eins.",
  "Everyone may build after each turn.": "Nach jedem Zug dürfen alle bauen.",
- "Admin": "Admin",
  "Player": "Profil",
  "Seafaring": "Seefahrt",
  "{mapIslands}": "Neue Inseln",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Bevor du chattest",
  "I understand": "Verstanden",
  "Be kind. People of all ages play here.": "Sei freundlich. Hier spielen Menschen jeden Alters.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Extrem beleidigende Nachrichten, etwa Hassausdrücke oder sexuelle Drohungen, werden zur Prüfung markiert.",
- "They can get you muted in chat, for a while or permanently.": "Dafür kannst du im Chat stummgeschaltet werden, für eine Weile oder dauerhaft.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "Hassausdrücke, sexuelle Drohungen und Aufforderungen, sich selbst zu verletzen, führen sofort zur Stummschaltung im Chat: zuerst für einen Tag, danach jedes Mal länger.",
+ "A moderator sees these messages and can mute you permanently.": "Die Moderation sieht diese Nachrichten und kann dich dauerhaft stummschalten.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Du kannst das jederzeit unter „Chatregeln“ auf der Startseite und im Spielmenü nachlesen.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Du bist wegen beleidigender Nachrichten im Chat stummgeschaltet. Verbleibende Stunden: {n}.",
  "You are permanently muted in chat for offensive messages.": "Du bist wegen beleidigender Nachrichten dauerhaft im Chat stummgeschaltet.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatnachrichten mit extrem beleidigenden Wörtern werden markiert. Wir bewahren eine Kopie der Nachricht, bis zu drei Chatzeilen davor sowie den Namen und das Profil oder Konto der Person bis zu 90 Tage lang auf, damit die Betreiber der Website sie prüfen können. Wer stummgeschaltet ist, bleibt auf einer Liste, bis die Stummschaltung endet. Wenn du die Chatregeln akzeptierst, vermerken wir das bei deinem Konto oder, wenn du ohne Konto spielst, auf deinem Gerät."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatnachrichten werden automatisch auf extrem beleidigende Wörter geprüft. Die schlimmsten, etwa Hassausdrücke und Drohungen, schalten die Person sofort im Chat stumm: zuerst für einen Tag, danach jedes Mal länger, bis zu 30 Tage. Wir bewahren eine Kopie der Nachricht, bis zu drei Chatzeilen davor sowie den Namen und das Profil oder Konto der Person bis zu 90 Tage lang auf, damit die Betreiber der Website sie prüfen, die Stummschaltung aufheben oder dauerhaft machen können. Wer stummgeschaltet ist, bleibt auf einer Liste, bis die Stummschaltung endet. Wenn du eine Stummschaltung für einen Fehler hältst, kontaktiere uns. Wenn du die Chatregeln akzeptierst, vermerken wir das bei deinem Konto oder, wenn du ohne Konto spielst, auf deinem Gerät."
 }

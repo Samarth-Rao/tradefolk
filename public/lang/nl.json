@@ -320,8 +320,6 @@
  "Avg points": "Gem. punten",
  "{vp} cards": "OP-kaarten",
  "Trades per game": "Ruilen per spel",
- "Failed": "Mislukt.",
- "Denied.": "Geweigerd.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "Wie deze kopie van {game} beheert, heeft nog geen contactgegevens toegevoegd. Je kunt je account nog steeds zelf verwijderen via het accountmenu.",
  "Questions or requests: {what}.": "Vragen of verzoeken: {what}.",
  "Shape": "Vorm",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "De rover laat spelers met 2 of minder punten met rust.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 punten voor de meeste havenpunten; speel tot één punt meer.",
  "Everyone may build after each turn.": "Na elke beurt mag iedereen bouwen.",
- "Admin": "Admin",
  "Player": "Speler",
  "Seafaring": "Zeevaart",
  "{mapIslands}": "Nieuwe eilanden",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Voordat je chat",
  "I understand": "Begrepen",
  "Be kind. People of all ages play here.": "Wees aardig. Hier spelen mensen van alle leeftijden.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Extreem beledigende berichten, zoals haatwoorden of seksuele bedreigingen, worden gemarkeerd om te worden bekeken.",
- "They can get you muted in chat, for a while or permanently.": "Daarvoor kun je in de chat het zwijgen opgelegd krijgen, tijdelijk of voorgoed.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "Door haatwoorden, seksuele bedreigingen of iemand zeggen zichzelf iets aan te doen, mag je meteen niet meer chatten: eerst een dag, daarna elke keer langer.",
+ "A moderator sees these messages and can mute you permanently.": "Een moderator ziet deze berichten en kan je voorgoed uit de chat weren.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Je kunt dit teruglezen onder ‘Chatregels’ op de startpagina en in het spelmenu.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Je mag niet chatten vanwege beledigende berichten. Resterende uren: {n}.",
  "You are permanently muted in chat for offensive messages.": "Je mag nooit meer chatten vanwege beledigende berichten.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatberichten met extreem beledigende woorden worden gemarkeerd. We bewaren een kopie van het bericht, tot drie chatregels ervoor en de naam en het profiel of account van de speler, maximaal 90 dagen, zodat de beheerder van de site het kan bekijken. Spelers die niet mogen chatten, blijven op een lijst staan tot dat voorbij is. Als je de chatregels accepteert, noteren we dat bij je account, of op je apparaat als je zonder account speelt."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatberichten worden automatisch gecontroleerd op extreem beledigende woorden. Bij de ergste, zoals haatwoorden en bedreigingen, mag de speler meteen niet meer chatten: eerst een dag, daarna elke keer langer, tot 30 dagen. We bewaren een kopie van het bericht, tot drie chatregels ervoor en de naam en het profiel of account van de speler, maximaal 90 dagen, zodat de beheerder van de site het kan bekijken en het chatverbod kan opheffen of permanent maken. Spelers die niet mogen chatten, blijven op een lijst staan tot dat voorbij is. Denk je dat een chatverbod een vergissing is, neem dan contact met ons op. Als je de chatregels accepteert, noteren we dat bij je account, of op je apparaat als je zonder account speelt."
 }

@@ -320,8 +320,6 @@
  "Avg points": "Points moy.",
  "{vp} cards": "Cartes PV",
  "Trades per game": "Échanges par partie",
- "Failed": "Échec",
- "Denied.": "Refusé.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "La personne qui gère cette copie de {game} n’a pas encore ajouté de coordonnées. Tu peux quand même supprimer ton compte toi-même depuis le menu du compte.",
  "Questions or requests: {what}.": "Questions ou demandes : {what}.",
  "Shape": "Forme",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "Le voleur épargne les joueurs qui ont 2 points ou moins.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 points pour qui a le plus de points de port ; il faut un point de plus pour gagner.",
  "Everyone may build after each turn.": "Tout le monde peut construire après chaque tour.",
- "Admin": "Admin",
  "Player": "Joueur",
  "Seafaring": "Navigation",
  "{mapIslands}": "Nouvelles îles",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Avant d’écrire dans le chat",
  "I understand": "J’ai compris",
  "Be kind. People of all ages play here.": "Sois sympa. Des gens de tout âge jouent ici.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Les messages extrêmement offensants, comme les insultes haineuses ou les menaces sexuelles, sont signalés pour être examinés.",
- "They can get you muted in chat, for a while or permanently.": "Ils peuvent te priver du chat, pour un temps ou définitivement.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "Les insultes haineuses, les menaces sexuelles et le fait de dire à quelqu’un de se faire du mal te privent aussitôt du chat : un jour la première fois, puis plus longtemps à chaque fois.",
+ "A moderator sees these messages and can mute you permanently.": "L’équipe de modération voit ces messages et peut te priver du chat définitivement.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Tu peux relire ceci sous « Règles du chat » sur la page d’accueil et dans le menu de la partie.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Tu ne peux plus écrire dans le chat à cause de messages offensants. Heures restantes : {n}.",
  "You are permanently muted in chat for offensive messages.": "Tu ne peux plus jamais écrire dans le chat à cause de messages offensants.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Les messages du chat contenant des mots extrêmement offensants sont signalés. Nous gardons une copie du message, jusqu’à trois lignes du chat qui le précèdent, ainsi que le nom et le profil ou le compte de la personne, pendant 90 jours au maximum, afin que les responsables du site puissent l’examiner. Les personnes privées de chat restent sur une liste jusqu’à la fin de cette mesure. Quand tu acceptes les règles du chat, nous le notons avec ton compte, ou sur ton appareil si tu joues sans compte."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Les messages du chat sont vérifiés automatiquement pour repérer les mots extrêmement offensants. Les pires, comme les insultes haineuses et les menaces, privent aussitôt leur auteur du chat : un jour la première fois, puis plus longtemps à chaque fois, jusqu’à 30 jours. Nous gardons une copie du message, jusqu’à trois lignes du chat qui le précèdent, ainsi que le nom et le profil ou le compte de la personne, pendant 90 jours au maximum, afin que les responsables du site puissent l’examiner, annuler la mesure ou la rendre définitive. Les personnes privées de chat restent sur une liste jusqu’à la fin de cette mesure. Si tu penses qu’il s’agit d’une erreur, contacte-nous. Quand tu acceptes les règles du chat, nous le notons avec ton compte, ou sur ton appareil si tu joues sans compte."
 }

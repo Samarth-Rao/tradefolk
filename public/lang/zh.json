@@ -320,8 +320,6 @@
  "Avg points": "平均得分",
  "{vp} cards": "胜利点卡",
  "Trades per game": "场均交易",
- "Failed": "失败",
- "Denied.": "已拒绝。",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "运营这个{game}站点的人还没有添加联系方式。你仍然可以在账号菜单中自行删除账号。",
  "Questions or requests: {what}.": "问题或请求：{what}。",
  "Shape": "形状",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "强盗不会打扰分数为2分或以下的玩家。",
  "+2 {vp} for the most {harbor} points; play to one more.": "港口点数最多者得2分；获胜分数加1。",
  "Everyone may build after each turn.": "每个回合结束后，所有人都可以建造。",
- "Admin": "管理",
  "Player": "玩家",
  "Seafaring": "航海",
  "{mapIslands}": "新岛屿",
@@ -2039,10 +2036,10 @@
  "Before you chat": "聊天之前",
  "I understand": "我明白了",
  "Be kind. People of all ages play here.": "请友善待人。这里有各个年龄段的玩家。",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "极端冒犯的消息，例如歧视性辱骂或性威胁，会被标记以供审查。",
- "They can get you muted in chat, for a while or permanently.": "你可能因此被暂时或永久禁言。",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "歧视性辱骂、性威胁以及叫别人伤害自己，会让你立即被禁言：第一次一天，之后每次更久。",
+ "A moderator sees these messages and can mute you permanently.": "管理员会看到这些消息，并可以将你永久禁言。",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "你可以在主页和游戏菜单的“聊天规则”中再次阅读。",
  "You are muted in chat for offensive messages. Hours left: {n}.": "你因发送冒犯性消息已被禁言。剩余小时数：{n}。",
  "You are permanently muted in chat for offensive messages.": "你因发送冒犯性消息已被永久禁言。",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "含有极端冒犯性词语的聊天消息会被标记。我们会保存该消息的副本、之前最多三行聊天内容，以及该玩家的名字和资料或账号，最长90天，以便网站运营者审查。被禁言的玩家会保留在名单上，直到禁言结束。你接受聊天规则后，我们会将此记录在你的账号中；如果你没有账号，则记录在你的设备上。"
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "聊天消息会自动检查是否含有极端冒犯性词语。最严重的消息，例如歧视性辱骂和威胁，会让玩家立即被禁言：第一次一天，之后每次更久，最长30天。我们会保存该消息的副本、之前最多三行聊天内容，以及该玩家的名字和资料或账号，最长90天，以便网站运营者审查、撤销禁言或改为永久禁言。被禁言的玩家会保留在名单上，直到禁言结束。如果你认为禁言有误，请联系我们。你接受聊天规则后，我们会将此记录在你的账号中；如果你没有账号，则记录在你的设备上。"
 }

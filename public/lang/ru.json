@@ -320,8 +320,6 @@
  "Avg points": "Ср. очки",
  "{vp} cards": "Карты ПО",
  "Trades per game": "Сделок за партию",
- "Failed": "Не получилось",
- "Denied.": "Отказано.",
  "Whoever runs this copy of {game} hasn’t added contact details yet. You can still delete your account yourself from the account menu.": "Тот, кто управляет этой копией игры {game}, пока не добавил контактные данные. Ты всё равно можешь удалить свой аккаунт через меню аккаунта.",
  "Questions or requests: {what}.": "Вопросы и запросы: {what}.",
  "Shape": "Форма",
@@ -1209,7 +1207,6 @@
  "The {robber} leaves players with 2 or fewer points alone.": "Разбойник не трогает игроков, у которых 2 очка или меньше.",
  "+2 {vp} for the most {harbor} points; play to one more.": "+2 очка за наибольшее число портовых очков; для победы нужно на одно очко больше.",
  "Everyone may build after each turn.": "После каждого хода все могут строить.",
- "Admin": "Админ",
  "Player": "Игрок",
  "Seafaring": "Мореплавание",
  "{mapIslands}": "Новые острова",
@@ -2039,10 +2036,10 @@
  "Before you chat": "Прежде чем писать в чат",
  "I understand": "Понятно",
  "Be kind. People of all ages play here.": "Будь добрее к другим. Здесь играют люди всех возрастов.",
- "Extremely offensive messages, such as slurs or sexual threats, are flagged for review.": "Крайне оскорбительные сообщения, например слова ненависти или сексуальные угрозы, отмечаются для проверки.",
- "They can get you muted in chat, for a while or permanently.": "За них тебе могут запретить писать в чат, на время или навсегда.",
+ "Slurs, sexual threats and telling people to hurt themselves get you muted in chat right away: for a day at first, longer each time.": "За слова ненависти, сексуальные угрозы и призывы причинить себе вред тебе сразу запретят писать в чат: сначала на день, потом каждый раз дольше.",
+ "A moderator sees these messages and can mute you permanently.": "Модератор видит эти сообщения и может запретить тебе чат навсегда.",
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Это можно перечитать в разделе «Правила чата» на главной странице и в меню игры.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Тебе запрещено писать в чат из-за оскорбительных сообщений. Осталось часов: {n}.",
  "You are permanently muted in chat for offensive messages.": "Тебе навсегда запрещено писать в чат из-за оскорбительных сообщений.",
- "Chat messages with extremely offensive words are flagged. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it. Players who are muted stay on a list until the mute ends. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Сообщения чата с крайне оскорбительными словами отмечаются. Мы храним копию сообщения, до трёх предыдущих строк чата, а также имя и профиль или аккаунт игрока не дольше 90 дней, чтобы владелец сайта мог их проверить. Игроки, которым запрещён чат, остаются в списке до конца запрета. Когда ты принимаешь правила чата, мы отмечаем это в твоём аккаунте или на твоём устройстве, если ты играешь без аккаунта."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Сообщения чата автоматически проверяются на крайне оскорбительные слова. За худшие из них, например слова ненависти и угрозы, игроку сразу запрещается писать в чат: сначала на день, потом каждый раз дольше, до 30 дней. Мы храним копию сообщения, до трёх предыдущих строк чата, а также имя и профиль или аккаунт игрока не дольше 90 дней, чтобы владелец сайта мог их проверить, снять запрет или сделать его постоянным. Игроки, которым запрещён чат, остаются в списке до конца запрета. Если ты считаешь запрет ошибкой, свяжись с нами. Когда ты принимаешь правила чата, мы отмечаем это в твоём аккаунте или на твоём устройстве, если ты играешь без аккаунта."
 }

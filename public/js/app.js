@@ -6,7 +6,7 @@ import { resourceIcon, TERRAIN_COLOR } from './art.js';
 import { hexCenter } from '/shared/hex.js';
 import { uiIcon } from './icons.js';
 import { timeLimit } from '/shared/timers.js';
-import { ensureProfile, leaderboardView, profileView, adminView } from './ranked.js';
+import { ensureProfile, leaderboardView, profileView } from './ranked.js';
 import { L, langMenu, langReady } from './i18n.js';
 import { say } from './say.js';
 import './tooltip.js';
@@ -90,6 +90,7 @@ async function send(action) {
   if (!conn) return;
   const res = await post(`/api/rooms/${conn.id}/action`, { token: conn.token, action });
   if (!res.ok) toast(res.data.error || `Request failed (${res.status})`);
+  else if (res.data.notice) toast(res.data.notice);
 }
 
 // ---- Routing -------------------------------------------------------------
@@ -120,7 +121,7 @@ function setTitle(page) {
   document.body.dataset.title = page ? `${L(page, {})} | ${N('game')}` : SITE.homeTitle.replace(/\{game\}/g, N('game'));
   document.title = document.body.dataset.title;
 }
-const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', admin: 'Admin', practice: 'Practice', privacy: 'Privacy' };
+const PAGE_TITLES = { maps: 'Map maker', leaderboard: 'Leaderboard', practice: 'Practice', privacy: 'Privacy' };
 function route() {
   resetViews();
   const seg = location.pathname.split('/')[1] || '';
@@ -133,7 +134,6 @@ function route() {
   if (/^\/privacy\/?$/.test(location.pathname)) return later(loadPrivacy, (m) => m.privacyView(go));
   const pm = location.pathname.match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/);
   if (pm) return profileView(pm[1]);
-  if (/^\/admin\/?$/.test(location.pathname)) return adminView();
   if (/^\/practice\/?$/.test(location.pathname)) return later(loadRoomUi, () => practiceView());
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9]{1,12})\/?$/);
   if (!m) return homeView();
