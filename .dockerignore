@@ -1,4 +1,7 @@
-data
+data/*
+!data/ranked
+data/ranked/*
+!data/ranked/anchors.json
 .git
 test
 *.pdf

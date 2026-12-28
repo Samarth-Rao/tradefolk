@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
 const TICK = 1000, BEAT = 2000, STALE = 10; // ms, ms, seconds without a sign of life before a server counts as gone
 const HOLD_MAX = 500, HOLD_MS = 45e3;
+const OTHER = /^((redis|mysql|mariadb|mongodb|amqp|mssql|sqlserver)[a-z+]*:\/\/|(6379|3306|27017|5672|1433)$)/m; // another kind of service, by its address or port
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
@@ -30,6 +31,7 @@ export function dbConfig(env = process.env, log = console.error) {
     } };
     let b = raw; if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = { url: b }; } }
     walk(b);
+    if (OTHER.test(Object.values(flat).join('\n')) || /^(?!.*(postgres|pg|rds)).+/i.test(flat.engine || flat.dbtype || '')) { seen.push(`${name}: not Postgres`); continue; }
     const pick = (...ks) => ks.map((k) => flat[k]).find((v) => v);
     const url = Object.values(flat).find((v) => /^postgres(ql)?:\/\//.test(v));
     if (url) return { connectionString: url };
@@ -43,8 +45,14 @@ export function dbConfig(env = process.env, log = console.error) {
     }
     seen.push(`${name}: ${Object.keys(flat).join(', ') || 'empty'}`); // names only, never values
   }
-  if (seen.length) log(`[store] no Postgres login found in the attached services. Their fields: ${seen.join('; ')}`);
+  if (seen.length) log(`store: no Postgres login found in the attached services. Their fields: ${seen.join('; ')}`);
   return null;
+}
+
+// What the attached-services variable looks like: names only.
+function attached(env) {
+  if (env.C2A_SYSTEM_ENV == null) return 'C2A_SYSTEM_ENV is not set';
+  try { const o = JSON.parse(env.C2A_SYSTEM_ENV); return `C2A_SYSTEM_ENV has ${Object.entries(o).map(([k, v]) => `${k}(${v && typeof v === 'object' ? Object.keys(v).join(' ') : typeof v})`).join(', ') || 'nothing'}`; } catch { return 'C2A_SYSTEM_ENV is not JSON'; }
 }
 
 const TABLES = `
@@ -59,14 +67,21 @@ create table if not exists tf_lines (name text, n int, line text not null, prima
  */
 export async function openStore({ dir, seedDir, port, env = process.env, log = console.log }) {
   const cfg = dbConfig(env);
-  if (!cfg) return null;
+  if (!cfg) {
+    // On a host like c2a (K_SERVICE is set there) the files go at the next restart: say so, with what might hold a login.
+    if (env.K_SERVICE) log(`store: NO DATABASE, everything is lost at a restart. Settings here: ${Object.keys(env).filter((k) => /c2a|bind|database|postgres|^pg|^db/i.test(k)).join(', ') || 'none'}; services attached: ${attached(env)}`);
+    return null;
+  }
   const { default: pg } = await import('pg'); // only needed with a database
   const me = crypto.randomUUID();
+  if (cfg.connectionString) { // sslmode and the like in the address would override the settings below
+    try { const u = new URL(cfg.connectionString); for (const k of [...u.searchParams.keys()]) if (/^(ssl|uselibpqcompat)/i.test(k)) u.searchParams.delete(k); cfg.connectionString = u.href; } catch { throw new Error('DATABASE_URL is not a valid address'); }
+  }
   const local = /^(localhost|127\.0\.0\.1|\/.*)$/.test(cfg.host || (() => { try { return new URL(cfg.connectionString).hostname; } catch { return ''; } })());
   const ca = env.DATABASE_CA; // PEM text: also checks who the database is, not only that the line is encrypted
   const ssl = local || env.DATABASE_SSL === '0' ? false : ca ? { ca } : { rejectUnauthorized: false };
   const pool = new pg.Pool({ ...cfg, ssl, max: 2, connectionTimeoutMillis: 8000, statement_timeout: 20000, idle_in_transaction_session_timeout: 20000 });
-  pool.on('error', (e) => log(`[store] connection lost: ${e.message}`));
+  pool.on('error', (e) => log(`store: connection lost: ${e.message}`));
 
   // ---- the public port is open from the start; requests wait here until the game can answer them
   let app = null, gone = false;
@@ -84,9 +99,11 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   async function tx(fn) {
     const c = await pool.connect();
     let bad;
+    const lost = (e) => { bad = e; }; // a cut connection fails the query too; unheard, it would end the process
+    c.on('error', lost);
     try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; }
     catch (e) { bad = e; try { await c.query('rollback'); } catch {} throw e; }
-    finally { c.release(bad); }
+    finally { c.off('error', lost); c.release(bad); }
   }
 
   // ---- owning the data
@@ -103,16 +120,19 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   for (let said = '';;) { // never start without the data: that would look like everything was lost
     let why = 'waiting for the running server to save';
     try { if (await claim()) break; } catch (e) { why = `database not reachable: ${e.code || ''} ${e.message}`; }
-    if (why !== said) log(`[store] ${said = why}`);
+    if (why !== said) log(`store: ${said = why}`);
     await sleep(500);
   }
+
+  const alive = setInterval(() => pool.query('update tf_owner set beat = now() where id = 1 and epoch = $1 and not released', [epoch]).catch(() => {}), BEAT); // until saving starts
 
   // ---- loading
   const sentDocs = new Map(), sentLines = new Map(), sentRooms = new Map(); // what the database has: hash, line count, JSON
   const full = (n) => path.join(dir, ...n.split('/'));
   const write = (n, text) => { fs.mkdirSync(path.dirname(full(n)), { recursive: true }); fs.writeFileSync(full(n), text, { mode: 0o600 }); };
   const list = () => ['', 'auth', 'ranked'].flatMap((d) => { try { return fs.readdirSync(path.join(dir, d)).map((f) => (d ? d + '/' : '') + f); } catch { return []; } }).filter((n) => FILE.test(n));
-  const seedHash = (n) => { try { return sha(fs.readFileSync(path.join(seedDir, ...n.split('/')))); } catch { return null; } };
+  const SEED = 'ranked/anchors.json'; // read before loading: seedDir may be DATA_DIR itself
+  let seed = null; try { seed = fs.readFileSync(path.join(seedDir, ...SEED.split('/')), 'utf8'); } catch {}
   async function load() {
     const [docs, lines, rooms] = await Promise.all([pool.query('select name, body from tf_docs'), pool.query('select name, n, line from tf_lines order by name, n'), pool.query('select id, body from tf_rooms')]);
     if (docs.rowCount || lines.rowCount || rooms.rowCount) for (const n of list()) fs.rmSync(full(n)); // the database is right, not leftovers
@@ -122,10 +142,10 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
     for (const [name, l] of files) { write(name, l.join('\n') + '\n'); sentLines.set(name, l.length); }
     if (docs.rowCount || rooms.rowCount) write('rooms.json', '[' + rooms.rows.map((r) => r.body).join(',') + ']');
     for (const r of rooms.rows) sentRooms.set(r.id, r.body);
-    if (seedDir && !fs.existsSync(full('ranked/anchors.json')) && seedHash('ranked/anchors.json')) write('ranked/anchors.json', fs.readFileSync(path.join(seedDir, 'ranked', 'anchors.json'), 'utf8'));
-    log(`[store] loaded ${rooms.rowCount} rooms, ${docs.rowCount} files, ${lines.rowCount} ranked games`);
+    if (seed != null && !fs.existsSync(full(SEED))) write(SEED, seed);
+    log(`store: loaded ${rooms.rowCount} rooms, ${docs.rowCount} files, ${lines.rowCount} ranked games`);
   }
-  for (;;) { try { await load(); break; } catch (e) { log(`[store] loading failed, trying again: ${e.message}`); await sleep(1000); } }
+  for (;;) { try { await load(); break; } catch (e) { log(`store: loading failed, trying again: ${e.message}`); await sleep(1000); } }
 
   // ---- saving
   let rooms = null, stats = new Map(), lastBeat = 0;
@@ -140,7 +160,7 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
         if (l.length > from) lines.push({ n, mark, from, l: l.slice(from), total: l.length }); else stats.set(n, mark);
       } else {
         const h = sha(text);
-        if (sentDocs.get(n) === h || (!sentDocs.has(n) && seedDir && h === seedHash(n))) stats.set(n, mark); else docs.push({ n, mark, text, h });
+        if (sentDocs.get(n) === h || (n === SEED && !sentDocs.has(n) && text === seed)) stats.set(n, mark); else docs.push({ n, mark, text, h });
       }
     }
     if (rooms) {
@@ -158,7 +178,7 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
       const { rows: [o] } = await c.query('update tf_owner set beat = now(), released = $2 where id = 1 and epoch = $1 and not released returning wanted', [epoch, release]);
       if (!o) return null;
       for (const d of ch.docs) await c.query('insert into tf_docs (name, body) values ($1, $2) on conflict (name) do update set body = $2, updated = now()', [d.n, d.text]);
-      for (const f of ch.lines) await c.query('insert into tf_lines select $1, n + $2::int, line from unnest($3::text[]) with ordinality as t(line, n)', [f.n, f.from, f.l]);
+      for (const f of ch.lines) await c.query('insert into tf_lines select $1, n + $2::int, line from unnest($3::text[]) with ordinality as t(line, n) on conflict (name, n) do update set line = excluded.line', [f.n, f.from, f.l]);
       for (let i = 0; i < ch.put.length; i += 100) {
         const part = ch.put.slice(i, i + 100);
         await c.query('insert into tf_rooms (id, body) select * from unnest($1::text[], $2::text[]) on conflict (id) do update set body = excluded.body, updated = now()', [part.map((p) => p[0]), part.map((p) => p[1])]);
@@ -180,21 +200,22 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   async function step() {
     try {
       const r = await sync();
-      if (failing) { failing = false; log('[store] saving works again'); }
+      if (failing) { failing = false; log('store: saving works again'); }
       if (r === true) return;
       gone = true; app?.closeAllConnections?.();
-      if (r === 'wanted') { flush(); await handOver(); log('[store] saved and handed over to the new server'); } else log('[store] another server owns the data now');
+      if (r === 'wanted') { flush(); log(await handOver() ? 'store: saved and handed over to the new server' : 'store: another server took the data before the last save'); } else log('store: another server owns the data now');
       front.closeAllConnections(); // players reconnect, to the new server
       idle();
-    } catch (e) { if (!failing) log(`[store] saving failed, will keep trying: ${e.message}`); failing = true; }
+    } catch (e) { if (!failing) log(`store: saving failed, will keep trying: ${e.message}`); failing = true; }
   }
-  async function handOver() { for (let i = 0; ; i++) { try { return await sync(true); } catch (e) { if (i >= 5) { log(`[store] last save failed: ${e.message}`); return false; } await sleep(500); } } }
+  // Tries until it is saved, or until another server has the data (false).
+  async function handOver() { for (let said = false; ; await sleep(500)) { try { return await sync(true); } catch (e) { if (!said) log(`store: last save failed, trying again: ${e.message}`); said = true; } } }
   // Normally the host stops this server now. If the new one never came up, start afresh from the database.
   function idle() {
     setTimeout(async () => {
       try {
         const { rows: [o] } = await pool.query(`select released or beat < now() - interval '${STALE} seconds' as free from tf_owner where id = 1`);
-        if (o?.free) { log('[store] no server owns the data; restarting'); process.exit(1); }
+        if (o?.free) { log('store: no server owns the data; restarting'); process.exit(1); }
       } catch {}
       idle();
     }, STALE * 1000);
@@ -208,6 +229,8 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
     /** The game is ready: answer the waiting requests and everything after them. */
     serve(server) {
       app = server;
+      clearInterval(alive);
+      flush(); // rooms that so far were only in a file
       front.headersTimeout = server.headersTimeout; front.requestTimeout = server.requestTimeout; front.maxConnections = server.maxConnections;
       for (const h of held.splice(0)) { clearTimeout(h.t); if (!h.res.destroyed) server.emit('request', h.req, h.res); }
       tick();
@@ -216,10 +239,11 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
     /** Shutdown: a last save, then the data is free for the next server. */
     async close() {
       if (closing) return; closing = true;
-      clearTimeout(timer); await busy;
-      if (!gone) { gone = true; flush(); await Promise.race([handOver(), sleep(8000)]); }
+      clearTimeout(timer);
+      const last = async () => { await busy; if (!gone) { gone = true; flush(); await handOver(); } return true; };
+      if (!await Promise.race([last(), sleep(8000)])) log('store: stopping without the last save: the database does not answer'); // hosts kill after 10 s
       front.close(); front.closeAllConnections();
-      await Promise.race([pool.end(), sleep(1000)]).catch(() => {});
+      await Promise.race([pool.end(), sleep(500)]).catch(() => {});
     },
   };
 }
