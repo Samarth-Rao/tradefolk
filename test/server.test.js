@@ -23,7 +23,7 @@ finished.phase = 'over'; finished.winner = 0;
 fs.writeFileSync(path.join(data, 'rooms.json'), JSON.stringify([
   saved('DONE', ['H', 'G'], { game: finished, ranked: true, rankedGame: { id: 'g1', format: 'base/2', done: true }, rankedResult: [{ pid: 'x', place: 1 }, null] }),
 ]));
-const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500', ADSENSE_ID: 'ca-pub-1234567890123456' }, stdio: ['ignore', 'pipe', 'pipe'] });
 // Two people already signed in (the server keeps only a hash of the session cookie).
 const session = (sid) => crypto.createHash('sha256').update(sid).digest('base64url');
 const account = (id) => ({ id, provider: 'discord', sub: id, name: id, created: Date.now(), seen: Date.now() });
@@ -43,6 +43,10 @@ try {
     proc.stdout.on('data', (d) => { if (/running on/.test(d)) { clearTimeout(t); ready(); } });
     proc.on('exit', (code) => fail(new Error('server exited ' + code)));
   });
+
+  const ads = await fetch(B + '/ads.txt');
+  assert.deepEqual([ads.status, ads.headers.get('content-type').slice(0, 10), await ads.text()], [200, 'text/plain', 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n']);
+  ok('ads.txt names the publisher');
 
   // ---------------------------------------------------------------- bot seats and ranked games
   {

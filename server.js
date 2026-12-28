@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
-import { clientIp, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
+import { clientIp, share, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
@@ -455,6 +455,7 @@ const zippable = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
 const PAGE_TITLES = { practice: 'Practice', maps: 'Map maker', leaderboard: 'Leaderboard', profile: 'Player', privacy: 'Privacy' };
 // Shown on the privacy page for questions and data requests: an email address or a web address.
 const CONTACT = String(process.env.CONTACT || '').trim().slice(0, 200);
+const ADSENSE = /^(?:ca-)?(pub-\d{10,20})$/.exec(String(process.env.ADSENSE_ID || '').trim())?.[1]; // only says who may sell ads here (/ads.txt); shows and loads none
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let shell = null;
 function sendPage(req, res, pn) {
@@ -578,7 +579,7 @@ const server = http.createServer(async (req, res) => {
         if (!allow('createRoom', ip)) return tooMany(res, 'createRoom', ip, 'too many new rooms, wait a few minutes');
         const mine = lobbiesByIp.get(ip);
         if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game) mine.delete(id); }
-        if (mine && mine.size >= MAX_LOBBIES_PER_IP) return send(res, 429, { error: 'you have too many rooms waiting to start' });
+        if (mine && mine.size >= share(MAX_LOBBIES_PER_IP, ip)) return send(res, 429, { error: 'you have too many rooms waiting to start' });
         if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'the server is full right now, try again later' });
         const acct = auth.accountOf(req);
         const id = newId();
@@ -680,6 +681,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method' });
     if (pn === '/manifest.json') return sendManifest(res);
+    if (pn === '/ads.txt' && ADSENSE) { res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' }); return res.end(`google.com, ${ADSENSE}, DIRECT, f08c47fec0942fa0\n`); }
     if (pn === '/' || pn === '/index.html') return sendPage(req, res, '/');
     if (pn.startsWith('/shared/')) { if (servable(pn.slice(8), SHR) && serveFile(req, res, SHR, pn.slice(8))) return; res.writeHead(404); return res.end('not found'); }
     if (pn !== '/' && servable(pn.slice(1), PUB) && serveFile(req, res, PUB, pn.slice(1))) return;

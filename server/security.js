@@ -1,23 +1,34 @@
 // Abuse limits for a server open to the internet: who is asking (client IP), how often they may ask
 // (rate limits), how many live connections they may hold, and the response headers every page gets.
 import net from 'node:net';
+import crypto from 'node:crypto';
 
 // Proxy headers are believed only from a proxy we trust: one on this machine (the share tunnel, a local
 // nginx) or, with TRUST_PROXY=1, the hosting platform's load balancer. Anyone else could send them.
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
-// Addresses inside a private network: a host's own proxies, never a visitor.
+// Some hosts (c2a) pass on only the address of their own load balancer, so all visitors look like one. Then the limits
+// per address are for everybody together, and many times higher.
+const SHARED = 60;
+export const isShared = (ip) => TRUST_PROXY && net.isIP(ip) > 0 && inside(ip);
+export const share = (max, ip) => (isShared(ip) ? max * SHARED : max);
+// Cloudflare in front knows the visitor. Its word counts only with the key a rule there adds to every request
+// (header x-edge-key), since anyone can call the host directly and send the same headers.
+const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const EDGE = String(process.env.EDGE_KEY || '').length >= 20 ? digest(process.env.EDGE_KEY) : null;
+const viaEdge = (h) => !!EDGE && !!h['x-edge-key'] && crypto.timingSafeEqual(digest(h['x-edge-key']), EDGE);
+// Addresses inside a private network: a host's own proxies, never a visitor from the internet.
 const inside = (ip) => /^(::ffff:)?(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i.test(ip) || /^(::1$|f[cd]|fe[89ab])/i.test(ip);
 const isLocal = (ip) => ip === '127.0.0.1' || ip === '::1';
 export function clientIp(req) {
   const peer = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
   const h = req.headers || {};
-  if (isLocal(peer) && net.isIP(h['cf-connecting-ip'] || '')) return h['cf-connecting-ip'];
+  // With TRUST_PROXY a local caller is the host's own helper (c2a has one), which passes on whatever the visitor sent.
+  if (((isLocal(peer) && !TRUST_PROXY) || viaEdge(h)) && net.isIP(h['cf-connecting-ip'] || '')) return h['cf-connecting-ip'];
   if ((TRUST_PROXY || isLocal(peer)) && h['x-forwarded-for']) {
-    // Each proxy adds the address it was called from, so the last one from outside is the visitor;
-    // earlier ones are whatever the client sent.
-    const list = String(h['x-forwarded-for']).split(',').map((x) => x.trim());
-    const last = list.at(-1);
-    if (net.isIP(last)) { while (list.length > 1 && net.isIP(list.at(-1)) && inside(list.at(-1))) list.pop(); return net.isIP(list.at(-1)) ? list.at(-1) : last; }
+    // The last address was added by the proxy we trust; earlier ones are whatever the client sent, also when
+    // the last one is the host's own.
+    const last = String(h['x-forwarded-for']).split(',').pop().trim();
+    if (net.isIP(last)) return last;
   }
   return peer || 'unknown';
 }
@@ -49,9 +60,11 @@ export const LIMITS = {
   adminKey: { burst: 5, per: 60e3 },     // wrong admin keys: 5, then one a minute
   roomPass: { burst: 8, per: 15e3 },     // password tries for one room: 8, then one every 15 s
 };
+const COMMON = new Set(['api', 'createRoom', 'join', 'roomMiss', 'action', 'auth']); // not for guessing keys and passwords
+const limit = (name, key) => { const l = LIMITS[name]; return l && COMMON.has(name) && isShared(key) ? { burst: l.burst * SHARED, per: l.per / SHARED } : l; };
 const buckets = new Map();
 export function allow(name, key, now = Date.now()) {
-  const lim = LIMITS[name];
+  const lim = limit(name, key);
   const k = name + '|' + key;
   let b = buckets.get(k);
   if (!b) buckets.set(k, (b = { tokens: lim.burst, t: now }));
@@ -64,13 +77,13 @@ export function allow(name, key, now = Date.now()) {
 // Seconds until the next request would be allowed (for Retry-After).
 export function retryAfter(name, key) {
   const b = buckets.get(name + '|' + key);
-  return b ? Math.max(1, Math.ceil((1 - b.tokens) * LIMITS[name].per / 1000)) : 1;
+  return b ? Math.max(1, Math.ceil((1 - b.tokens) * limit(name, key).per / 1000)) : 1;
 }
 // Forget buckets that have refilled, so the map only holds recent visitors.
 setInterval(() => {
   const now = Date.now();
   for (const [k, b] of buckets) {
-    const lim = LIMITS[k.slice(0, k.indexOf('|'))];
+    const lim = limit(k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1));
     if (!lim || b.tokens + (now - b.t) / lim.per >= lim.burst) buckets.delete(k);
   }
 }, 60e3).unref();
@@ -79,7 +92,7 @@ setInterval(() => {
 export function makeCounter(max) {
   const n = new Map();
   return {
-    take(key) { const c = n.get(key) || 0; if (c >= max) return false; n.set(key, c + 1); return true; },
+    take(key) { const c = n.get(key) || 0; if (c >= share(max, key)) return false; n.set(key, c + 1); return true; },
     give(key) { const c = (n.get(key) || 1) - 1; if (c > 0) n.set(key, c); else n.delete(key); },
     count(key) { return n.get(key) || 0; },
   };
@@ -91,7 +104,9 @@ export function originOk(req, { required = false } = {}) {
   const o = req.headers?.origin;
   if (!o) return !required && req.headers?.['sec-fetch-site'] !== 'cross-site';
   let host; try { host = new URL(o).host; } catch { return false; }
-  return host === req.headers.host;
+  // Behind a custom domain the host may see its own internal name here, so the public address counts too.
+  let own = null; try { own = new URL(process.env.PUBLIC_URL).host; } catch {}
+  return host === req.headers.host || host === own;
 }
 
 // Sent with every response. The page loads only its own scripts, styles, fonts and images, can't be

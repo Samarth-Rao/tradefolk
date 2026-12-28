@@ -24,7 +24,6 @@ const fakeReq = (peer, headers = {}) => ({ socket: { remoteAddress: peer }, head
   assert.equal(clientIp(fakeReq('127.0.0.1', { 'cf-connecting-ip': '5.6.7.8' })), '5.6.7.8', 'the local tunnel is trusted');
   assert.equal(clientIp(fakeReq('::ffff:127.0.0.1', { 'x-forwarded-for': '9.9.9.9, 1.2.3.4' })), '1.2.3.4', 'the last hop is the one our proxy added');
   assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': 'not-an-ip' })), '127.0.0.1');
-  assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': '9.9.9.9, 1.2.3.4, 10.0.3.7, 172.20.1.1' })), '1.2.3.4', "the host's own proxies are not the visitor");
   assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': '192.168.1.5' })), '192.168.1.5', 'a visitor from the same network');
   assert.deepEqual(attachedSettings({ C2A_SYSTEM_ENV: '{"binding":{"any":{"CONTACT":"a@b.c","PATH":"/evil","ADMIN_HOST":""},"db":{"host":"h"}}}' }), { CONTACT: 'a@b.c' }, 'only known settings are taken over');
   assert.deepEqual(attachedSettings({ C2A_SYSTEM_ENV: 'nonsense' }), {});
@@ -407,6 +406,29 @@ async function fakeFetch(url, opt = {}) {
     assert.ok(roomLimited, 'room creation is rate limited');
     ok('room creation is rate limited');
   } finally { proc.kill(); }
+}
+
+// ---------------------------------------------------------------- a host that hides visitors' addresses (c2a), with a custom domain
+{
+  const port = 41000 + Math.floor(Math.random() * 8000), B = `http://127.0.0.1:${port}`, edge = 'edge-key-for-this-test-only', stop = new AbortController();
+  const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: tmp(), TRUST_PROXY: '1', EDGE_KEY: edge, PUBLIC_URL: 'https://www.game.example' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise((r) => proc.stdout.on('data', (d) => { if (/running on/.test(d)) r(); }));
+    const lb = { 'x-forwarded-for': '172.31.2.143' }, you = async (h) => (await (await fetch(B + '/api/info', { headers: h })).json()).you;
+    const make = async (h) => { const r = await fetch(B + '/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: '{"name":"A"}' }); return [r.status, await r.json()]; };
+    assert.equal(await you({ 'x-forwarded-for': '203.0.113.77, 172.31.2.143' }), '172.31.2.143', 'an address the visitor made up does not count');
+    assert.equal(await you({ ...lb, 'cf-connecting-ip': '203.0.113.5' }), '172.31.2.143', 'nor without the edge key');
+    assert.equal(await you({ ...lb, 'cf-connecting-ip': '203.0.113.5', 'x-edge-key': 'wrong' }), '172.31.2.143');
+    assert.equal(await you({ ...lb, 'cf-connecting-ip': '203.0.113.5', 'x-edge-key': edge }), '203.0.113.5', 'Cloudflare is believed with the key');
+    let room; for (let i = 0; i < 40; i++) { const [c, r] = await make({ ...lb, origin: 'https://www.game.example' }); assert.equal(c, 200, 'room ' + i); room = r; }
+    const open = await Promise.all(Array.from({ length: 30 }, () => fetch(`${B}/api/rooms/${room.roomId}/stream`, { headers: lb, signal: stop.signal })));
+    assert.ok(open.every((r) => r.status === 200), '30 visitors behind one address all get live updates');
+    const one = { ...lb, 'cf-connecting-ip': '203.0.113.9', 'x-edge-key': edge }; let last;
+    for (let i = 0; i < 6; i++) [last] = await make(one);
+    assert.equal(last, 429, 'a visitor who is known has the usual limits');
+    assert.equal((await make({ ...lb, origin: 'https://evil.example' }))[0], 403);
+    ok('visitors behind a shared address are not limited as one; made-up addresses do not count');
+  } finally { stop.abort(); proc.kill(); }
 }
 
 console.log(`security OK (${n} checks)`);
