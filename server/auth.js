@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { nameOk, NAME_REFUSED } from './name-filter.js';
-import { allow, clientIp, isHttps, originOk, cleanText, retryAfter } from './security.js';
+import { allow, clientIp, ipKey, isHttps, originOk, cleanText, retryAfter } from './security.js';
 
 export const PROVIDERS = {
   discord: {
@@ -66,7 +66,13 @@ function cookie(req, name, value, { maxAge, path: p = '/' } = {}) {
 export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis.fetch, baseUrl, log = console.warn }) {
   const enabled = Object.keys(PROVIDERS).filter((k) => env[`${k.toUpperCase()}_CLIENT_ID`] && env[`${k.toUpperCase()}_CLIENT_SECRET`]);
   const file = (n) => path.join(dir, n);
-  const read = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
+  // No file yet is normal. A damaged one is set aside, so the next save can't overwrite what is left of it.
+  const read = (n, d) => {
+    try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch (e) {
+      if (e.code !== 'ENOENT') { console.error(`${n} could not be read; kept as ${n}.bad`, e.message); try { fs.renameSync(file(n), file(n) + '.bad'); } catch {} }
+      return d;
+    }
+  };
   const accounts = read('accounts.json', {});   // id -> { id, provider, sub, name, created, seen, banned? }
   const sessions = read('sessions.json', {});   // sha(sid) -> { acct, created, seen }
   const byLogin = new Map(Object.values(accounts).map((a) => [a.provider + ':' + a.sub, a.id]));
@@ -173,7 +179,7 @@ export function createAuth({ dir, env = process.env, fetch: fetchFn = globalThis
 
   // Handles /auth/* and /api/auth/*. Returns true when it answered.
   async function http(req, res, url) {
-    const pn = url.pathname, ip = clientIp(req);
+    const pn = url.pathname, ip = ipKey(clientIp(req));
     const m = /^\/auth\/([a-z]+)\/(start|callback)$/.exec(pn);
     if (m) {
       if (req.method !== 'GET') return json(res, 405, { error: 'method' }), true;

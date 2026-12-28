@@ -67,9 +67,9 @@ export function mountGame(rootEl, { send, toast }) {
   const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
-  let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = 0, tradeOpen = false, sideSig = null;
+  let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
   const syncBody = () => { document.body.classList.toggle('in-game', !rootEl.hidden); sideSig = null; if (V && !rootEl.hidden) fitSide(); };
-  const seen = new MutationObserver(() => { if (alive()) syncBody(); else seen.disconnect(); });
+  const seen = new MutationObserver(() => { if (alive()) return syncBody(); seen.disconnect(); document.body.classList.toggle('in-game', !rootEl.hidden); }); // left the game: the header and scrolling come back
   seen.observe(rootEl, { attributes: true, attributeFilter: ['hidden'] }); syncBody();
 
   // In a narrow window the side panel is a drawer over the board. It closes by itself when the game needs you on the
@@ -84,7 +84,7 @@ export function mountGame(rootEl, { send, toast }) {
     needed = need;
   }
 
-  let rsel = null;
+  let rsel = null, esel = null; // the robber's hex to confirm; an edge that takes a road or a ship, until that is picked
   let popK = null, pick = { key: '', sel: {} }, pickFrom = null, pickTotal = null, pickTypes = null, trayH = '', pk = null, descs = [];
   let pt = { give: {}, get: {} };
   let counterFor = null; // id of the offer being countered in the trade panel
@@ -96,6 +96,7 @@ export function mountGame(rootEl, { send, toast }) {
   const myTurn = () => V && me != null && V.current === me;
   const builder = () => V.phase === 'window' && V.pending ? V.pending.order[V.pending.idx] : null;
   const canBuildNow = () => V && me != null && ((V.phase === 'main' && myTurn()) || (V.phase === 'window' && builder() === me));
+  const canPlayCard = () => myTurn() && me != null && (V.phase === 'main' || V.phase === 'roll'); // a card may be played before the roll
   const nm = p => V.players[p] ? V.players[p].name : '?';
   const pcol = p => { const c = V.players[p]?.color; return /^#[0-9a-f]{6}$/i.test(c) ? c : '#999999'; };
   const paleCol = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 190; };
@@ -108,15 +109,16 @@ export function mountGame(rootEl, { send, toast }) {
   function startDesc(d) {
     if (!d || d.enabled === false) return;
     if (!d.picks || !d.picks.length) { pk = null; return send(d.action); }
-    pk = { d, i: 0, vals: {} }; pick = { key: '', sel: {} }; render();
+    pk = { d, i: 0, vals: {}, at: moment() }; pick = { key: '', sel: {} }; render();
   }
   const curPick = () => (pk ? pk.d.picks[pk.i] : null);
+  const moment = () => `${V.phase} ${V.turn} ${V.current}`; // a pick left open goes when the game moves on
   function advance(val) {
     const p = curPick(); pk.vals[p.key] = val; pk.i++;
     if (pk.i >= pk.d.picks.length) { const a = { ...pk.d.action, ...pk.vals }; pk = null; pick = { key: '', sel: {} }; send(a); }
     render();
   }
-  const cancelAll = () => { pk = null; mode = null; pick = { key: '', sel: {} }; };
+  const cancelAll = () => { pk = null; mode = null; esel = null; pick = { key: '', sel: {} }; };
 
   // ---------- board context ----------
   function legalFor(kind) {
@@ -124,6 +126,13 @@ export function mountGame(rootEl, { send, toast }) {
     return f ? f(V, me) : [];
   }
   const kindType = k => (k === 'road' || k === 'ship') ? 'edges' : 'vertices';
+  // Setup and Road Building take a road or a ship: on an edge that takes either, the player picks which.
+  const eitherEdge = (r, s, act) => ({ hl: { vertices: [], hexes: [], edges: esel != null ? [esel] : [...r, ...s] }, on: c => {
+    if (c.type !== 'edge' || esel != null) return;
+    if (r.includes(c.id) && s.includes(c.id)) { esel = c.id; render(); } else act(s.includes(c.id) ? 'ship' : 'road', c.id);
+  } });
+  const placeFirst = (kind, edge) => send({ type: kind === 'ship' ? 'placeShip' : 'placeRoad', edge });
+  const buildFree = (kind, at) => send({ type: 'build', kind, at });
   function ctx() {
     const hl = { vertices: [], edges: [], hexes: [] };
     if (!V || me == null || V.phase === 'over') return { hl };
@@ -136,16 +145,10 @@ export function mountGame(rootEl, { send, toast }) {
     }
     if (ph === 'setup' && myTurn()) {
       if (V.pending.step === 'settlement') { hl.vertices = legalSettlements(V, me); return { hl, on: c => c.type === 'vertex' && send({ type: 'placeSettlement', vertex: c.id }) }; }
-      const r = legalRoads(V, me), s = sea ? legalShips(V, me) : [];
-      hl.edges = [...r, ...s];
-      return { hl, on: c => c.type === 'edge' && send({ type: s.includes(c.id) && !r.includes(c.id) ? 'placeShip' : 'placeRoad', edge: c.id }) };
+      return eitherEdge(legalRoads(V, me), sea ? legalShips(V, me) : [], placeFirst);
     }
     if (ph === 'robber' && myTurn()) { const lg = legalRobberHexes(V, me); if (rsel != null && !lg.includes(rsel)) rsel = null; hl.hexes = rsel != null ? [rsel] : lg; return { hl, on: c => { if (c.type === 'hex' && rsel == null && lg.includes(c.id)) { rsel = c.id; render(); } } }; }
-    if (ph === 'roadBuilding' && myTurn()) {
-      const r = legalRoads(V, me), s = sea ? legalShips(V, me) : [];
-      hl.edges = [...r, ...s];
-      return { hl, on: c => c.type === 'edge' && send({ type: 'build', kind: r.includes(c.id) ? 'road' : 'ship', at: c.id }) };
-    }
+    if (ph === 'roadBuilding' && myTurn()) return eitherEdge(legalRoads(V, me), sea ? legalShips(V, me) : [], buildFree);
     if (mode && canBuildNow()) {
       if (mode.kind === 'move') {
         if (mode.from == null) { hl.edges = movableShips(V, me); return { hl, on: c => { if (c.type === 'edge' && hl.edges.includes(c.id)) { mode = { kind: 'move', from: c.id }; render(); } } }; }
@@ -362,8 +365,8 @@ export function mountGame(rootEl, { send, toast }) {
       if (can) { el.dice.dataset.a = 'roll'; el.dice.tabIndex = 0; el.dice.setAttribute('role', 'button'); el.dice.setAttribute('aria-label', L('Roll the dice')); el.dice.title = L('Roll the dice'); }
       else { delete el.dice.dataset.a; el.dice.removeAttribute('tabindex'); el.dice.removeAttribute('role'); el.dice.removeAttribute('aria-label'); el.dice.title = attr; }
     }
-    const rolls = V.log.filter(x => ROLL.test(x.text)).length;
-    const key = d ? d.join() + ':' + rolls + ':' + (V.mod && V.mod.knights ? V.mod.knights.event : '') : '';
+    const key = d ? d.join() + ':' + V.turn + ':' + // one roll a turn (the log drops old lines, so counting rolls there won't do)
+      (V.mod && V.mod.knights ? V.mod.knights.event : '') : '';
     if (key && key !== lastDice && lastDice !== null && !reduced()) {
       lastDice = key; tumbling = true; el.dice.classList.add('tumble');
       const t0 = Date.now(), iv = setInterval(() => {
@@ -438,6 +441,7 @@ export function mountGame(rootEl, { send, toast }) {
     const ph = V.phase, pd = V.pending || {};
     if (me != null) {
       if (pk) { h = pickPrompt(); picking = true; }
+      else if (esel != null) h = `${['road', 'ship'].map(k => `<button class="btn pri" data-a="edge" data-d="${k}">${esc(N(k))}</button>`).join(' ')} <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
       else if (ph === 'discard' && pd.need?.[me]) { h = picker('discard' + pd.need[me], pd.need[me], resTypes().filter(r => hand()[r] > 0), L('Discard {n} cards', { n: pd.need[me] }), 'discard', 'hand', true); picking = true; }
       else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: ${L('take {n}', { n: pd.need[me] })}`, 'gold', 'bank'); picking = true; }
       else if (ph === 'steal' && myTurn()) h = `<b>${L('Rob whom?')}</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
@@ -445,8 +449,8 @@ export function mountGame(rootEl, { send, toast }) {
       else if (ph === 'setup' && myTurn()) h = `<b>${esc(waitText(true))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ` (${esc(L('your second placement is {a:city} here'))})` : ''}</b>`;
       else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(V.config.modules.seafarers ? L('Free {road+s} or {ship+s} to place: {n}', { n: pd.left }) : L('Free {road+s} to place: {n}', { n: pd.left }))}</b> <button class="btn" data-a="skip">${L('Skip')}</button>`;
       else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> ${L('build if you wish.')} <button class="btn pri" data-a="wdone">${L('Done')}</button>`;
-      else if (mode?.kind === 'yop' && canBuildNow()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: ${L('take {n}', { n: 2 })}`, 'yop', 'bank'); picking = true; }
-      else if (mode?.kind === 'monopoly' && canBuildNow()) h = `<b>${esc(N('monopoly'))}: ${L('name a resource')}</b> ${RES.map(r => `<button class="btn" data-a="mono" data-d="${r}">${icon(r, 18)}${esc(N(r))}</button>`).join('')} <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
+      else if (mode?.kind === 'yop' && canPlayCard()) { h = picker('yop', Math.min(2, sum(Object.fromEntries(RES.map(r => [r, V.bank[r] || 0])))), RES.filter(r => (V.bank[r] || 0) > 0), `${N('yearOfPlenty')}: ${L('take {n}', { n: 2 })}`, 'yop', 'bank'); picking = true; }
+      else if (mode?.kind === 'monopoly' && canPlayCard()) h = `<b>${esc(N('monopoly'))}: ${L('name a resource')}</b> ${RES.map(r => `<button class="btn" data-a="mono" data-d="${r}">${icon(r, 18)}${esc(N(r))}</button>`).join('')} <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
       else if (mode && canBuildNow()) h = `<b>${mode.kind === 'move' ? (mode.from == null ? esc(L('Pick {a:ship} to move')) : L('Pick where it goes')) : esc({ road: L('Place {a:road}'), ship: L('Place {a:ship}'), settlement: L('Place {a:settlement}'), city: L('Place {a:city}') }[mode.kind])}</b> <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
       else if (V.ui && V.ui.prompt) {
         const up = V.ui.prompt;
@@ -579,8 +583,12 @@ export function mountGame(rootEl, { send, toast }) {
     if (el.tabs.style.display !== disp) el.tabs.style.display = disp;
     const chat = P.room.chat || [], opened = chatOpen && chatShown === false;
     if (chatOpen !== chatShown) { chatShown = chatOpen; el.chatbox.classList.toggle('shut', !chatOpen); changed = true; }
-    if (chatOpen) chatSeen = chat.length;
-    const un = chat.length - chatSeen;
+    // Unread: the messages after the last one seen. (Counting them won't do: the chat drops old ones past 100.)
+    const msgKey = c => `${c.ts} ${c.seat} ${c.text}`;
+    let at = chat.length - 1;
+    while (at >= 0 && msgKey(chat[at]) !== chatSeen) at--;
+    if (chatOpen && chat.length) { at = chat.length - 1; chatSeen = msgKey(chat[at]); }
+    const un = chat.length - 1 - at;
     el.cbadge.hidden = un <= 0; if (el.cbadge.textContent !== String(un)) el.cbadge.textContent = un;
     if (put(el.msgs, chat.map(c => `<div class="ll"><b class="pn" style="--pc:${esc(pcol(c.seat))}">${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')) || opened) el.msgs.scrollTop = el.msgs.scrollHeight;
     if (tab === 'log') {
@@ -703,6 +711,7 @@ export function mountGame(rootEl, { send, toast }) {
       case 'moveship': mode = mode?.kind === 'move' ? null : { kind: 'move', from: null }; return keep();
       case 'rconfirm': { const hx = rsel; rsel = null; return hx == null ? keep() : send({ type: 'moveRobber', hex: hx }); }
       case 'rcancel': rsel = null; return keep();
+      case 'edge': { const at = esel; esel = null; if (at != null) (V.phase === 'setup' ? placeFirst : buildFree)(d, at); return keep(); }
       case 'cancel': cancelAll(); return keep();
       case 'buydev': return send({ type: 'buyDev' });
       case 'play':
@@ -780,8 +789,10 @@ export function mountGame(rootEl, { send, toast }) {
   function render(force) {
     if (!V) return;
     me = V.you ?? P.you ?? null;
-    if (mode && !canBuildNow()) mode = null;
-    if (pk && me == null) pk = null;
+    if (mode && !(mode.kind === 'yop' || mode.kind === 'monopoly' ? canPlayCard() : canBuildNow())) mode = null;
+    if (pk && (me == null || pk.at !== moment())) pk = null;
+    // The choice goes when its edge no longer takes both (the clock moved for you, or the turn ended).
+    if (esel != null && !(myTurn() && (V.phase === 'roadBuilding' || (V.phase === 'setup' && V.pending.step === 'road')) && legalRoads(V, me).includes(esel) && legalShips(V, me).includes(esel))) esel = null;
     descs = [];
     const hd0 = hand();
     for (const r in pt.give) pt.give[r] = Math.min(pt.give[r], hd0[r] || 0);

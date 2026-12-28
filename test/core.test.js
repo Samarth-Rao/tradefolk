@@ -168,4 +168,15 @@ const bad = (r) => assert.ok(r.error, 'expected an error');
   assert.equal(g2.config.modules.seafarers, true);
   assert.equal(mk(4, { map: 'nonsense' }).config.map, undefined);
 }
+// The turn timer's key: several players discard at once, and one answering doesn't restart the others' time.
+{
+  const { decisionKey } = await import('../shared/timers.js');
+  const s = { phase: 'discard', turn: 7, current: 1, pending: { need: { 0: 4, 2: 5 } } };
+  const key = decisionKey(s);
+  delete s.pending.need[0];
+  assert.equal(decisionKey(s), key);
+  assert.notEqual(decisionKey({ ...s, turn: 8 }), key);
+  const steal = (victims) => decisionKey({ ...s, phase: 'steal', pending: { victims } });
+  assert.notEqual(steal([0]), steal([2]), 'the rest of pending still counts');
+}
 console.log('core rules ok');

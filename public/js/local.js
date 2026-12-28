@@ -21,7 +21,9 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     const names = BOT_NAMES.filter((n) => `bot ${n}`.toLowerCase() !== me.replace(/\s/g, ' ').toLowerCase()); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
     for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + (names[i] || 'Hal'), color: PLAYER_COLORS[i + 1].hex, isBot: true });
     s = createGame(config, players);
+    s.botLevel = level;
   }
+  level = s.botLevel || level; // a resumed game keeps its bots' strength (older saves don't have it)
   window.__hx = s; // handy for debugging in the console
   const gameId = 'practice:' + Date.now().toString(36); // keeps SamBot's per-game memory apart
   const chat = [];

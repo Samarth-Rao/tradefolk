@@ -149,6 +149,7 @@ if (process.env.CALIBRATE_WORKER) {
   try { old = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run */ }
   const anchors = { ...old, ...fitted };
   fs.writeFileSync(file, JSON.stringify(anchors, null, 1));
+  if (!args[1]) fs.writeFileSync(new URL('./anchors.json', import.meta.url), JSON.stringify(anchors, null, 1)); // the copy that ships
   console.log(`${done} games in ${((Date.now() - t0) / 1000).toFixed(0)}s (${procs} procs) -> ${JSON.stringify(fitted)} (hard pinned at ${PIN.mu})`);
   console.log('wrote', file);
 }

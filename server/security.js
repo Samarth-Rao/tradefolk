@@ -5,17 +5,30 @@ import net from 'node:net';
 // Proxy headers are believed only from a proxy we trust: one on this machine (the share tunnel, a local
 // nginx) or, with TRUST_PROXY=1, the hosting platform's load balancer. Anyone else could send them.
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+// Addresses inside a private network: a host's own proxies, never a visitor.
+const inside = (ip) => /^(::ffff:)?(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i.test(ip) || /^(::1$|f[cd]|fe[89ab])/i.test(ip);
 const isLocal = (ip) => ip === '127.0.0.1' || ip === '::1';
 export function clientIp(req) {
   const peer = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
   const h = req.headers || {};
   if (isLocal(peer) && net.isIP(h['cf-connecting-ip'] || '')) return h['cf-connecting-ip'];
   if ((TRUST_PROXY || isLocal(peer)) && h['x-forwarded-for']) {
-    // The last address was added by the proxy we trust; earlier ones are whatever the client sent.
-    const last = String(h['x-forwarded-for']).split(',').pop().trim();
-    if (net.isIP(last)) return last;
+    // Each proxy adds the address it was called from, so the last one from outside is the visitor;
+    // earlier ones are whatever the client sent.
+    const list = String(h['x-forwarded-for']).split(',').map((x) => x.trim());
+    const last = list.at(-1);
+    if (net.isIP(last)) { while (list.length > 1 && net.isIP(list.at(-1)) && inside(list.at(-1))) list.pop(); return net.isIP(list.at(-1)) ? list.at(-1) : last; }
   }
   return peer || 'unknown';
+}
+// What limits count an address by: a whole IPv6 /64 is one caller, since a single connection has all of it.
+export function ipKey(ip) {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
+  if (v4) return v4;
+  if (!net.isIPv6(ip)) return ip;
+  const [head, tail] = ip.split('%')[0].replace(/\d+\.\d+\.\d+\.\d+$/, '0:0').split('::').map((p) => (p ? p.split(':') : []));
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':') + '::/64';
 }
 // True when the browser reached us over https (directly or through a trusted proxy).
 export function isHttps(req) {

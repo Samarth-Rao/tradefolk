@@ -105,6 +105,11 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   const again = createRanked({ dir, totalVp, quiet: true });
   assert.equal(again.profileStats(a.id).formats['base/3-4'].mu, st.formats['base/3-4'].mu);
   ok('ratings replay identically after restart');
+  assert.equal(again.bySecret(a.secret).id, a.id, 'found by secret after a restart');
+  const c = again.createProfile('New');
+  assert.equal(again.bySecret(c.secret).id, c.id, 'and as soon as it is made');
+  assert.deepEqual([again.bySecret('nope'), again.bySecret(''), again.bySecret(undefined)], [null, null, null]);
+  ok('profiles are found by their secret');
 
   // void removes the game from ratings
   again.voidGame(rec.id, 'test');
@@ -119,7 +124,12 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   assert.match(again.attachProfile({}, b.secret, null).error, /banned/);
   assert.equal(again.leaderboard().rows.some((r) => r.id === b.id), false, 'banned players leave the leaderboard');
   again.unban(b.id);
+  assert.ok(again.leaderboard().rows.some((r) => r.id === b.id), 'and come back at once');
   assert.ok(again.attachProfile({}, b.secret, null).ok);
+  const from = (ua) => ({ headers: { 'user-agent': ua }, socket: { remoteAddress: '192.0.2.9' } }), saved = () => fs.statSync(path.join(dir, 'profiles.json')).ino;
+  again.attachProfile({}, b.secret, from('one')); const first = saved();
+  again.attachProfile({}, b.secret, from('one')); assert.equal(saved(), first, 'a known device is not saved again');
+  again.attachProfile({}, b.secret, from('two')); assert.notEqual(saved(), first, 'a new one is');
   ok('bans');
 }
 
@@ -266,6 +276,60 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   assert.equal(rep.bans[0].id, prof.id);
   srv.close();
   ok('HTTP API');
+}
+
+// ---------------------------------------------------------------- a bot's win in a seat its player left
+{
+  const dir = tmp();
+  const ranked = createRanked({ dir, totalVp, quiet: true });
+  const a = ranked.createProfile('Gone');
+  const rec = { id: 'w', t: 1, format: 'base/2', players: [a.id, 'bot:hard'], names: ['Gone', 'B'], winner: 0, vps: [10, 3], ranks: [2, 1], how: [{ road: true }, {}], trades: [], steals: [], abandons: [{ seat: 0 }] };
+  fs.writeFileSync(path.join(dir, 'games.jsonl'), JSON.stringify(rec) + '\n');
+  const st = createRanked({ dir, totalVp, quiet: true }).profileStats(a.id);
+  assert.deepEqual([st.games, st.wins, st.winsBy.road, st.abandons], [1, 0, 0, 1]);
+  const five = Array.from({ length: 5 }, (_, i) => ({ ...rec, id: 'w' + i }));
+  assert.ok(!scan(five, { config: { newProfile: { minGames: 5, winShare: 0.5 } } }).some((f) => f.type === 'strong-new-profile'));
+  ok('a win after leaving is not counted');
+}
+
+// ---------------------------------------------------------------- bot ratings
+{
+  const shipped = JSON.parse(fs.readFileSync(new URL('../ranked/anchors.json', import.meta.url), 'utf8'));
+  const bots = (dir) => Object.fromEntries(createRanked({ dir, totalVp, quiet: true }).leaderboard().bots.map((b) => [b.level, b.mu]));
+  assert.deepEqual(bots(tmp()), shipped, 'an empty data folder still rates the bots');
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'anchors.json'), '{"easy":900}');
+  assert.deepEqual(bots(dir), { ...shipped, easy: 900 }, 'the data folder overrides');
+  ok('bot ratings ship with the code');
+}
+
+// ---------------------------------------------------------------- damaged files
+{
+  const dir = tmp();
+  const game = (id) => JSON.stringify({ id, t: 1, format: 'base/2', players: ['bot:easy', 'bot:hard'], names: ['A', 'B'], winner: 1, vps: [3, 10], ranks: [2, 1], how: [{}, {}], trades: [], steals: [], abandons: [] });
+  fs.writeFileSync(path.join(dir, 'games.jsonl'), `${game('one')}\n{"id":"torn","play\n${game('two')}\n{"id":"cut`);
+  fs.writeFileSync(path.join(dir, 'profiles.json'), '{"half');
+  const quiet = console.error; console.error = () => {};
+  const ranked = createRanked({ dir, totalVp, quiet: true });
+  console.error = quiet;
+  assert.deepEqual(ranked.games.map((g) => g.id), ['one', 'two'], 'only the bad lines are lost');
+  assert.equal(fs.readFileSync(path.join(dir, 'profiles.json.bad'), 'utf8'), '{"half', 'the damaged file is kept');
+  // The next record goes on its own line, not onto the cut one.
+  const room = makeRoom(ranked, [0, 1].map((i) => ({ name: `B${i}`, isBot: true, level: 'normal' })));
+  startGame(ranked, room, 9);
+  playOut(ranked, room);
+  console.error = () => {};
+  const again = createRanked({ dir, totalVp, quiet: true });
+  console.error = quiet;
+  assert.deepEqual(again.games.map((g) => g.id), ['one', 'two', room.rankedGame.id]);
+  ok('a damaged record costs only itself');
+  // A restart from a room saved just before the last move finishes the same game once more.
+  room.rankedGame.done = false;
+  assert.equal(again.finish(room), null);
+  assert.equal(again.games.length, 3, 'counted once');
+  assert.equal(fs.readFileSync(path.join(dir, 'games.jsonl'), 'utf8').split(room.rankedGame.id).length, 2);
+  assert.equal(room.rankedGame.done, true);
+  ok('a replayed ending is not counted twice');
 }
 
 console.log(`RANKED OK (${n} checks)`);

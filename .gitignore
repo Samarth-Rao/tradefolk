@@ -17,3 +17,6 @@ __pycache__/
 # catanai/ is its own git repo (the bot lab), kept separately
 catanai/
 *.log
+
+# Downloaded backups hold sign-ins
+/backups/

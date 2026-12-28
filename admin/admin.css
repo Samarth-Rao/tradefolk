@@ -15,3 +15,4 @@ button { background: #e8dfc4; cursor: pointer; } button:hover { background: #dcc
 button:focus-visible, input:focus-visible { outline: 3px solid #1f5fbf; outline-offset: 1px; }
 table { width: 100%; border-collapse: collapse; } td { padding: 6px 8px 6px 0; border-top: 1px solid #cbbb93; vertical-align: top; overflow-wrap: anywhere; }
 summary { cursor: pointer; padding: 6px 0; } a { color: #1c4e80; }
+pre { max-height: 50vh; overflow: auto; background: #fffdf6; border: 1px solid #cbbb93; padding: 8px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }

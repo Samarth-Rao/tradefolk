@@ -43,6 +43,7 @@ let gameApi = null;   // mountGame() result, mounted once per room
 let last = null;      // latest payload
 let chatDraft = '';
 let passDraft = '';   // the host's half-typed room password, kept across lobby redraws
+let cfgSent = null;   // lobby settings sent and not yet answered: the next change builds on them
 
 // Small DOM builder: h(tag, props, ...children). Props starting with "on" are listeners.
 function h(tag, props = {}, ...kids) {
@@ -105,6 +106,7 @@ function resetViews() {
   routeId++;
   teardownConn();
   last = null;
+  cfgSent = null;
   if (practice) { practice.stop(); practice = null; }
   gameApi = null;
   $('#home').classList.remove('landing');
@@ -298,6 +300,9 @@ function practiceView(cfg0, botsVal, levelVal) {
   const start = () => launch({ bots: +st.bots, config: normalizeConfig(cfg) });
   const mut = (f) => { f(cfg); rerender(); };
   const nb = +st.bots;
+  // Points to win redraws only itself: it changes as the field loses focus to a click on Start, which must stay put.
+  const points = () => vpField(cfg, true, (f) => { f(cfg); const back = keepFocus(home), now = points(); vp.replaceWith(now); vp = now; back(); }, nb + 1);
+  let vp = points();
   home.replaceChildren(h('div', { class: 'lobby-grid practice' },
     h('section', { class: 'panel col' },
       h('h2', {}, L('Practice against bots')),
@@ -315,7 +320,7 @@ function practiceView(cfg0, botsVal, levelVal) {
       mapRow(cfg, true, mut),
       h('h3', {}, L('House rules')),
       h('div', { class: 'vrow' }, ...variantRows(cfg, true, mut)),
-      vpField(cfg, true, mut, nb + 1),
+      vp,
       timerField(cfg, true, mut))));
 }
 
@@ -395,15 +400,19 @@ async function joinForm(id) {
 
 // ---- Connection: SSE primary, polling fallback, SSE retry every 10s -------
 function connect(id, token) {
-  const c = { id, token, es: null, poll: null, retry: null, dead: false };
+  const c = { id, token, es: null, poll: null, retry: null, dead: false, polling: false, frames: 0 };
   conn = c;
   const open = () => {
     if (c.dead) return;
-    const es = new EventSource(`/api/rooms/${id}/stream?token=${encodeURIComponent(token)}`);
+    const es = new EventSource(`/api/rooms/${id}/stream?chat=new&token=${encodeURIComponent(token)}`); // chat=new: the chat comes only when it has grown
     c.es = es;
     es.addEventListener('state', (e) => {
       stopPoll(c);
-      try { apply(c, JSON.parse(e.data)); } catch { /* ignore malformed frame */ }
+      c.frames++;
+      let p;
+      try { p = JSON.parse(e.data); } catch { return; /* ignore malformed frame */ }
+      if (p.room.chat) c.chat = p.room.chat; else p.room.chat = c.chat || [];
+      apply(c, p); // an error in drawing shows in the console
     });
     es.onerror = () => {
       es.close();
@@ -431,16 +440,25 @@ function teardownConn() {
 }
 
 async function pollOnce(c) {
+  if (c.polling) return; // one at a time, so an older answer can't overtake a newer one
+  c.polling = true;
+  const frames = c.frames, late = () => c.dead || c.frames !== frames; // the stream is back and has newer news
+  let p = null;
   try {
-    const r = await fetch(`/api/rooms/${c.id}/state?token=${encodeURIComponent(c.token)}`);
-    if (c.dead) return;
+    const r = await fetch(`/api/rooms/${c.id}/state?token=${encodeURIComponent(c.token)}`, { signal: AbortSignal.timeout?.(10000) });
+    if (late()) return;
     if (r.status === 401 || r.status === 403 || r.status === 404) {
       teardownConn();
+      gameApi = null; $('#game').replaceChildren(); $('#game').hidden = true; // mid-game too: the board would look alive
+      $('#lobby').hidden = false;
       $('#lobby').replaceChildren(h('p', { class: 'err' }, 'Room not found, or your seat was removed.'));
       return;
     }
-    if (r.ok) apply(c, await r.json());
+    if (!r.ok) return;
+    p = await r.json();
   } catch { /* offline: next tick tries again */ }
+  finally { c.polling = false; }
+  if (p && !late()) apply(c, p);
 }
 
 let publicBase = null; // tunnel / hosting URL so invite links work for friends even if the host is on localhost
@@ -608,9 +626,10 @@ function renderLobby(p) {
   const pend = host ? sessionStorage.getItem('hx_pending_map') : null;
   if (pend) { sessionStorage.removeItem('hx_pending_map'); setTimeout(() => change((x) => { x.map = pend; }), 0); }
   const change = (mut) => {
-    const c = normalize(last.room.config);
+    const c = normalize(cfgSent || last.room.config);
     mut(c);
-    send({ type: 'lobby.config', config: c });
+    cfgSent = c;
+    send({ type: 'lobby.config', config: c }).finally(() => { if (cfgSent === c) cfgSent = null; });
   };
 
   const seats = h('section', { class: 'panel col' },

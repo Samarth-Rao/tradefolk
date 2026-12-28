@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { attachedSettings } from '../server/settings.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { clientIp, allow, cleanText, originOk } from '../server/security.js';
+import { clientIp, ipKey, allow, cleanText, originOk } from '../server/security.js';
 import { createAuth, safeNext, PROVIDERS } from '../server/auth.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +24,17 @@ const fakeReq = (peer, headers = {}) => ({ socket: { remoteAddress: peer }, head
   assert.equal(clientIp(fakeReq('127.0.0.1', { 'cf-connecting-ip': '5.6.7.8' })), '5.6.7.8', 'the local tunnel is trusted');
   assert.equal(clientIp(fakeReq('::ffff:127.0.0.1', { 'x-forwarded-for': '9.9.9.9, 1.2.3.4' })), '1.2.3.4', 'the last hop is the one our proxy added');
   assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': 'not-an-ip' })), '127.0.0.1');
+  assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': '9.9.9.9, 1.2.3.4, 10.0.3.7, 172.20.1.1' })), '1.2.3.4', "the host's own proxies are not the visitor");
+  assert.equal(clientIp(fakeReq('127.0.0.1', { 'x-forwarded-for': '192.168.1.5' })), '192.168.1.5', 'a visitor from the same network');
+  assert.deepEqual(attachedSettings({ C2A_SYSTEM_ENV: '{"binding":{"any":{"CONTACT":"a@b.c","PATH":"/evil","ADMIN_HOST":""},"db":{"host":"h"}}}' }), { CONTACT: 'a@b.c' }, 'only known settings are taken over');
+  assert.deepEqual(attachedSettings({ C2A_SYSTEM_ENV: 'nonsense' }), {});
   ok('client IP only trusts proxies we know');
+
+  assert.equal(ipKey('2001:db8:1:2:aaaa::1'), ipKey('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff'), 'one /64 is one caller');
+  assert.notEqual(ipKey('2001:db8:1:2::1'), ipKey('2001:db8:1:3::1'));
+  assert.deepEqual(['2001:db8::1', '::1', 'fe80::1%en0', '1:2:3:4:5:6:1.2.3.4'].map(ipKey), ['2001:db8:0:0::/64', '0:0:0:0::/64', 'fe80:0:0:0::/64', '1:2:3:4::/64']);
+  assert.deepEqual(['203.0.113.9', '::ffff:203.0.113.9', 'unknown'].map(ipKey), ['203.0.113.9', '203.0.113.9', 'unknown']);
+  ok('limits count an IPv6 /64 as one caller');
 
   const t0 = 1e9;
   let passed = 0;
@@ -179,6 +190,18 @@ async function fakeFetch(url, opt = {}) {
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8'));
   assert.ok(Object.keys(saved).length >= 1 && !JSON.stringify(saved).includes('d-at'), 'provider tokens are never stored');
   auth.close(); srv.close();
+}
+
+// ---------------------------------------------------------------- damaged account files
+{
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'accounts.json'), '{"half');
+  const quiet = console.error; console.error = () => {};
+  const auth = createAuth({ dir, env: {}, baseUrl: () => '' });
+  console.error = quiet;
+  assert.equal(fs.readFileSync(path.join(dir, 'accounts.json.bad'), 'utf8'), '{"half');
+  auth.close();
+  ok('a damaged account file is set aside, not saved over');
 }
 
 // ---------------------------------------------------------------- the live server
@@ -373,6 +396,11 @@ async function fakeFetch(url, opt = {}) {
     assert.equal((await ask('/api/ranked/anchors', {}))[0], 404);
     assert.deepEqual(await ask('/api/ranked/ban', { id: 'nobody' }), [400, { error: 'Unknown profile' }]);
     ok('the admin app is apart from the game site');
+
+    let v6Limited = false;
+    for (let i = 0; i < 8 && !v6Limited; i++) v6Limited = (await postJ('/api/rooms', { name: 'v' + i }, from(`2001:db8:7:7::${i + 1}`)))[0] === 429;
+    assert.ok(v6Limited, 'a new address in the same /64 is not a new caller');
+    ok('the server limits by /64');
 
     let roomLimited = false;
     for (let i = 0; i < 10 && !roomLimited; i++) roomLimited = (await postJ('/api/rooms', { name: 'r' + i }))[0] === 429;

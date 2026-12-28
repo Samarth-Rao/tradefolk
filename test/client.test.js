@@ -1,0 +1,158 @@
+// The game screen (public/js/game.js, board.js) with a small stand-in for the page: no browser, nothing drawn.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '../shared/engine.js';
+import { legalSettlements, legalRoads, legalShips } from '../shared/rules.js';
+
+registerHooks({ resolve: (s, c, next) => next(s.startsWith('/shared/') ? new URL('..' + s, import.meta.url).href : s, c) });
+
+const observers = [];
+let svg = null; // the board drawn last
+class El {
+  constructor() {
+    this.cls = new Set(); this.dataset = {}; this.style = { setProperty() {} }; this.listeners = {}; this.attrs = {}; this.q = {}; this.html = ''; this.kids = null; this.isConnected = true;
+    this.classList = { add: (...c) => c.forEach((x) => this.cls.add(x)), remove: (...c) => c.forEach((x) => this.cls.delete(x)), contains: (c) => this.cls.has(c),
+      toggle: (c, on = !this.cls.has(c)) => { if (on) this.cls.add(c); else this.cls.delete(c); return on; } };
+  }
+  get innerHTML() { return this.html; } set innerHTML(v) { this.html = v; this.kids = null; }
+  get children() { return (this.kids ||= Array.from({ length: 100 }, () => new El())); }
+  get firstElementChild() { return this.children[0]; }
+  get hidden() { return !!this.isHidden; } set hidden(v) { this.isHidden = v; for (const o of observers) if (o.target === this) queueMicrotask(() => o.target && o.cb()); }
+  querySelector(s) { if (!this.q[s]) { this.q[s] = new El(); this.q[s].parent = this; } return this.q[s]; }
+  querySelectorAll() { return []; }
+  replaceChildren() { for (const k in this.q) this.q[k].parent = null; this.q = {}; }
+  contains(e) { for (; e; e = e.parent) if (e === this) return true; return false; }
+  addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }
+  removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter((x) => x !== f); }
+  fire(t, e) { for (const f of [...(this.listeners[t] || [])]) f(e); }
+  setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; }
+  appendChild(e) { e.parent = this; return e; } insertAdjacentHTML(_, h) { this.html += h; } remove() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }
+}
+const store = {};
+Object.assign(globalThis, {
+  window: globalThis, location: { pathname: '/r/ABCD' }, matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {},
+  localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+  requestAnimationFrame: (f) => setTimeout(f, 0),
+  MutationObserver: class { constructor(cb) { this.o = { cb }; } observe(t) { this.o.target = t; observers.push(this.o); } disconnect() { this.o.target = null; } },
+  document: Object.assign(new El(), { createElement: () => new El(), createElementNS: (_, tag) => { const e = new El(); if (tag === 'svg') svg = e; return e; }, head: new El(), body: new El() }),
+});
+const { mountGame } = await import('../public/js/game.js');
+
+const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+// A game past its setup, as the player on turn sees it.
+function game(config = {}) {
+  const s = createGame(config, ['Ann', 'Bob', 'Cy'].map((name, i) => ({ name, color: ['#c0392b', '#2980b9', '#27ae60'][i] })));
+  while (s.phase === 'setup') { const p = whoMustAct(s)[0]; assert.ok(!applyAction(s, p, fallbackAction(s, p)).error); }
+  return s;
+}
+function screen(s, me = s.current) {
+  const root = new El(), sent = [], g = mountGame(root, { send: (a) => sent.push(a), toast() {} }), own = svg;
+  const clickBoard = (hl, id) => own.fire('click', { target: { closest: () => ({ dataset: { hl, id: String(id) } }) } });
+  const chat = [];
+  const update = () => g.update({ room: { id: 'A', hostSeat: 0, seats: [], chat: [...chat], started: true }, you: me, view: structuredClone(viewFor(s, me)), timer: null });
+  const click = (dataset) => root.fire('click', { target: { classList: new El().classList, closest: (q) => (q === '[data-a]' ? { dataset } : null) } });
+  update();
+  return { root, sent, chat, update, click, clickBoard, me, html: (q) => root.querySelector(q).innerHTML };
+}
+let checks = 0;
+const ok = (what) => { checks++; console.log('     ' + what); };
+
+{ // Year of Plenty and Monopoly can be played before the roll
+  const s = game();
+  s.turn = 5; s.players[s.current].dev = [{ type: 'yearOfPlenty', turn: 1 }, { type: 'monopoly', turn: 1 }];
+  const u = screen(s);
+  assert.equal(s.phase, 'roll');
+  u.click({ a: 'play', d: 'yearOfPlenty' });
+  assert.match(u.html('.g-float'), /data-a="yop"/);
+  u.click({ a: 'cancel' }); u.click({ a: 'play', d: 'monopoly' });
+  assert.match(u.html('.g-prompt'), /data-a="mono"/);
+  ok('cards with a choice open before the roll');
+}
+{ // leaving the game (rematch, kick, Back) gives the page its header and scrolling back
+  const u = screen(game());
+  assert.ok(document.body.cls.has('in-game'));
+  u.root.replaceChildren(); u.root.hidden = true; // as app.js does
+  await sleep();
+  assert.ok(!document.body.cls.has('in-game'));
+  ok('in-game class goes with the game');
+}
+{ // Seafaring: an edge that takes a road or a ship asks which, in setup and with Road Building
+  const s = createGame({ modules: { seafarers: true } }, ['Ann', 'Bob', 'Cy'].map((name, i) => ({ name, color: ['#c0392b', '#2980b9', '#27ae60'][i] })));
+  const p = s.current;
+  let t = null, edge = null;
+  for (const v of legalSettlements(s, p)) {
+    const c = structuredClone(s);
+    if (applyAction(c, p, { type: 'placeSettlement', vertex: v }).error || c.pending?.step !== 'road') continue;
+    edge = legalShips(c, p).find((e) => legalRoads(c, p).includes(e));
+    if (edge != null) { t = c; break; }
+  }
+  assert.ok(t, 'a coastal corner');
+  for (const [kind, type] of [['ship', 'placeShip'], ['road', 'placeRoad']]) {
+    const u = screen(t);
+    u.clickBoard('edge', edge);
+    assert.equal(u.sent.length, 0, 'nothing is sent before the choice');
+    assert.match(u.html('.g-prompt'), /data-d="road".*data-d="ship"/);
+    u.click({ a: 'edge', d: kind });
+    assert.deepEqual(u.sent, [{ type, edge }]);
+    assert.ok(!applyAction(structuredClone(t), p, u.sent[0]).error, 'the engine takes it');
+  }
+  const free = structuredClone(t);
+  Object.assign(free, { phase: 'roadBuilding', pending: { left: 2 }, turn: 5 });
+  const u = screen(free);
+  u.clickBoard('edge', edge); u.click({ a: 'edge', d: 'ship' });
+  assert.deepEqual(u.sent, [{ type: 'build', kind: 'ship', at: edge }]);
+  u.clickBoard('edge', edge); free.phase = 'main'; free.pending = null; u.update();
+  assert.doesNotMatch(u.html('.g-prompt'), /data-a="edge"/, 'the choice goes with the phase');
+  ok('road or ship is asked');
+}
+{ // a half-made pick of an expansion's action goes when the game moves on, so it can't hide a discard
+  const s = game({ modules: { knights: true } });
+  s.phase = 'main';
+  for (const r of s.res) s.players[s.current].hand[r] = 5;
+  const u = screen(s);
+  for (let k = 0; k < 20 && !/data-a="cancel"/.test(u.html('.g-prompt')); k++) u.click({ a: 'desc', d: String(k) });
+  assert.match(u.html('.g-prompt'), /data-a="cancel"/, 'a pick is open');
+  u.update();
+  assert.match(u.html('.g-prompt'), /data-a="cancel"/, 'and stays while nothing changes');
+  Object.assign(s, { current: (u.me + 1) % 3, phase: 'discard', pending: { need: { [u.me]: 4 } } });
+  u.update();
+  assert.match(u.html('.g-float'), /data-a="discard"/);
+  ok('an open pick goes when the game moves on');
+}
+{ // the dice tumble for a new roll, not when an old roll leaves the log
+  const s = game();
+  Object.assign(s, { phase: 'main', turn: 9, dice: [3, 4] });
+  s.log = Array.from({ length: 80 }, (_, i) => ({ turn: i, p: 0, text: i ? 'Ann builds a road.' : 'Ann rolls 7.' }));
+  const u = screen(s), dice = u.root.querySelector('.g-dice');
+  s.log.shift(); s.log.push({ turn: 9, p: 0, text: 'Ann ends.' }); u.update();
+  assert.ok(!dice.cls.has('tumble'));
+  s.turn = 10; u.update(); // the same numbers, rolled again
+  assert.ok(dice.cls.has('tumble'));
+  ok('dice tumble once a roll');
+}
+{ // the unread badge still counts once the chat is full and drops old messages
+  const u = screen(game()), badge = u.root.querySelector('.cbadge');
+  const say = (i) => { u.chat.push({ seat: 0, name: 'Ann', text: 'm' + i, ts: i }); if (u.chat.length > 100) u.chat.shift(); };
+  for (let i = 0; i < 99; i++) say(i);
+  u.update();
+  assert.equal(String(badge.textContent), '99');
+  u.click({ a: 'chatfold' }); u.click({ a: 'chatfold' }); // read
+  assert.ok(badge.hidden);
+  say(99); say(100); u.update();
+  assert.ok(!badge.hidden);
+  assert.equal(String(badge.textContent), '2');
+  ok('unread chat past 100 messages');
+}
+{ // a drag let go outside the board ends there
+  const u = screen(game());
+  const view = () => svg.attrs.viewBox, move = (clientX, buttons) => svg.fire('pointermove', { pointerId: 1, clientX, clientY: 50, buttons });
+  svg.fire('pointerdown', { pointerId: 1, clientX: 50, clientY: 50 });
+  move(70, 1);
+  const panned = view();
+  move(20, 0); move(80, 0); // back over the board with no button held
+  assert.equal(view(), panned);
+  ok('drag ends when the button is up');
+}
+console.log(`client OK (${checks} checks)`);
+process.exit(0);

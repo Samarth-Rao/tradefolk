@@ -109,6 +109,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
   svg.addEventListener('pointermove', (e) => {
     const p = ptrs.get(e.pointerId);
     if (!p || !vb) return;
+    if (e.buttons === 0) return up(e); // let go outside the board: no pointerup came
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (ptrs.size === 1) {
       moved += Math.abs(dx) + Math.abs(dy);

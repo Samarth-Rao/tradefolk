@@ -47,9 +47,9 @@ else try {
   const pool = new pg.Pool({ connectionString: url }); pool.on('error', () => {});
   await until('postgres', () => pool.query('select 1'));
 
-  const start = (port, data = tmp()) => {
-    const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, DATABASE_URL: url, PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    procs.add(p); p.out = ''; p.data = data;
+  const start = (port, data = tmp(), admin = port + 1) => {
+    const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: String(admin), DATA_DIR: data, DATABASE_URL: url, PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.add(p); p.out = ''; p.data = data; p.admin = admin;
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d; });
     p.done = new Promise((r) => p.on('exit', (code) => { procs.delete(p); r(code); }));
     p.up = async () => { await Promise.race([until('server start', () => /running on/.test(p.out), 40000), p.done.then((code) => { throw new Error(`server exited ${code}:\n${p.out}`); })]); };
@@ -100,8 +100,29 @@ else try {
     await until('saved after the cut', async () => (await pool.query('select body from tf_rooms')).rows[0].body.includes('after the cut'));
     ok('a lost connection is picked up again');
   }
-  await act(c, { type: 'chat', text: 'goodbye' });
-  c.kill('SIGTERM'); assert.equal(await c.done, 0);
+  // A backup puts everything back, whatever happened since.
+  {
+    const key = { 'x-admin-token': token, 'content-type': 'application/json' }, A = `http://127.0.0.1:${c.admin}/api/`;
+    const h = await (await fetch(`http://127.0.0.1:${cPort}/api/health`)).json();
+    assert.deepEqual([h.ok, h.saving, h.games], [true, 'database', 1]);
+    assert.equal((await fetch(A + 'backup')).status, 403, 'not without the key');
+    const copy = await (await fetch(A + 'backup', { headers: key })).json();
+    assert.ok(copy.files['rooms.json'].includes('new owner') && copy.files['ranked/games.jsonl'] === lines && copy.files['ranked/admin-token.json']);
+    await act(c, { type: 'chat', text: 'after the backup' });
+    await until('newer data saved', async () => (await pool.query('select body from tf_rooms')).rows[0].body.includes('after the backup'));
+    assert.equal((await fetch(A + 'restore', { method: 'POST', headers: key, body: JSON.stringify(copy) })).status, 400, 'has to be said twice');
+    const twice = { ...key, 'x-replace-everything': 'yes' };
+    assert.equal((await fetch(A + 'restore', { method: 'POST', headers: twice, body: '{"tradefolk":1,"files":{"../x":"1"}}' })).status, 400, 'only our files');
+    assert.equal((await fetch(A + 'restore', { method: 'POST', headers: twice, body: JSON.stringify(copy) })).status, 200);
+    await c.done;
+    const { body } = (await pool.query('select body from tf_rooms')).rows[0];
+    assert.ok(body.includes('new owner') && !body.includes('after the backup'));
+    ok('health, backup and restore');
+  }
+  const d = start(await freePort()); await d.up();
+  assert.ok(!JSON.stringify((await state(d)).room.chat).includes('after the backup') && (await state(d)).view, 'the restored game goes on');
+  await act(d, { type: 'chat', text: 'goodbye' });
+  d.kill('SIGTERM'); assert.equal(await d.done, 0);
   assert.ok((await pool.query('select body from tf_rooms')).rows[0].body.includes('goodbye'));
   assert.equal((await pool.query('select released from tf_owner')).rows[0].released, true);
   ok('a normal stop saves everything at once');

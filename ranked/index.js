@@ -18,16 +18,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { clientIp, cleanText } from '../server/security.js';
+import { clientIp, ipKey, cleanText } from '../server/security.js';
 import { nameOk, NAME_REFUSED } from '../server/name-filter.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
-import { scan, watchConfig } from './watch.js';
+import { scan, watchConfig, wonBy } from './watch.js';
 import { scoreDecision, newTally, addScore } from './engine-match.js';
 import { TERRAIN_RES, pips } from '../shared/constants.js';
 import { tradesOf, focusTrade } from '../shared/engine.js';
 
-// Placeholder bot strengths until ranked/calibrate-bots.js writes anchors.json.
-const DEFAULT_ANCHORS = { easy: 1100, normal: 1300, hard: 1500 };
+// The calibrated bot strengths that come with the code (ranked/calibrate-bots.js writes them). Kept outside data/, so
+// they are there with any data folder and in a Docker image; anchors.json in the data folder overrides them.
+const DEFAULT_ANCHORS = JSON.parse(fs.readFileSync(new URL('./anchors.json', import.meta.url), 'utf8'));
 const ANCHOR_SIGMA = 30;
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -65,7 +66,16 @@ const median = (xs) => {
 export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken = process.env.RANKED_ADMIN_TOKEN, quiet = false, watch = null } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const file = (n) => path.join(dir, n);
-  const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
+  // No file yet is normal. A damaged one is set aside, so the next save can't overwrite what is left of it.
+  const readJson = (n, d) => {
+    try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch (e) {
+      if (e.code !== 'ENOENT') {
+        console.error(`${n} could not be read${n === 'watch.json' ? '' : `; kept as ${n}.bad`}`, e.message);
+        if (n !== 'watch.json') try { fs.renameSync(file(n), file(n) + '.bad'); } catch {} // watch.json is written by hand and never saved over
+      }
+      return d;
+    }
+  };
   const writeJson = (n, v) => { fs.writeFileSync(file(n) + '.tmp', JSON.stringify(v, null, 1)); fs.renameSync(file(n) + '.tmp', file(n)); };
 
   const profiles = readJson('profiles.json', {}); // id -> {id, name, secretHash, created, devices:{hash: t}}
@@ -79,10 +89,21 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   try { envWatch = process.env.RANKED_WATCH ? JSON.parse(process.env.RANKED_WATCH) : {}; } catch { if (!quiet) console.error('ranked: RANKED_WATCH is not valid JSON; ignored'); }
   const merge = (...xs) => xs.reduce((a, x) => { for (const k of Object.keys(x || {})) a[k] = { ...(a[k] || {}), ...x[k] }; return a; }, {});
   const watchCfg = watchConfig(merge(readJson('watch.json', {}), envWatch, watch));
-  let games = [];
+  // One game per line. A line that can't be read (a write cut short) is left in the file and skipped.
+  const games = [];
+  let torn = false; // the file doesn't end in a newline, so the next record must start one
   try {
-    games = fs.readFileSync(file('games.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  } catch { games = []; }
+    const text = fs.readFileSync(file('games.jsonl'), 'utf8');
+    torn = !!text && !text.endsWith('\n');
+    text.split('\n').forEach((line, i) => {
+      if (!line) return;
+      try {
+        const rec = JSON.parse(line);
+        if (!Array.isArray(rec?.players)) throw new Error('not a game record');
+        games.push(rec);
+      } catch (e) { console.error(`games.jsonl line ${i + 1} skipped`, e.message); }
+    });
+  } catch (e) { if (e.code !== 'ENOENT') console.error('games.jsonl could not be read', e.message); }
 
   if (!adminToken) {
     adminToken = readJson('admin-token.json', null)?.token;
@@ -97,7 +118,9 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   // ---------------------------------------------------------------- ratings (replayed)
   let ratings = new Map(); // `${format}|${pid}` -> {mu, sigma, games}
   let history = new Map(); // pid -> [{game, t, format, mu, sigma, place, n, vp}]
-  let flags = [];
+  let flags = null; // the watchlist, worked out when the admin report asks for it (null: something changed)
+  const boards = new Map(); // format -> { t, board }: leaderboards made since the last change
+  const stale = () => { flags = null; boards.clear(); };
 
   const key = (format, pid) => `${format}|${pid}`;
   const ratingOf = (format, pid) => {
@@ -106,6 +129,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   };
 
   function applyRecord(rec) {
+    stale();
     const before = rec.players.map((pid) => ratingOf(rec.format, pid));
     const ranks = rec.ranks;
     const after = updateRatings(before, ranks);
@@ -123,12 +147,13 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     ratings = new Map();
     history = new Map();
     for (const rec of games) if (!voids[rec.id]) applyRecord(rec);
-    rescan();
+    stale();
   }
 
   function rescan() {
     const names = Object.fromEntries(Object.values(profiles).map((p) => [p.id, p.name]));
     flags = scan(games.filter((g) => !voids[g.id]), { names, config: watchCfg }).filter((f) => !dismissed[f.id]);
+    return flags;
   }
 
   // ---------------------------------------------------------------- profiles
@@ -136,14 +161,16 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     const id = crypto.randomBytes(6).toString('base64url');
     const secret = crypto.randomBytes(24).toString('base64url');
     profiles[id] = { id, name: cleanName(name), secretHash: sha(secret), created: now(), devices: {} };
+    byHash.set(profiles[id].secretHash, profiles[id]);
     writeJson('profiles.json', profiles);
     return { id, secret, name: profiles[id].name };
   }
   const cleanName = (n) => cleanText(n, 20) || 'Player';
   // Names saved before the filter stay in the files, but players see 'Player' (admin pages show the real one).
   const seen = new Map();
-  const shown = (n) => { if (typeof n !== 'string') return n; if (!seen.has(n)) { if (seen.size > 5000) seen.clear(); seen.set(n, nameOk(n) ? n : 'Player'); } return seen.get(n); };
-  const bySecret = (secret) => (secret ? Object.values(profiles).find((p) => p.secretHash === sha(secret)) : null);
+  const shown = (n) => { if (typeof n !== 'string') return n; if (!seen.has(n)) { if (seen.size > 50000) seen.clear(); seen.set(n, nameOk(n) ? n : 'Player'); } return seen.get(n); };
+  const byHash = new Map(Object.values(profiles).map((p) => [p.secretHash, p]));
+  const bySecret = (secret) => (secret ? byHash.get(sha(secret)) || null : null);
   const isBanned = (id) => {
     const b = bans[id];
     return !!b && (!b.until || b.until > now());
@@ -172,7 +199,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (isBanned(p.id)) return { error: 'This profile is banned from ranked games' };
     seat.profileId = p.id;
     const d = deviceOf(req);
-    if (d) { seat.device = d; p.devices[d] = now(); writeJson('profiles.json', profiles); }
+    if (d) { const known = now() - p.devices[d] < 36e5; seat.device = d; if (!known) { p.devices[d] = now(); writeJson('profiles.json', profiles); } } // the time to the hour is enough
     return { ok: true, id: p.id, name: shown(p.name) };
   }
 
@@ -251,7 +278,8 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     const g = room.rankedGame;
     const s = room.game;
     if (!g || g.done) return null;
-    g.done = true;
+    // games.jsonl is written at once, the room a moment later: after a hard stop the ending is played again.
+    if (games.some((x) => x.id === g.id)) { g.done = true; return null; }
     const n = s.players.length;
     const vps = s.players.map((_, i) => (totalVp ? totalVp(s, i) : s.players[i].vp || 0));
     let ranks = ranksFromVp(vps, s.winner);
@@ -284,10 +312,11 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       surprise: players.map((pid, i) => (pid.startsWith('bot:') ? null : surprise(before, ranks, i))),
       durationMs: now() - g.startedAt,
     };
-    fs.appendFileSync(file('games.jsonl'), JSON.stringify(rec) + '\n');
+    try { fs.appendFileSync(file('games.jsonl'), (torn ? '\n' : '') + JSON.stringify(rec) + '\n'); } catch (e) { torn = true; throw e; }
+    torn = false;
+    g.done = true;
     games.push(rec);
     const { after } = applyRecord(rec);
-    rescan();
     room.rankedResult = players.map((pid, i) => (pid.startsWith('bot:') ? null : {
       pid, place: ranks[i], before: Math.round(before[i].mu), after: Math.round(after[i].mu), sigma: Math.round(after[i].sigma),
     }));
@@ -300,7 +329,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (!p) return null;
     const mine = games.filter((g) => !voids[g.id] && g.players.includes(pid));
     const seat = (g) => g.players.indexOf(pid);
-    const wins = mine.filter((g) => g.winner === seat(g));
+    const wins = mine.filter((g) => wonBy(g) === seat(g));
     const formats = {};
     for (const [k, r] of ratings) {
       const [format, id] = k.split('|');
@@ -338,6 +367,8 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   }
 
   function leaderboard(format = 'base/3-4') {
+    const had = boards.get(format);
+    if (had && now() - had.t < 60e3) return had.board; // a minute: a ban can run out
     const rows = [];
     for (const [k, r] of ratings) {
       const [f, pid] = k.split('|');
@@ -347,7 +378,10 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     }
     rows.sort((a, b) => (a.provisional - b.provisional) || b.score - a.score);
     rows.forEach((r, i) => { r.rank = i + 1; delete r.score; });
-    return { format, rows, bots: Object.entries(anchors).map(([level, mu]) => ({ level, mu })) };
+    const board = { format, rows, bots: Object.entries(anchors).map(([level, mu]) => ({ level, mu })) };
+    if (boards.size > 200) boards.clear(); // the format comes from the address
+    boards.set(format, { t: now(), board });
+    return board;
   }
 
   const formats = () => [...new Set(games.filter((g) => !voids[g.id]).map((g) => g.format))];
@@ -356,10 +390,10 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   function ban(id, reason = '', days = null) {
     if (!profiles[id]) return { error: 'Unknown profile' };
     bans[id] = { reason: String(reason).slice(0, 200), at: now(), until: days ? now() + days * 86400000 : null };
-    writeJson('bans.json', bans);
+    writeJson('bans.json', bans); stale();
     return { ok: true };
   }
-  function unban(id) { delete bans[id]; writeJson('bans.json', bans); return { ok: true }; }
+  function unban(id) { delete bans[id]; writeJson('bans.json', bans); stale(); return { ok: true }; }
   function voidGame(gameId, reason = '') {
     if (!games.some((g) => g.id === gameId)) return { error: 'Unknown game' };
     voids[gameId] = { reason: String(reason).slice(0, 200), at: now() };
@@ -368,11 +402,11 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     return { ok: true };
   }
   function unvoidGame(gameId) { delete voids[gameId]; writeJson('voids.json', voids); replay(); return { ok: true }; }
-  function dismiss(flagId) { dismissed[flagId] = now(); writeJson('dismissed.json', dismissed); rescan(); return { ok: true }; }
+  function dismiss(flagId) { dismissed[flagId] = now(); writeJson('dismissed.json', dismissed); stale(); return { ok: true }; }
   function setAnchors(next) { Object.assign(anchors, next); writeJson('anchors.json', anchors); replay(); return { ok: true }; }
   function report() {
     return {
-      flags,
+      flags: flags || rescan(),
       bans: Object.entries(bans).map(([id, b]) => ({ id, name: profiles[id]?.name, ...b, active: isBanned(id) })),
       voids,
       sharedDevices: sharedDevices(),
@@ -418,7 +452,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (req.method === 'POST' && route === 'profile') {
       const b = await readBody(req);
       if (!nameOk(cleanName(b.name))) return send(res, 400, { error: NAME_REFUSED }), true; // before the limit, so another try costs nothing
-      if (!profileAllowed(clientIp(req))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
+      if (!profileAllowed(ipKey(clientIp(req)))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
       return send(res, 200, createProfile(b.name)), true;
     }
     if (req.method === 'POST' && route === 'me') {
@@ -426,7 +460,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
       const p = bySecret(b.secret);
       if (!p) return send(res, 404, { error: 'Unknown profile' }), true;
       if (typeof b.name === 'string' && b.name.trim() && !nameOk(cleanName(b.name))) return send(res, 400, { error: NAME_REFUSED }), true;
-      if (typeof b.name === 'string' && b.name.trim()) { p.name = cleanName(b.name); writeJson('profiles.json', profiles); rescan(); }
+      if (typeof b.name === 'string' && b.name.trim()) { p.name = cleanName(b.name); writeJson('profiles.json', profiles); stale(); }
       return send(res, 200, profileStats(p.id)), true;
     }
     if (route.startsWith('admin/')) {

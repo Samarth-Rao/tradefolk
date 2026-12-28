@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
+export const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
 const TICK = 1000, BEAT = 2000, STALE = 10; // ms, ms, seconds without a sign of life before a server counts as gone
 const HOLD_MAX = 500, HOLD_MS = 45e3;
 const OTHER = /^((redis|mysql|mariadb|mongodb|amqp|mssql|sqlserver)[a-z+]*:\/\/|(6379|3306|27017|5672|1433)$)/m; // another kind of service, by its address or port
@@ -195,18 +195,18 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
     return own.wanted && own.wanted !== me ? 'wanted' : true;
   }
 
-  let flush = () => {}, timer = null, busy = Promise.resolve(), closing = false, failing = false;
+  let flush = () => {}, timer = null, busy = Promise.resolve(), closing = false, failing = 0; // failing: since when
   const tick = () => { timer = setTimeout(() => { busy = step().finally(() => { if (!closing && !gone) tick(); }); }, TICK); };
   async function step() {
     try {
       const r = await sync();
-      if (failing) { failing = false; log('store: saving works again'); }
+      if (failing) { failing = 0; log('store: saving works again'); }
       if (r === true) return;
       gone = true; app?.closeAllConnections?.();
       if (r === 'wanted') { flush(); log(await handOver() ? 'store: saved and handed over to the new server' : 'store: another server took the data before the last save'); } else log('store: another server owns the data now');
       front.closeAllConnections(); // players reconnect, to the new server
       idle();
-    } catch (e) { if (!failing) log(`store: saving failed, will keep trying: ${e.message}`); failing = true; }
+    } catch (e) { if (!failing) log(`store: saving failed, will keep trying: ${e.message}`); failing ||= Date.now(); }
   }
   // Tries until it is saved, or until another server has the data (false).
   async function handOver() { for (let said = false; ; await sleep(500)) { try { return await sync(true); } catch (e) { if (!said) log(`store: last save failed, trying again: ${e.message}`); said = true; } } }
@@ -224,6 +224,22 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   return {
     /** Everything the game keeps in memory, written out just before the last save. */
     onFlush(fn) { flush = fn; },
+    /** False once saving has failed for a minute, or when another server has taken over. */
+    healthy: () => !gone && (!failing || Date.now() - failing < 60e3),
+    /** Puts a backup (name -> text) in the place of everything. The caller must end the process: the next start loads it. */
+    async restore(files) {
+      clearTimeout(timer); closing = true; await busy; gone = true;
+      await tx(async (c) => {
+        const { rowCount } = await c.query('update tf_owner set released = true where id = 1 and epoch = $1 and not released', [epoch]);
+        if (!rowCount) throw new Error('another server owns the data');
+        await c.query('delete from tf_docs'); await c.query('delete from tf_lines'); await c.query('delete from tf_rooms');
+        for (const [n, text] of Object.entries(files)) {
+          if (n === 'rooms.json') { const l = JSON.parse(text); await c.query('insert into tf_rooms (id, body) select * from unnest($1::text[], $2::text[])', [l.map((r) => r.id), l.map((r) => JSON.stringify(r))]); }
+          else if (n.endsWith('.jsonl')) await c.query('insert into tf_lines select $1, n, line from unnest($2::text[]) with ordinality as t(line, n)', [n, text.split('\n').filter(Boolean)]);
+          else await c.query('insert into tf_docs (name, body) values ($1, $2)', [n, text]);
+        }
+      });
+    },
     /** All rooms as id -> JSON. Saved at the next tick. */
     putRooms(map) { rooms = map; }, // also after `gone`: the last save comes then
     /** The game is ready: answer the waiting requests and everything after them. */

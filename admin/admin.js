@@ -22,6 +22,11 @@ function login(msg) {
     inp, el('button', {}, 'Enter'), msg ? el('span', { class: 'err', role: 'alert' }, msg) : null)));
   inp.focus();
 }
+async function saveBackup() {
+  const r = await call('backup'); if (r.status !== 200) return load(r.data.error);
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(r.data)], { type: 'application/json' })), download: `tradefolk-backup-${r.data.at.slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 async function act(path, b) { const r = await call(path, b); await load(r.data.error); }
 
 async function load(problem) {
@@ -50,6 +55,10 @@ async function load(problem) {
   app.replaceChildren(
     el('div', { class: 'top' }, el('h1', {}, 'Admin'), el('div', { class: 'row' }, btn('Refresh', () => load()), btn('Sign out', () => { sessionStorage.removeItem('admin_key'); login(); }))),
     problem ? el('p', { class: 'err', role: 'alert' }, problem) : '',
+    data.health ? el('div', { class: 'panel' }, el('h2', {}, 'Server'),
+      el('p', data.health.ok ? {} : { class: 'err' }, `${data.health.connections} connected, ${data.health.games} games, ${data.health.rooms} rooms. Running since ${when(data.health.started)}. Saving to: ${data.health.saving}.`),
+      el('div', { class: 'row' }, btn('Download backup', saveBackup), btn('Show log', async (e) => { const r = await call('log'); e.target.parentNode.after(el('pre', {}, (r.data.lines || [r.data.error]).join('\n'))); e.target.remove(); })),
+      el('p', { class: 'dim' }, 'A backup holds sign-ins and seat keys. Keep it private.')) : '',
     el('div', { class: 'panel' }, el('h2', {}, `Chat (${open.length})`), open.length ? open.map(person) : el('p', { class: 'dim' }, 'Nothing to review.'),
       done.length ? el('details', {}, el('summary', {}, `Reviewed (${done.length})`), done.map(person)) : null),
     el('div', { class: 'panel' }, el('h2', {}, 'Ranked watchlist'), rk.flags.length ? el('table', {}, rk.flags.map((f) => el('tr', {},

@@ -35,6 +35,15 @@ Reviewing flagged chat, muting players, ranked bans and voided games happen in a
 - **In a container:** set `ADMIN_BIND=0.0.0.0`, publish only the game port to the internet, and keep port 3901 on the private network, for example `docker run -p 3000:3000 -p 127.0.0.1:3901:3901 -e ADMIN_BIND=0.0.0.0 -v tradefolk-data:/app/data tradefolk`. The port only answers to `localhost` or to the name in `ADMIN_HOST`, so set `ADMIN_HOST` to the private hostname if you open it by one.
 - **On hosts with a single public port (Render):** set `ADMIN_HOST=admin.example.com` and point that domain at the same service. The key page is then on the internet, so also set a long random `RANKED_ADMIN_TOKEN` (20 characters or more) and, if you can, put an access gate such as Cloudflare Access in front. Leave `ADMIN_HOST` empty otherwise.
 
+- **On c2a:** put the settings in a Daari Secret and attach it: `c2a daari secrets create tradefolk-settings --from-literal ADMIN_HOST=... --from-literal RANKED_ADMIN_TOKEN=... --from-literal CONTACT=...`, then `c2a daari secrets bind tradefolk <full name>`. The server takes the names listed in `server/settings.js` from it as if they were environment variables. After a change (`rotate`), bind it again.
+
+### Watching it and backing it up
+
+- `/api/health` answers 200 with the number of players and games, or 503 when saving to the database has failed for a minute. Point an uptime monitor at it.
+- The admin app shows the server's state and its last 300 log lines, and downloads a backup of everything.
+- `ADMIN_KEY_FILE=key.txt node scripts/backup.js https://admin.example.com backups` saves a backup from the command line and keeps the newest 30, for a daily job. `--restore FILE` puts one back and **replaces all data on the server**. Backups hold sign-ins and seat keys: keep them private.
+- `node scripts/load.js 30 3 1 hard` plays 30 tables of three people and a bot against a server on your own machine and prints answer times and processor use.
+
 Everything is stored as files in `data/` (`DATA_DIR`): rooms, accounts, ranked results, chat offences and mutes. Give a container a persistent volume there and run one instance.
 
 **Without a persistent disk, use Postgres.** Set `DATABASE_URL`, or attach a c2a Postgres to the app (`c2a daari postgres bind`), and everything in `DATA_DIR` is loaded from the database at start and saved back about a second after a change (`server/store.js`). `DATA_DIR` then only has to be writable. One server writes at a time: in a deploy the old one saves and hands over to the new one. The connection is encrypted; set `DATABASE_CA` (PEM text) to also verify the database's certificate, or `DATABASE_SSL=0` for a database without encryption on a private network. With a database set, the server waits for it and does not start with empty data.

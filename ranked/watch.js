@@ -51,6 +51,9 @@ export function watchConfig(over = {}) {
   return out;
 }
 
+/** The seat whose player won: nobody (null) when they had left and the bot in their seat won. */
+export const wonBy = (g) => ((g.abandons || []).some((a) => a.seat === g.winner) ? null : g.winner);
+
 export function tradeGain(tr, values) {
   return worth(tr.give, values) - worth(tr.get, values);
 }
@@ -91,7 +94,7 @@ export function scan(games, ctx = {}) {
       if (!HUMAN(pid)) return;
       const p = prof(pid);
       p.games++;
-      if (g.winner === i) p.wins++;
+      if (wonBy(g) === i) p.wins++;
       p.recent.push(g.id);
       if (g.surprise?.[i]) p.surprise.push({ game: g.id, ...g.surprise[i] });
       if (g.match?.[i]?.n) p.match.push({ game: g.id, n: g.match[i].n, hit: g.match[i].hit });
@@ -108,7 +111,7 @@ export function scan(games, ctx = {}) {
       for (let j = i + 1; j < humans.length; j++) {
         const pr = pairOf(humans[i], humans[j]);
         pr.games.push(g.id);
-        const w = g.players[g.winner];
+        const w = g.players[wonBy(g)];
         if (w === humans[i] || w === humans[j]) pr.wins[w] = (pr.wins[w] || 0) + 1;
       }
     }

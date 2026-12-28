@@ -5,7 +5,9 @@ const BASE = { roll: 10, main: 120, setup: 60, discard: 45, robber: 30, steal: 2
 export function decisionKey(s) {
   if (!s || s.phase === 'over') return 'over';
   if (s.phase === 'main') return `${s.turn}|main|${s.current}`;
-  return `${s.turn}|${s.phase}|${s.current}|${JSON.stringify(s.pending ?? null)}`;
+  // Without the list of who still owes an answer: one player's discard or gold pick doesn't restart the others' time.
+  const { need, ...rest } = s.pending || {};
+  return `${s.turn}|${s.phase}|${s.current}|${JSON.stringify(rest)}`;
 }
 // With timers off, a safety net still moves a game nobody is playing: this long per decision.
 // It is never shown; the screen only counts down for the timer presets.

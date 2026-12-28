@@ -1,3 +1,4 @@
+import { recentLog } from './server/settings.js'; // first: it sets environment variables the others read
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,11 +7,11 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
-import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
+import { clientIp, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
-import { openStore } from './server/store.js';
+import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
 import { think } from './shared/think.js';
 
@@ -115,7 +116,7 @@ function timeout(r) {
     const fb = fallbackAction(g, p);
     if (fb && !ranked.apply(r, p, fb, applyAction, { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
-  if (acted) broadcast(r);
+  if (acted) broadcast(r, true);
 }
 // Trade offers: silent players are declined after a few seconds; an offer nobody wants is withdrawn
 // after a short grace period (shared/trade-clock.js).
@@ -126,7 +127,7 @@ function tradeStep(r) {
   for (const [p, a] of tradeTick(tradeClock(r), r.game)) {
     if (!ranked.apply(r, p, a, applyAction, { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
-  if (acted) broadcast(r);
+  if (acted) broadcast(r, true);
 }
 // Once a second: timers, then bots (a bot that waited for answers to its offer, or failed, tries again here).
 setInterval(() => {
@@ -168,11 +169,17 @@ function hostOf(room) {
   const next = room.seats.findIndex((st, i) => !st.isBot && online.has(i));
   return next < 0 ? 0 : next;
 }
+// A person who has really left: nothing connected to their seat and no request from it for HOST_AWAY_MS.
+function hasLeft(room, i) {
+  for (const c of streams.get(room.id) || []) if (c.seat === i) return false;
+  return Date.now() - (lastSeen.get(room.seats[i]) ?? BOOT) >= HOST_AWAY_MS;
+}
+const rankedOn = (room) => !!room.rankedGame && !room.rankedGame.done && !!room.game && room.game.phase !== 'over';
 // Once a second, only for rooms someone is watching: tell them when the host changed.
 setInterval(() => {
   for (const id of streams.keys()) {
     const r = rooms.get(id);
-    if (r && hostShown.has(id) && hostShown.get(id) !== hostOf(r)) broadcast(r);
+    if (r && hostShown.has(id) && hostShown.get(id) !== hostOf(r)) broadcast(r, true);
   }
 }, 1000).unref();
 
@@ -182,6 +189,12 @@ function roomInfo(room) {
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
   return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, chat: room.chat, ranked: ranked.roomInfo(room) };
 }
+// What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
+function frame(room) {
+  const info = roomInfo(room), start = (r) => `event: state\ndata: {"room":${JSON.stringify(r)},"you":`;
+  let full, less;
+  return { head: (chat) => (chat ? full ??= start(info) : less ??= start({ ...info, chat: undefined })), tail: `,"timer":${JSON.stringify(clock(room))}}\n\n` };
+}
 // A seat's view, not copied (it shares objects with the game, so it is serialized right away). board: false leaves the board out.
 function viewOf(room, seat, board = true) {
   if (!room.game) return null;
@@ -190,24 +203,25 @@ function viewOf(room, seat, board = true) {
 function payload(room, seat) {
   return { room: roomInfo(room), you: seat, view: viewOf(room, seat), timer: clock(room) };
 }
-function broadcast(room) {
-  room.updated = Date.now();
+// auto: the server's own move (a timer or a bot). It doesn't count as use, or a game nobody plays would be kept for ever.
+function broadcast(room, auto = false) {
+  if (!auto) room.updated = Date.now();
   roomJson.delete(room);
   hostShown.set(room.id, hostOf(room));
   const set = streams.get(room.id);
   if (set && set.size) {
     // Same JSON as payload(room, seat), with the shared parts serialized once and each view once per seat.
-    let head, tail;
-    try { head = `event: state\ndata: {"room":${JSON.stringify(roomInfo(room))},"you":`; tail = `,"timer":${JSON.stringify(clock(room))}}\n\n`; } catch (e) { console.error('payload', e); }
+    let f;
+    try { f = frame(room); } catch (e) { console.error('payload', e); }
     const views = new Map();
-    if (head) for (const c of set) pushTo(c, room, head, tail, views);
+    if (f) for (const c of set) pushTo(c, room, f, views);
   }
   scheduleSave(); kickBots(room);
 }
 // A connection that stops reading is dropped once this much is waiting for it; the browser reconnects by itself.
 const MAX_UNSENT = 1 << 20;
-// Send a payload over SSE; the (large, mostly static) board is only resent when boardV changes.
-function pushTo(c, room, head, tail, views) {
+// Send a payload over SSE; the (large, mostly static) board is only resent when boardV changes, the chat when it has grown.
+function pushTo(c, room, f, views) {
   try {
     if (c.res.writableLength > MAX_UNSENT) { c.res.destroy(); return; }
     const g = room.game;
@@ -221,13 +235,22 @@ function pushTo(c, room, head, tail, views) {
       views.set(key, view);
     }
     c.boardV = view === 'null' ? NaN : g.boardV; // NaN: send the board with the next view
-    c.res.write(`${head}${JSON.stringify(c.seat)},"view":${view}${tail}`);
+    const last = room.chat[room.chat.length - 1] || null, head = f.head(!c.keepsChat || c.chat !== last);
+    c.chat = last;
+    c.res.write(`${head}${JSON.stringify(c.seat)},"view":${view}${f.tail}`);
   } catch {}
 }
 function seatOf(room, token) {
   const i = token ? room.seats.findIndex(s => s.token === token) : -1;
   if (i >= 0) lastSeen.set(room.seats[i], Date.now());
   return i;
+}
+
+// Signed in after sitting down: the seat joins the account (one seat a room), so it can be taken back from another device.
+function linkAccount(req, room, i) {
+  const acct = i >= 0 && !room.seats[i].acct && auth.accountOf(req);
+  if (!acct || room.seats.some((s) => s.acct === acct.id)) return;
+  room.seats[i].acct = acct.id; roomJson.delete(room); scheduleSave();
 }
 
 // ---- bots
@@ -269,7 +292,7 @@ function botPlays(room, bs, p, a, ask) {
     }
     if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
     else bs.fails = 0;
-    broadcast(room);
+    broadcast(room, true);
   } catch (e) { bs.fails++; console.error('bot step', e); }
 }
 
@@ -340,13 +363,16 @@ function serverAction(room, seat, a) {
     if (!host) return { error: 'host only' };
     if (room.game && room.game.phase !== 'over') return { error: 'finish the current game first' };
     for (const st of room.seats) if (st.botFor) { st.isBot = false; delete st.botFor; } // seats handed to bots go back to their people
-    room.game = null; botState.delete(room.id); return { ok: true };
+    room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); return { ok: true };
   }
   if (t === 'host.bot') {
     if (!host) return { error: 'host only' };
     const s = seatAt(room, a.seat); if (!s) return { error: 'bad seat' };
     if (s.isBot && !s.botFor) return { error: 'that seat is a bot' };
-    if (!s.isBot && room.game) ranked.onBotTakeover(room, a.seat);
+    if (!s.isBot && !room.game) return { error: 'game not started' }; // a "bot" seat in the lobby would skip the ranked checks
+    // It puts them last in the ratings, so in a ranked game only a player who is gone can be replaced.
+    if (!s.isBot && rankedOn(room) && !hasLeft(room, a.seat)) return { error: 'that player is still here' };
+    if (!s.isBot) ranked.onBotTakeover(room, a.seat);
     s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
   }
   if (t === 'lobby.name') { if (badName(a.name)) return { error: NAME_REFUSED }; room.seats[seat].name = uniqueName(room, cleanName(a.name, room.seats[seat].name), seat); return { ok: true }; }
@@ -358,7 +384,8 @@ function serverAction(room, seat, a) {
   }
   if (!t.startsWith('lobby.')) return null;
   if (!host) return { error: 'host only' };
-  if (t === 'lobby.botLevel') { // allowed before and during a game
+  if (t === 'lobby.botLevel') { // allowed before and during a game, but a ranked game rates the levels it started with
+    if (rankedOn(room)) return { error: 'already started' };
     const s = seatAt(room, a.seat); if (!s?.isBot) return { error: 'not a bot seat' };
     if (!BOT_LEVELS.some(l => l.id === a.level)) return { error: 'bad level' };
     s.level = a.level; return { ok: true };
@@ -495,18 +522,46 @@ const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/
 const tooMany = (res, name, key, msg) => { res.setHeader('retry-after', String(retryAfter(name, key))); return send(res, 429, { error: msg || 'too many requests, slow down' }); };
 // A new view for one connection (a reconnecting tab) without re-sending to everyone in the room.
 function pushOne(room, c) {
-  try { pushTo(c, room, `event: state\ndata: {"room":${JSON.stringify(roomInfo(room))},"you":`, `,"timer":${JSON.stringify(clock(room))}}\n\n`, new Map()); } catch {}
+  try { pushTo(c, room, frame(room), new Map()); } catch {}
 }
 function forgetLobby(ip, id) { const set = lobbiesByIp.get(ip); if (set) { set.delete(id); if (!set.size) lobbiesByIp.delete(ip); } }
+// Rooms that started or were deleted no longer count, also for addresses that never come back.
+setInterval(() => {
+  for (const [ip, set] of lobbiesByIp) for (const id of set) { const r = rooms.get(id); if (!r || r.game) forgetLobby(ip, id); }
+}, 36e5).unref();
 
 // The admin app has its own port or address; nothing on the game site leads to it.
-const admin = createAdmin({ ranked, chatWatch, body, site: () => publicUrl() || `http://localhost:${PORT}` });
+const startedAt = Date.now();
+function health() {
+  let players = 0, games = 0;
+  for (const set of streams.values()) players += set.size;
+  for (const r of rooms.values()) if (r.game && r.game.phase !== 'over') games++;
+  return { ok: !store || store.healthy(), saving: !store ? 'files' : store.healthy() ? 'database' : 'FAILING', started: new Date(startedAt).toISOString(), connections: players, rooms: rooms.size, games };
+}
+// Everything the server keeps, as name -> text. It holds seat keys and sign-ins: for the admin only.
+const backup = {
+  make() {
+    save(); auth.flush();
+    const files = { 'rooms.json': snapshot() };
+    for (const d of ['', 'auth', 'ranked']) for (const f of fs.existsSync(path.join(DATA_DIR, d)) ? fs.readdirSync(path.join(DATA_DIR, d)) : []) { const n = d ? `${d}/${f}` : f; if (FILE.test(n)) files[n] = fs.readFileSync(path.join(DATA_DIR, n), 'utf8'); }
+    return { tradefolk: 1, at: new Date().toISOString(), files };
+  },
+  async restore(b) {
+    if (b?.tradefolk !== 1 || !b.files || typeof b.files !== 'object') throw new Error('bad backup');
+    for (const [n, text] of Object.entries(b.files)) { if ((n !== 'rooms.json' && !FILE.test(n)) || typeof text !== 'string') throw new Error('bad backup'); for (const t of n.endsWith('.jsonl') ? text.split('\n').filter(Boolean) : [text]) JSON.parse(t); }
+    if (store) await store.restore(b.files);
+    else for (const [n, text] of Object.entries(b.files)) { fs.mkdirSync(path.dirname(path.join(DATA_DIR, n)), { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, n), text, { mode: 0o600 }); }
+    console.log(`Backup of ${b.at} restored; stopping, so the next start loads it`);
+    setTimeout(() => process.exit(store ? 1 : 0), 300); // without the usual last save, which would undo it
+  },
+};
+const admin = createAdmin({ ranked, chatWatch, body, backup, health, recentLog, site: () => publicUrl() || `http://localhost:${PORT}` });
 const server = http.createServer(async (req, res) => {
   if (admin.isAdminHost(req)) return admin.handle(req, res);
   try {
     securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
-    const ip = clientIp(req);
+    const ip = ipKey(clientIp(req));
     if (pn.startsWith('/auth/') || pn.startsWith('/api/auth/')) { if (!allow('api', ip)) return tooMany(res, 'api', ip); if (await auth.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
     if (pn.startsWith('/api/')) {
       if (!allow('api', ip)) return tooMany(res, 'api', ip);
@@ -514,7 +569,8 @@ const server = http.createServer(async (req, res) => {
       const parts = pn.split('/').filter(Boolean); // api rooms [id] [op]
       if (parts[1] === 'ranked' && parts[2] === 'admin') return send(res, 404, { error: 'not found' }); // only in the admin app
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
-      if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl() });
+      if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl(), you: ip }); // you: to check that the host passes on visitors' addresses
+      if (parts[1] === 'health') { const h = health(); return send(res, h.ok ? 200 : 503, h); }
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {
         const b = await body(req);
@@ -545,7 +601,8 @@ const server = http.createServer(async (req, res) => {
         const b = await body(req);
         const acct = auth.accountOf(req);
         let s = seatOf(room, b.token);
-        if (s < 0 && acct) s = room.seats.findIndex((st) => st.acct === acct.id && !st.isBot); // your seat, from another device
+        if (s < 0 && acct) s = room.seats.findIndex((st) => st.acct === acct.id && (!st.isBot || st.botFor)); // your seat, from another device
+        linkAccount(req, room, s);
         if (s >= 0) { if (b.name) room.seats[s].name = uniqueName(room, cleanName(b.name, room.seats[s].name), s); broadcast(room); return send(res, 200, { token: room.seats[s].token, seat: s }); }
         if (room.game) return send(res, 403, { error: 'game already started' });
         if (room.seats.length >= 8) return send(res, 403, { error: 'room full' });
@@ -573,8 +630,9 @@ const server = http.createServer(async (req, res) => {
         if (!streamsPerIp.take(ip)) return send(res, 429, { error: 'too many open connections' });
         if (!streamsPerRoom.take(room.id)) { streamsPerIp.give(ip); return send(res, 429, { error: 'too many watchers in this room' }); }
         const s = seatOf(room, url.searchParams.get('token'));
+        linkAccount(req, room, s);
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-        const c = { res, seat: s >= 0 ? s : null, boardV: NaN }; // NaN: the first view carries the board
+        const c = { res, seat: s >= 0 ? s : null, boardV: NaN, keepsChat: url.searchParams.get('chat') === 'new', chat: undefined }; // NaN, undefined: the first message carries the board and the chat
         let set = streams.get(room.id); if (!set) streams.set(room.id, set = new Set());
         const online = (seat) => seat != null && [...set].some((x) => x.seat === seat);
         const changed = !online(c.seat) && c.seat != null; // a seat coming online changes everyone's screen
@@ -640,7 +698,8 @@ server.requestTimeout = 30000;
 server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
 admin.listen();
 const running = () => console.log(`Tradefolk running on http://localhost:${PORT}`);
-if (store) { store.serve(server); running(); } else server.listen(PORT, running);
+server.on('error', (e) => { console.error(`Tradefolk cannot start on port ${PORT}: ${e.code === 'EADDRINUSE' ? 'something else is using it' : e.message}`); process.exit(1); });
+if (store) { store.serve(server); running(); } else server.listen(PORT, running); // the store opens the port itself, and a taken one ends the start there
 // One bad request must not take every game down with it.
 process.on('uncaughtException', (e) => console.error('uncaught', e));
 process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));
