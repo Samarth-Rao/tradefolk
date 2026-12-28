@@ -14,7 +14,7 @@ const DECK = { science: '#5fa85a', trade: '#e3b83a', politics: '#4a78bd' };
 
 const CSS = `
 .hx-pn{margin:0 0 10px;padding:8px 10px;background:rgba(255,248,225,.55);border:1px solid #b89b64;border-radius:6px;color:#2e2820}
-.hx-pn h4{margin:0 0 6px;font:bold 14px Caudex,Georgia,serif;letter-spacing:.04em}
+.hx-pn h4{margin:0 0 6px;font:bold 14px var(--font-heading);letter-spacing:.04em}
 .hx-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:2px 0}
 .hx-bar{margin:4px 0}.hx-bar>div{height:8px;background:#d9c9a0;border-radius:4px;overflow:hidden}.hx-bar i{display:block;height:100%;background:#a5651a}
 .hx-track{display:flex;align-items:center;margin:8px 2px 10px}
@@ -33,17 +33,17 @@ const CSS = `
 .hx-body{border:2px solid #2e2820;border-top:0;padding:1px 2px;background:rgba(255,255,255,.35)}
 .hx-lv{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"n cm" "bx dc" "lb lb" "ow ow";align-items:center;gap:1px 2px;padding:2px 0;border-bottom:1px dotted #8a7650;min-width:0}
 .hx-lv:last-child{border:0}
-.hx-n{grid-area:n;font:bold 9px Caudex,Georgia,serif;color:#7a6240}
+.hx-n{grid-area:n;font:bold 9px var(--font-body);color:#7a6240}
 .hx-cm{grid-area:cm;display:flex;flex-wrap:wrap;min-width:0}
 .hx-lv .box{grid-area:bx;width:11px;height:11px;border:1.5px solid #2e2820;background:#fff;border-radius:2px}.hx-lv .box.on{background:#2e2820}
 .hx-dice{grid-area:dc;display:flex;gap:1px;flex-wrap:wrap}
 .hx-lb{grid-area:lb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
 .hx-ow{grid-area:ow;display:flex;gap:2px;align-items:center;min-height:9px}
-.hx-die{width:10px;height:10px;border-radius:2px;background:#b3261e;color:#fff;font:bold 8px/10px sans-serif;text-align:center}
+.hx-die{width:10px;height:10px;border-radius:2px;background:#b3261e;color:#fff;font:bold 8px/10px var(--font-number);text-align:center}
 .hx-dot{width:8px;height:8px;border-radius:50%;border:1px solid #2e2820;display:inline-block}
 .hx-metro{border:1.5px solid #2e2820;border-radius:50%;width:10px;height:10px;display:inline-block;margin-left:auto}
 .hx-note{font-size:10px;text-align:center;margin-top:2px}
-.hx-name{font:bold 10px Caudex,Georgia,serif;text-align:center}
+.hx-name{font:bold 10px var(--font-body);text-align:center}
 #hx-big{position:fixed;inset:0;background:#000a;z-index:60;display:flex;align-items:center;justify-content:center}
 .hx-bigbox{position:relative;background:#f6f1e2;border:3px solid #c9a24a;border-radius:10px;padding:22px 20px 16px;width:min(900px,94vw);max-height:92vh;overflow:auto;color:#2e2820}
 .hx-bigbox>button{position:absolute;top:6px;right:6px;background:none;border:0;cursor:pointer}

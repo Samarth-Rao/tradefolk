@@ -208,13 +208,13 @@ export function modulePoints(V) {
 }
 
 export const RULEBOOK_CSS = GLYPH_CSS + `
-.hp-intro{font-size:1.02rem;margin:0 0 10px!important}
+.hp-intro{font-size:1rem;margin:0 0 10px!important}
 .hp-items{display:flex;flex-direction:column;gap:8px}
 .hp-it{display:flex;gap:12px;align-items:flex-start;padding:8px 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px}
 .hp-g{display:flex;gap:4px;flex:none;min-width:44px;justify-content:center;padding-top:2px}
 .hp-tx{flex:1;min-width:0}.hp-tx p{margin:.15em 0!important}
 .hp-nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hp-tag{font-size:.78rem;background:#2e2820;color:#f6f1e2;border-radius:9px;padding:1px 8px}
+.hp-tag{font-size:.8rem;background:#2e2820;color:#f6f1e2;border-radius:9px;padding:1px 8px}
 .hp-cost{display:inline-flex;gap:2px}
 .hp-chg,.hp-tab{border-collapse:collapse;width:100%;margin:4px 0 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px;overflow:hidden}
 .hp-chg th,.hp-tab th{font-size:.8rem;text-align:left;padding:6px 8px;background:#e8dfc4;font-weight:bold}
@@ -230,5 +230,5 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-chg td,.hp-tab td,.hp-chg th,.hp-tab th{flex:1 1 0;min-width:0;border-top:0;overflow-wrap:break-word;hyphens:auto}
 .hp-chg tr>:first-child,.hp-tab tr>:first-child{flex:0 0 100%;box-sizing:border-box}.hp-chg td.hp-lab,.hp-tab td.hp-lab{padding-bottom:0}.hp-chg th:empty:first-child,.hp-tab th:empty:first-child{display:none}
 .hp-chg td.hp-arr,.hp-chg th:nth-child(3){flex:0 0 18px;padding-left:0;padding-right:0}}
-.hp-note{font-size:.82rem;opacity:.75;margin-top:8px!important}
+.hp-note{font-size:.8rem;opacity:.75;margin-top:8px!important}
 `;

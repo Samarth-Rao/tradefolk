@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { clientIp, ipKey, isShared, share, cleanText } from '../server/security.js';
+import { bucket } from '../server/guard.js';
 import { nameOk, NAME_REFUSED } from '../server/name-filter.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
 import { scan, watchConfig, wonBy } from './watch.js';
@@ -63,7 +64,7 @@ const median = (xs) => {
   return Math.round(s[Math.floor(s.length / 2)]);
 };
 
-export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken = process.env.RANKED_ADMIN_TOKEN, quiet = false, watch = null } = {}) {
+export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken = process.env.RANKED_ADMIN_TOKEN, quiet = false, watch = null, newProfile = bucket(100, 30e3) } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const file = (n) => path.join(dir, n);
   // No file yet is normal. A damaged one is set aside, so the next save can't overwrite what is left of it.
@@ -175,6 +176,15 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     const b = bans[id];
     return !!b && (!b.until || b.until > now());
   };
+  // Profiles that never finished a ranked game are forgotten after 60 days, so names made by the thousand don't stay.
+  const MAX_PROFILES = 20000, UNUSED = 60 * 864e5;
+  function tidy() {
+    const used = new Set(games.flatMap((g) => g.players)); let gone = 0;
+    for (const p of Object.values(profiles)) if (!used.has(p.id) && !bans[p.id] && now() - p.created > UNUSED) { byHash.delete(p.secretHash); delete profiles[p.id]; gone++; }
+    if (gone) writeJson('profiles.json', profiles);
+    return gone;
+  }
+  tidy(); setInterval(tidy, 864e5 / 2).unref();
   // New profiles per address: 5 at once, then one every 10 minutes (the server's /api limit allows 20 a second).
   const PROFILE_BURST = 5, PROFILE_EVERY = 10 * 60e3, newProfiles = new Map();
   function profileAllowed(ip, t = Date.now()) {
@@ -454,7 +464,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (req.method === 'POST' && route === 'profile') {
       const b = await readBody(req);
       if (!nameOk(cleanName(b.name))) return send(res, 400, { error: NAME_REFUSED }), true; // before the limit, so another try costs nothing
-      if (!profileAllowed(ipKey(clientIp(req)))) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
+      if (Object.keys(profiles).length >= MAX_PROFILES || !profileAllowed(ipKey(clientIp(req))) || !newProfile()) return send(res, 429, { error: 'Too many new profiles from here; try again later' }), true;
       return send(res, 200, createProfile(b.name)), true;
     }
     if (req.method === 'POST' && route === 'me') {

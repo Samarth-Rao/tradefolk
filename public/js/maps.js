@@ -1,7 +1,8 @@
-// Map maker: build a map with the generator, tweak it by hand, then print it or play it.
+// Map generator (/map-generator), also a page of its own for people who only want a board: build a map with the generator, tweak it by hand, then print it or play it.
 import { MAP_OPTIONS, normalizeOptions, generateMap, encodeMap, decodeMap, layoutToGen, mapStats, needsShips, TERRAINS, NUMBERS, HARBOR_TYPES, PRODUCING } from '/shared/mapgen.js';
 import { buildBoard } from '/shared/hex.js';
-import { L } from './i18n.js';
+import { L, lang } from './i18n.js';
+import { SITE } from '/shared/names.js';
 import { N, say } from './say.js';
 import { createBoard, layTiles } from './board.js';
 import { glyph, GLYPH_CSS } from './glyph.js';
@@ -34,9 +35,9 @@ const CSS = `${GLYPH_CSS}
 .mp.side-open .mp-side{display:flex}
 .mp-side-h{display:flex;align-items:center;justify-content:space-between}
 .mp-side-h h2{margin:0;color:var(--parchment);font-size:1.5rem}
-.mp-side-h .icon-x{color:var(--parchment);font-size:1.6rem}
+.mp-side-h .icon-x{color:var(--parchment);font-size:1.5rem}
 .mp-tip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--parchment)}
-.mp-drop>summary{cursor:pointer;font:700 1.08rem/1.3 var(--font-display);padding:2px 0}
+.mp-drop>summary{cursor:pointer;font:700 1.08rem/1.3 var(--font-heading);padding:2px 0}
 .mp-left .mp-drop{border-top:1px solid var(--parchment-2);padding-top:8px}
 .mp-dropb{display:flex;flex-direction:column;gap:7px;margin-top:8px}
 .mp-morebtn{min-width:150px}
@@ -59,27 +60,27 @@ const CSS = `${GLYPH_CSS}
 .mp-pal[hidden]{display:none}
 .mp-pal .pb{border:1px solid var(--ink);background:#fcfaf1;border-radius:7px;padding:2px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:36px;font:inherit}
 .mp-pal .pb.on{outline:3px solid var(--accent)}
-.mp-pal .pb.sw{padding:2px 12px;font-size:.9rem}.mp-palh{font-size:.85rem;color:#64584a}
+.mp-pal .pb.sw{padding:2px 12px;font-size:.9rem}.mp-palh{font-size:.9rem;color:#64584a}
 .mp-roll{min-width:320px;min-height:64px;display:inline-flex;align-items:center;justify-content:center;gap:12px}
 .mp-row1{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
 .mp-row1 .mp-lab{font-size:1rem;color:var(--ink);text-shadow:0 1px 0 rgba(255,246,216,.6)}.mp-row1 .seg{align-self:center}
 .mp-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
 .mp-acts .btn{white-space:nowrap}.mp-acts input{min-width:130px;max-width:200px}
-.mp-flag{color:var(--accent);font-size:.85rem}
+.mp-flag{color:var(--accent);font-size:.9rem}
 .mp-left{display:flex;flex-direction:column;gap:7px}
-.mp-row{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;font-size:.92rem}
+.mp-row{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;font-size:.9rem}
 .mp-row.col{flex-direction:column;align-items:stretch}
 .mp-lab{color:var(--ink)}
 .mp .mp-tt{text-decoration:underline dotted #8a7556;text-underline-offset:3px}
-.mp-tog{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.92rem}
+.mp-tog{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
 .mp .seg{flex-wrap:wrap;max-width:100%}
-.mp .seg-b{padding:4px 10px;font-size:.88rem;min-height:34px}
+.mp .seg-b{padding:4px 10px;font-size:.9rem;min-height:34px}
 .mp .mp-row1 .seg-b{padding:6px 18px;font-size:1rem;min-height:44px}
 .mp select{width:auto;flex:0 1 190px;min-width:140px}.mp .mp-row.col select{width:100%;flex:none}
 .mp-step{display:flex;align-items:center;gap:8px}
-.mp-step .btn{min-width:36px;min-height:34px;padding:2px 8px;font-size:1.2rem;font-weight:bold}.mp-step .btn:disabled{opacity:.35;background:transparent;border-style:dashed;cursor:not-allowed;box-shadow:none}.mp-step b{min-width:3.2em;text-align:center}
+.mp-step .btn{min-width:36px;min-height:34px;padding:2px 8px;font-size:1.15rem;font-weight:bold}.mp-step .btn:disabled{opacity:.35;background:transparent;border-style:dashed;cursor:not-allowed;box-shadow:none}.mp-step b{min-width:3.2em;text-align:center}
 .mp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-.mp-grid label{display:flex;align-items:center;gap:5px;font-size:.85rem}
+.mp-grid label{display:flex;align-items:center;gap:5px;font-size:.9rem}
 .mp-grid input{width:100%;padding:3px 5px}
 .mp-seed{display:flex;gap:6px}.mp-seed input{flex:1}
 .mp-bars{display:flex;flex-direction:column;gap:5px}
@@ -87,32 +88,34 @@ const CSS = `${GLYPH_CSS}
 .mp-bar-r i{display:block;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.35)}
 .mp-fact{display:flex;justify-content:space-between}
 .mp-chk{display:flex;flex-wrap:wrap;gap:4px 12px}
-.mp-chk span{display:inline-flex;flex-direction:column;align-items:center;font-size:.85rem}
+.mp-chk span{display:inline-flex;flex-direction:column;align-items:center;font-size:.9rem}
 .mp-stat-lab{font-size:.72rem;color:#64584a;display:block}
 .mp-saved{display:flex;align-items:center;gap:6px;justify-content:space-between}
 .mp-files{display:flex;flex-wrap:wrap;gap:6px}
 .mp-h{margin:6px 0 0;padding-bottom:3px;border-bottom:1px solid var(--parchment-2);font-size:1rem}.mp-h:first-child{margin-top:0}
-.mp-hint{font-size:.78rem;color:#64584a;line-height:1.25}
+.mp-hint{font-size:.8rem;color:#64584a;line-height:1.25}
 @media (max-width:720px){
   .mp-board{height:auto;aspect-ratio:1.12;min-height:0}
   .mp-roll{width:100%;min-width:0}
   .mp-acts .btn{padding-left:12px;padding-right:12px}
 }
 .mp-row1 .seg{border-color:#2b2825}
-.mp .mp-row1 .seg .seg-b{font:700 1.1rem/1 var(--font-text);min-width:64px}
+.mp .mp-row1 .seg .seg-b{font:700 1.1rem/1 var(--font-button);min-width:64px}
 .mp-row1 .seg-b.on{color:#2a1a08;background:linear-gradient(#f2b64c,#d08a1c)}
 .mp-tip .btn.on{background:#d9b865;box-shadow:inset 0 2px 5px rgba(0,0,0,.35);border-bottom-width:1px;margin-top:2px}
 .mp-zoom{position:absolute;right:6px;bottom:6px;display:flex;flex-direction:column;gap:6px;z-index:3}
-.mp-zoom button{width:42px;height:42px;border-radius:50%;border:2px solid #171513;cursor:pointer;color:#f6e7bd;font:700 24px/1 var(--font-text);background:linear-gradient(#5d5750,#35312d);box-shadow:inset 0 1px 0 rgba(255,220,160,.2),0 3px 6px rgba(0,0,0,.45)}
+.mp-zoom button{width:42px;height:42px;border-radius:50%;border:2px solid var(--iron);cursor:pointer;color:#2a2016;font:700 24px/1 var(--font-button);background:var(--plank);box-shadow:0 3px 6px rgba(60,35,8,.45)}
 .mp-zoom button:hover{filter:brightness(1.12)}
+.mp-head{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0 0 6px}.mp-head .btn{position:absolute;left:0;top:0}.mp-title{margin:0;text-align:center;font-size:1.7rem}
+.mp-about{max-width:840px;margin:26px auto 12px}.mp-about h2{font-size:1.15rem;margin:.9em 0 .2em}.mp-about h2:first-child{margin-top:0}
 @media print{
   body{background:#fff!important}header.sign,.mp-noprint,#toast{display:none!important}
   .mp{display:block;margin:0;padding:0}
   .mp-board{height:auto;width:100%;aspect-ratio:1.15;border:0;background:#fff;min-height:0}
 }`;
 
-export function mapsView() {
-  const root = document.querySelector('#home');
+// On its own page, or (with onUse) as a card over the room or practice table: then it starts from that game's map and hands one back.
+export function mapsView({ root = document.querySelector('#home'), start = null, onUse = null } = {}) {
   root.hidden = false;
   if (!document.getElementById('mp-css')) document.head.append(el('style', { id: 'mp-css' }, CSS));
   const selStyle = el('style');
@@ -401,6 +404,7 @@ export function mapsView() {
       const profile = await ensureProfile(name); // without it this seat could never play ranked
       const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, profile }) });
       const d = await r.json();
+      if (d.newProfile) localStorage.removeItem('hx_profile');
       if (r.status === 400) { nameIn.hidden = false; nameIn.focus(); } // the name was refused: let them change it
       if (!r.ok || d.error) return toast(say(d.error || L('Could not create a room.')));
       sessionStorage.setItem('hx_pending_map', code); // the new lobby picks it up
@@ -416,7 +420,7 @@ export function mapsView() {
     playOnline();
   });
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') playOnline(); });
-  const roll = el('button', { class: 'plank painted mp-roll mp-noprint', type: 'button', onclick: () => { regen(true); layTiles(boardBox.querySelector('svg')); } }, el('span', { html: glyph('die:red:5', 34) }), L('Roll a new map'));
+  const roll = el('button', { class: (onUse ? 'plank' : 'plank painted') + ' mp-roll mp-noprint', type: 'button', onclick: () => { regen(true); layTiles(boardBox.querySelector('svg')); } }, el('span', { html: glyph('die:red:5', 34) }), L('Roll a new map'));
   // A toggle: press again (or Done) to leave swap mode.
   swapBtn = btn(L('Swap two tiles'), () => { if (tool === 'swap') tool = null; else { tool = 'swap'; sel = null; } swapFrom = null; drawSel(); });
   swapBtn.setAttribute('aria-pressed', 'false');
@@ -447,12 +451,15 @@ export function mapsView() {
       el('button', { type: 'button', title: L('Zoom in'), 'aria-label': L('Zoom in'), onclick: () => board && board.zoomBy(0.75) }, '+'),
       el('button', { type: 'button', title: L('Zoom out'), 'aria-label': L('Zoom out'), onclick: () => board && board.zoomBy(1 / 0.75) }, '\u2212'))),
     el('div', { class: 'mp-rollrow' }, roll, el('div', { class: 'mp-row1 mp-noprint' }, el('span', { class: 'mp-lab' }, L('Players')), playSeg)),
-    el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn(L('Practice'), () => go('/practice?map=' + code)), btn(L('Print'), () => print()), moreBtn));
+    onUse ? el('div', { class: 'mp-acts mp-noprint' }, el('button', { type: 'button', class: 'plank painted', onclick: () => onUse(code) }, L('Use this map')), moreBtn)
+      : el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn(L('Practice'), () => go('/practice?map=' + code)), btn(L('Print'), () => print()), btn(L('Copy link'), () => copy(`${location.origin}/map-generator?code=${encodeURIComponent(code)}`)), moreBtn));
   mp.append(main, side);
-  root.replaceChildren(mp, selStyle);
+  const about = lang() === 'en' && !onUse ? el('section', { class: 'panel legal mp-about mp-noprint' }, SITE.mapAbout.map(([h, p]) => [el('h2', {}, h), el('p', {}, p)]), el('p', { class: 'mp-hint' }, SITE.disclaimer.replace(/\{game\}/g, N('game')))) : null;
+  root.replaceChildren(...[onUse ? null : el('div', { class: 'mp-head mp-noprint' }, btn(L('Back'), () => go('/')), el('h1', { class: 'mp-title' }, L('Map generator'))), mp, about, selStyle].filter(Boolean));
   if (load('hx_mapmore', false)) { mp.classList.add('side-open'); moreBtn.setAttribute('aria-expanded', 'true'); moreBtn.textContent = L('Hide options'); }
   drawSaved();
 
-  const c0 = qs.get('code') && decodeMap(qs.get('code'));
+  const from = onUse ? start : qs.get('code');
+  let c0 = null; try { c0 = from && decodeMap(from); } catch { /* not a map: start with a new one */ }
   if (c0) { buildControls(); openLayout(c0); } else regen();
 }

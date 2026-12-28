@@ -11,8 +11,10 @@ import { clientIp, share, ipKey, allow, retryAfter, makeCounter, originOk, secur
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
+import { createGuard, spareRooms } from './server/guard.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
+import { fontCss, firstFonts } from './shared/fonts.js';
 import { think } from './shared/think.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +29,8 @@ const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const PORT = Number(process.env.PORT) || 3000;
 const store = await openStore({ dir: DATA_DIR, seedDir: path.join(ROOT, 'data'), port: PORT }); // null: files only
-const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp });
+const guard = createGuard();                                    // the most this server does for everybody together
+const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp, newProfile: guard.newProfile });
 const chatWatch = createChatWatch({ dir: DATA_DIR });
 // Known ratings by seat in a ranked game, handed to SamBot so it treats strong players as bigger threats.
 function rankedRatings(room) {
@@ -39,7 +42,7 @@ function rankedRatings(room) {
 }
 
 const DATA = path.join(DATA_DIR, 'rooms.json');
-const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 3000;      // all rooms on this server
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 1000;      // all rooms on this server
 const MAX_LOBBIES_PER_IP = 8;                                  // rooms one address has open and not yet started
 const streamsPerIp = makeCounter(12), streamsPerRoom = makeCounter(32);
 const lobbiesByIp = new Map();                                 // ip -> Set of room ids it created (memory only)
@@ -50,7 +53,7 @@ function publicUrl() {
   try { return fs.readFileSync(PUBLIC_FILE, 'utf8').trim() || null; } catch { return null; }
 }
 const auth = createAuth({ dir: path.join(DATA_DIR, 'auth'), baseUrl: () => publicUrl() || `http://localhost:${PORT}` });
-const MIME = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
 const BOTNAMES = ['Bot Ada', 'Bot Brom', 'Bot Cass', 'Bot Dov', 'Bot Eli', 'Bot Fen', 'Bot Gus'];
 const defConfig = () => normalizeConfig({});
 const COLORS = PLAYER_COLORS.map((c) => c.hex);
@@ -132,7 +135,7 @@ function tradeStep(r) {
 // Once a second: timers, then bots (a bot that waited for answers to its offer, or failed, tries again here).
 setInterval(() => {
   for (const r of rooms.values()) {
-    if (!r.game || r.game.phase === 'over') continue;
+    if (!r.game || r.game.phase === 'over' || deserted(r)) continue;
     try { timeout(r); } catch (e) { console.error('timer', e); }
     try { tradeStep(r); } catch (e) { console.error('trade clock', e); }
     kickBots(r);
@@ -253,8 +256,14 @@ function linkAccount(req, room, i) {
   room.seats[i].acct = acct.id; roomJson.delete(room); scheduleSave();
 }
 
+// Nobody has looked at the table for ten minutes: bots and timers wait until someone is back.
+const DESERTED_MS = Number(process.env.DESERTED_MS) || 10 * 60e3;
+const here = (room) => !!streams.get(room.id)?.size;
+const deserted = (room) => !here(room) && Date.now() - Math.max(room.updated, BOOT, ...room.seats.map((s) => lastSeen.get(s) ?? 0)) > DESERTED_MS;
+
 // ---- bots
 function kickBots(room) {
+  if (deserted(room)) return;
   if (!room.game || !room.seats.some((s) => s.isBot)) return;
   const bs = botState.get(room.id) || { pending: false, fails: 0 }; botState.set(room.id, bs);
   if (bs.pending) return;
@@ -339,10 +348,12 @@ try {
 }
 setInterval(() => {
   const n = Date.now();
-  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); } // lobbies nobody started go after a day
+  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) forgetRoom(id); // lobbies nobody started go after a day
 }, 36e5).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (store) await store.close(); else { saveNow(); auth.flush(); } process.exit(0); });
 store?.onFlush(() => { save(); auth.flush(); });
+
+function forgetRoom(id) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
 
 // ---- actions
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
@@ -452,11 +463,18 @@ const zippable = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
 
 // The page shell with its tab title and link-preview tags filled in. Words come from shared/names.js,
 // so a rename there changes what chats show for an invite link too.
-const PAGE_TITLES = { practice: 'Practice', maps: 'Map maker', leaderboard: 'Leaderboard', profile: 'Player', privacy: 'Privacy' };
+// The first text of a page, for search engines and readers without JavaScript; the page's own script replaces it.
+const RULES_HTML = fs.readFileSync(path.join(ROOT, 'server', 'rules.html'), 'utf8');
+const pageLinks = () => `<p>${Object.entries(SITE.pages).map(([seg, [title]]) => `<a href="/${seg}">${escHtml(title)}</a>`).join(' | ')}</p>`;
+const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`; // data, not a script: the browser runs nothing
 // Shown on the privacy page for questions and data requests: an email address or a web address.
 const CONTACT = String(process.env.CONTACT || '').trim().slice(0, 200);
 const ADSENSE = /^(?:ca-)?(pub-\d{10,20})$/.exec(String(process.env.ADSENSE_ID || '').trim())?.[1]; // only says who may sell ads here (/ads.txt); shows and loads none
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// Fonts come from shared/fonts.js; a file that isn't here is left out and the next font in line is used.
+const hasFont = (f) => fs.existsSync(path.join(PUB, 'fonts', f));
+let fontHtml = null;
+const fontTags = () => (fontHtml ??= firstFonts(hasFont).map((f) => `<link rel="preload" href="/fonts/${f}" as="font" type="${MIME[path.extname(f)]}" crossorigin>`).join('\n') + `\n<style>${fontCss(hasFont)}</style>`);
 let shell = null;
 function sendPage(req, res, pn) {
   const file = path.join(PUB, 'index.html');
@@ -465,23 +483,48 @@ function sendPage(req, res, pn) {
   const game = N('game');
   const room = /^\/r\/([A-Za-z0-9]{1,12})\/?$/.exec(pn)?.[1].toUpperCase();
   const seg = pn.split('/')[1] || '';
-  const page = room ? `Room ${room}` : PAGE_TITLES[seg] || '';
+  const known = Object.hasOwn(SITE.pages, seg) && new RegExp(`^/${seg}/?$`).test(pn) ? SITE.pages[seg] : null;
+  const profile = /^\/profile\/[A-Za-z0-9_-]+\/?$/.test(pn), home = pn === '/';
+  const page = room ? `Room ${room}` : profile ? 'Player' : known ? known[0] : '';
   const host = String(req.headers.host || '');
   const origin = publicUrl() || (/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${isHttps(req) ? 'https' : 'http'}://${host}` : '');
   const fill = (str) => str.replace(/\{game\}/g, game).replace(/\{room\}/g, room || '');
   const vals = {
-    title: page ? `${page} | ${game}` : seg === '' ? fill(SITE.homeTitle) : game,
-    ogTitle: room ? fill(SITE.inviteTitle) : seg === '' ? fill(SITE.homeTitle) : game,
-    desc: room ? fill(SITE.invite) : SITE.tagline,
+    title: page ? `${page} | ${game}` : home ? fill(SITE.homeTitle) : game,
+    ogTitle: room ? fill(SITE.inviteTitle) : home ? fill(SITE.homeTitle) : known ? `${page} | ${game}` : game,
+    desc: room ? fill(SITE.invite) : known ? fill(known[1]) : home ? SITE.homeDesc : SITE.tagline,
     game, origin, contact: CONTACT,
-    url: origin + (room ? `/r/${room}` : PAGE_TITLES[seg] && seg !== 'profile' ? `/${seg}` : '/'),
+    url: origin + (room ? `/r/${room}` : known ? `/${seg}` : profile ? pn : '/'),
+    robots: home || known ? 'index, follow' : 'noindex', // tables, players and addresses that don't exist stay out of search results
   };
-  const body = shell.html.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vals ? escHtml(vals[k]) : m));
+  const first = seg === 'rules' && known ? RULES_HTML : home || known
+    ? `<noscript><h1>${escHtml(home ? SITE.tagline : known[0])}</h1><p>${escHtml(vals.desc)}</p>${seg === 'map-generator' ? SITE.mapAbout.map(([h, p]) => `<h2>${escHtml(h)}</h2><p>${escHtml(p)}</p>`).join('') : ''}<p>The game needs JavaScript.</p>${pageLinks()}<p>${escHtml(fill(SITE.disclaimer))}</p></noscript>` : '';
+  const data = seg === 'map-generator' && known && origin ? jsonLd({ '@context': 'https://schema.org', '@type': 'WebApplication', name: `${game} map generator`, url: vals.url, description: known[1], image: origin + '/icons/preview.jpg',
+    applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : home && origin ? jsonLd({ '@context': 'https://schema.org', '@type': ['VideoGame', 'WebApplication'], name: game, url: origin + '/', description: SITE.homeDesc, image: origin + '/icons/preview.jpg',
+    applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', gamePlatform: 'Web browser', playMode: ['MultiPlayer', 'SinglePlayer'], genre: ['Board game', 'Strategy'],
+    numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 8 }, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : '';
+  const body = shell.html.replace(/\{\{(\w+)\}\}/g, (m, k) => (k === 'first' ? first : k === 'data' ? data : k === 'fonts' ? fontTags() : k in vals ? escHtml(vals[k]) : m));
   const head = { 'content-type': MIME['.html'], 'cache-control': 'no-cache', vary: 'accept-encoding' };
   let out = Buffer.from(body);
   if (acceptsGzip(req)) { out = zlib.gzipSync(out); head['content-encoding'] = 'gzip'; }
   head['content-length'] = out.length;
-  res.writeHead(200, head); res.end(out);
+  res.writeHead(home || room || known || profile ? 200 : 404, head); res.end(out);
+}
+// Which pages search engines may read, and the list of them.
+function sendRobots(res) {
+  const own = publicUrl();
+  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' });
+  res.end(fs.readFileSync(path.join(PUB, 'robots.txt'), 'utf8') + (own ? `\nSitemap: ${own}/sitemap.xml\n` : ''));
+}
+// A short description of the site for AI tools: the text robots.txt lets them have, besides the home page, the map generator and the rules.
+function sendLlms(res) {
+  const own = publicUrl(), game = N('game');
+  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' });
+  res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n- [Play](${own}/): make a room and share its link, or practice against bots\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
+}
+function sendSitemap(res) {
+  res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-cache' });
+  res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...Object.keys(SITE.pages)].map((p) => `<url><loc>${escHtml(publicUrl())}/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
 }
 // Lets phones add the game to the home screen with its own name and icon.
 function sendManifest(res) {
@@ -506,7 +549,7 @@ function serveFile(req, res, base, rel) {
     f = { mtimeMs: st.mtimeMs, size: st.size, type, body: data, gz: null, etag: `W/"${crypto.createHash('sha1').update(data).digest('base64url').slice(0, 20)}"` };
     fileCache.set(p, f);
   }
-  const head = { 'content-type': type, 'cache-control': 'no-cache', etag: f.etag };
+  const head = { 'content-type': type, 'cache-control': /^\/?(fonts|icons)\//.test(path.relative(base, p)) ? 'public, max-age=604800' : 'no-cache', etag: f.etag };
   const zip = zippable(type) && f.body.length > 1024;
   if (zip) head.vary = 'accept-encoding';
   if (etagMatch(req, f.etag)) { res.writeHead(304, head); res.end(); return true; }
@@ -518,7 +561,7 @@ function serveFile(req, res, base, rel) {
 }
 const PUB = path.join(ROOT, 'public'), SHR = path.join(ROOT, 'shared');
 // Only file types the site uses are served (no notes, data or dotfiles that happen to sit in a folder).
-const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/ : /\.(js|css|svg|woff2|txt|png|jpg|ico|json)$/).test(rel);
+const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/ : /\.(js|css|svg|woff2|ttf|otf|txt|png|jpg|ico|json)$/).test(rel);
 
 const tooMany = (res, name, key, msg) => { res.setHeader('retry-after', String(retryAfter(name, key))); return send(res, 429, { error: msg || 'too many requests, slow down' }); };
 // A new view for one connection (a reconnecting tab) without re-sending to everyone in the room.
@@ -537,7 +580,7 @@ function health() {
   let players = 0, games = 0;
   for (const set of streams.values()) players += set.size;
   for (const r of rooms.values()) if (r.game && r.game.phase !== 'over') games++;
-  return { ok: !store || store.healthy(), saving: !store ? 'files' : store.healthy() ? 'database' : 'FAILING', started: new Date(startedAt).toISOString(), connections: players, rooms: rooms.size, games };
+  return { ok: !store || store.healthy(), saving: !store ? 'files' : store.healthy() ? 'database' : 'FAILING', started: new Date(startedAt).toISOString(), connections: players, rooms: rooms.size, games, traffic: guard.report() };
 }
 // Everything the server keeps, as name -> text. It holds seat keys and sign-ins: for the admin only.
 const backup = {
@@ -557,11 +600,22 @@ const backup = {
   },
 };
 const admin = createAdmin({ ranked, chatWatch, body, backup, health, recentLog, site: () => publicUrl() || `http://localhost:${PORT}` });
+// The answer when the whole server has had enough: small, and the same for everyone.
+function turnAway(req, res, pn) {
+  if (!guard.polite()) return req.socket.destroy();
+  res.setHeader('retry-after', String(guard.wait())); res.setHeader('cache-control', 'no-store');
+  if (pn.startsWith('/api/')) return send(res, 503, { error: 'the server is full right now, try again later' });
+  res.writeHead(503, { 'content-type': MIME['.html'] });
+  res.end(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escHtml(N('game'))}</title><body style="font:18px/1.5 serif;text-align:center;padding:15vh 20px"><h1>${escHtml(N('game'))} is full right now</h1><p>More people are here than the site can take. Please try again later.</p>`);
+}
 const server = http.createServer(async (req, res) => {
   if (admin.isAdminHost(req)) return admin.handle(req, res);
   try {
     securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
+    guard.watch(res);
+    const table = /^\/api\/rooms\/([A-Za-z]{4})\//.exec(pn);
+    if (pn !== '/api/health' && guard.full(!!table && rooms.has(table[1].toUpperCase()))) return turnAway(req, res, pn);
     const ip = ipKey(clientIp(req));
     if (pn.startsWith('/auth/') || pn.startsWith('/api/auth/')) { if (!allow('api', ip)) return tooMany(res, 'api', ip); if (await auth.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
     if (pn.startsWith('/api/')) {
@@ -580,18 +634,19 @@ const server = http.createServer(async (req, res) => {
         const mine = lobbiesByIp.get(ip);
         if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game) mine.delete(id); }
         if (mine && mine.size >= share(MAX_LOBBIES_PER_IP, ip)) return send(res, 429, { error: 'you have too many rooms waiting to start' });
-        if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'the server is full right now, try again later' });
+        if (rooms.size >= MAX_ROOMS) for (const r of spareRooms(rooms, here).slice(0, 50)) forgetRoom(r.id);
+        if (rooms.size >= MAX_ROOMS || !guard.newRoom()) return send(res, 503, { error: 'the server is full right now, try again later' });
         const acct = auth.accountOf(req);
         const id = newId();
         const room = { id, seats: [], config: defConfig(), game: null, chat: [], updated: Date.now() };
         const seat = addSeat(room, cleanName(b.name, acctName(acct, 'Host')), false);
         lastSeen.set(room.seats[seat], Date.now());
         if (acct) room.seats[seat].acct = acct.id;
-        if (b.profile) ranked.attachProfile(room.seats[seat], b.profile, req);
+        const lost = !!b.profile && ranked.attachProfile(room.seats[seat], b.profile, req).error === 'Unknown profile'; // forgotten here: the page makes a new one next time
         rooms.set(id, room); scheduleSave();
         if (!lobbiesByIp.has(ip)) lobbiesByIp.set(ip, new Set());
         lobbiesByIp.get(ip).add(id);
-        return send(res, 200, { roomId: id, token: room.seats[seat].token, seat });
+        return send(res, 200, { roomId: id, token: room.seats[seat].token, seat, ...(lost && { newProfile: true }) });
       }
       const rid = String(parts[2] || '').toUpperCase();
       const room = /^[A-Z]{4}$/.test(rid) ? rooms.get(rid) : null;
@@ -617,9 +672,10 @@ const server = http.createServer(async (req, res) => {
         }
         const seat = addSeat(room, cleanName(b.name, acctName(acct, 'Player ' + (room.seats.length + 1))), false);
         if (acct) room.seats[seat].acct = acct.id;
-        if (b.profile) { const pr = ranked.attachProfile(room.seats[seat], b.profile, req); if (pr.error && room.ranked) { room.seats.pop(); return send(res, 403, { error: pr.error }); } }
+        let lost = false;
+        if (b.profile) { const pr = ranked.attachProfile(room.seats[seat], b.profile, req); lost = pr.error === 'Unknown profile'; if (pr.error && room.ranked) { room.seats.pop(); return send(res, 403, { error: pr.error, ...(lost && { newProfile: true }) }); } }
         broadcast(room);
-        return send(res, 200, { token: room.seats[seat].token, seat });
+        return send(res, 200, { token: room.seats[seat].token, seat, ...(lost && { newProfile: true }) });
       }
       if (op === 'state' && req.method === 'GET') {
         const s = seatOf(room, url.searchParams.get('token'));
@@ -631,6 +687,7 @@ const server = http.createServer(async (req, res) => {
         if (!streamsPerIp.take(ip)) return send(res, 429, { error: 'too many open connections' });
         if (!streamsPerRoom.take(room.id)) { streamsPerIp.give(ip); return send(res, 429, { error: 'too many watchers in this room' }); }
         const s = seatOf(room, url.searchParams.get('token'));
+        if (!guard.enter(s >= 0)) { streamsPerIp.give(ip); streamsPerRoom.give(room.id); return turnAway(req, res, pn); }
         linkAccount(req, room, s);
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
         const c = { res, seat: s >= 0 ? s : null, boardV: NaN, keepsChat: url.searchParams.get('chat') === 'new', chat: undefined }; // NaN, undefined: the first message carries the board and the chat
@@ -642,7 +699,7 @@ const server = http.createServer(async (req, res) => {
         req.on('close', () => {
           clearInterval(hb); set.delete(c);
           if (room.seats[c.seat]) lastSeen.set(room.seats[c.seat], Date.now()); // gone from now on
-          streamsPerIp.give(ip); streamsPerRoom.give(room.id);
+          streamsPerIp.give(ip); streamsPerRoom.give(room.id); guard.leave();
           if (!set.size && streams.get(room.id) === set) streams.delete(room.id);
           if (c.seat != null && !online(c.seat)) broadcast(room); // only when the seat went offline
         });
@@ -681,6 +738,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method' });
     if (pn === '/manifest.json') return sendManifest(res);
+    if (/^\/maps\/?$/.test(pn)) { res.writeHead(301, { location: '/map-generator' + url.search }); return res.end(); } // its address before
+    if (pn === '/robots.txt') return sendRobots(res);
+    if (pn === '/llms.txt') return sendLlms(res);
+    if (pn === '/sitemap.xml' && publicUrl()) return sendSitemap(res);
     if (pn === '/ads.txt' && ADSENSE) { res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' }); return res.end(`google.com, ${ADSENSE}, DIRECT, f08c47fec0942fa0\n`); }
     if (pn === '/' || pn === '/index.html') return sendPage(req, res, '/');
     if (pn.startsWith('/shared/')) { if (servable(pn.slice(8), SHR) && serveFile(req, res, SHR, pn.slice(8))) return; res.writeHead(404); return res.end('not found'); }

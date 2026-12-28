@@ -17,6 +17,22 @@ export const SITE = {
   // this is an alternative to); keep the disclaimer with it and never use that name as this game's own.
   tagline: 'A free online alternative to Settlers of Catan, with every expansion, for 2 to 8 players.',
   homeTitle: '{game}: a free Settlers of Catan alternative',
+  // Title and description of each page, as search results show them.
+  homeDesc: 'Play a free Settlers of Catan alternative in your browser. Invite friends with a link or practice against bots. Every expansion, 2 to 8 players, no download or account.',
+  pages: {
+    rules: ['Rules for the base game and every expansion', 'How to play {game}: setup, building costs, trading, the robber, tables of 5 to 8 players, and the rules of every expansion.'],
+    practice: ['Practice against bots', 'Play a hex trading and building game against 1 to 7 bots, free in your browser. Choose their strength, the expansions and the house rules.'],
+    'map-generator': ['Free map generator for Settlers of Catan boards', 'Generate a random, balanced hex board in one click, for 3 to 8 players. Change any tile, then print it, download the picture, share a link or play it online.'],
+    leaderboard: ['Leaderboard', 'The best ranked players on {game}, for each kind of game.'],
+    privacy: ['Privacy', 'What {game} stores about you, for how long, and how to delete it.'],
+  },
+  // Under the map generator (English), for people who came for a map and not for the game.
+  mapAbout: [
+    ['A new board in one click', 'Press "Roll a new map" for a random board. Use it to set up the game on your own table: print it, download the picture, or send the link to your group. It is free and needs no account.'],
+    ['What makes a board balanced', 'As the generator is set at first, 6 and 8 never touch, equal numbers never touch, each resource is spread over the board with about the same chance to be rolled, and no corner is far stronger than the others. "More options" turns each of these on or off.'],
+    ['Boards for 3 to 8 players', 'Pick 3-4, 5-6 or 7-8 players. For ships there are maps with several islands. "Only tiles from the box" keeps to the tiles you own.'],
+    ['Change it by hand', 'Click a tile to change its land or number, swap two tiles, or click a harbor to change its type. "Map stats" shows how much each resource pays and how fair the board is.'],
+  ],
   disclaimer: '{game} is an unofficial fan project, not affiliated with or endorsed by CATAN GmbH or Catan Studio. CATAN and The Settlers of Catan are trademarks of CATAN GmbH.',
   invite: "You're invited to a game of {game}. Open the link to take a seat.",
   inviteTitle: 'Join room {room} on {game}',

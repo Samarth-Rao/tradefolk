@@ -1,4 +1,4 @@
-// Map generator: a standalone, seedable map maker used by the map tool (/maps), the lobby and the engine.
+// Map generator: a standalone, seedable map maker used by the map tool (/map-generator), the lobby and the engine.
 // Isomorphic; imports only hex.js and constants.js (boards.js imports this file, never the reverse).
 //
 // A LAYOUT is what the generator makes, the map tool edits, a share code stores and a game loads:

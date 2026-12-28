@@ -1,10 +1,11 @@
 Fonts in this folder (Latin subsets as served by Google Fonts):
 
+alegreya-*.woff2       Alegreya. Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)
 grenze.woff2           Grenze. Copyright 2019, The Grenze Project Authors (https://github.com/Omnibus-Type/Grenze)
 caudex-400.woff2       Caudex. Copyright (c) 2011 Hjort Nidudsson
 caudex-700.woff2
 
-Both are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+All are licensed under the SIL Open Font License, Version 1.1, reproduced below.
 It is also available with a FAQ at https://openfontlicense.org
 
 -----------------------------------------------------------

@@ -20,3 +20,8 @@ catanai/
 
 # Downloaded backups hold sign-ins
 /backups/
+
+# Free for personal use only: tested here, never published
+/public/fonts/cup-and-talon.ttf
+/public/fonts/ringbearer.ttf
+/public/fonts/vinque.otf

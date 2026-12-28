@@ -4,8 +4,8 @@ import { N, say } from './say.js';
 import { uiIcon } from './icons.js';
 
 // Bot level names live in shared/bot.js, which also pulls in the bots: load it only on pages that name a bot.
-let botLabel = (l) => l;
-const loadBotNames = () => import('/shared/bot.js').then((m) => { botLabel = m.botLabel; }, () => {});
+let botLabel = (l) => l, presets = null;
+const loadBotNames = () => import('/shared/bot.js').then((m) => { botLabel = m.botLabel; presets = new Set(m.BOT_PRESETS.map((l) => l.id)); }, () => {});
 
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -64,15 +64,15 @@ const stat = (label, value) => el('div', { class: 'rk-stat' }, el('small', {}, l
 
 // ---- Leaderboard ---------------------------------------------------------
 export async function leaderboardView(format) {
-  const body = el('div', { class: 'panel' });
+  const body = el('div', {});
   const picker = el('div', { class: 'seg sm' });
   const intro = el('div', { class: 'panel rk-intro' },
     el('h3', {}, L('How ratings work')),
     el('p', {}, L('A rating is a number that goes up when you beat strong players and down when you lose. New players start near 1500. Your first few games show a "?" until the rating settles.')),
     el('p', {}, L('To get one, play a game with Ranked switched on in the lobby.')),
     el('div', { class: 'rk-row' }, el('button', { class: 'btn primary', onclick: () => go('/') }, L('Play a ranked game'))));
-  shell(L('Leaderboard'), intro,
-    el('div', { class: 'panel rk-row' }, el('b', {}, L('Game type')), picker, el('small', { class: 'muted' }, L('Ratings are kept separately for each kind of game.'))), body);
+  shell(L('Leaderboard'),
+    el('div', { class: 'panel' }, el('div', { class: 'rk-row' }, picker, el('small', { class: 'muted' }, L('Ratings are kept separately for each kind of game.'))), body), intro);
   const load = async (f) => {
     const [{ ok, data }] = await Promise.all([api('/api/ranked/leaderboard' + (f ? '?format=' + encodeURIComponent(f) : '')), loadBotNames()]);
     if (!ok) { body.replaceChildren(errBox(data.error)); return; }
@@ -80,7 +80,7 @@ export async function leaderboardView(format) {
     const fmts = [...new Set([cur, ...(data.formats || [])])];
     picker.replaceChildren(...fmts.map((x) => el('button', { class: 'seg-b' + (x === cur ? ' on' : ''), onclick: () => load(x) }, fmtLabel(x))));
     const rows = data.rows.map((r) => ({ ...r, kind: 'p' }));
-    const bots = (data.bots || []).map((b) => ({ ...b, kind: 'b' }));
+    const bots = (data.bots || []).filter((b) => !presets || presets.has(b.level)).map((b) => ({ ...b, kind: 'b' }));
     // Merge bots in as reference lines by rating.
     const all = [...rows.filter((r) => !r.provisional), ...bots].sort((a, b) => b.mu - a.mu).concat(rows.filter((r) => r.provisional));
     let n = 0;

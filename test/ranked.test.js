@@ -109,6 +109,12 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   assert.equal(again.bySecret(a.secret).id, a.id, 'found by secret after a restart');
   const c = again.createProfile('New');
   assert.equal(again.bySecret(c.secret).id, c.id, 'and as soon as it is made');
+  { // unused profiles are forgotten after 60 days; players of a finished game stay
+    const later = createRanked({ dir, totalVp, quiet: true, now: () => Date.now() + 61 * 864e5 });
+    assert.deepEqual([later.bySecret(c.secret), later.bySecret(a.secret)?.id], [null, a.id]);
+    fs.writeFileSync(path.join(dir, 'profiles.json'), JSON.stringify(again.profiles ?? Object.fromEntries([a, c].map((p) => [p.id, { ...again.bySecret(p.secret) }])))); // as before, for the checks below
+    ok('unused profiles are forgotten');
+  }
   assert.deepEqual([again.bySecret('nope'), again.bySecret(''), again.bySecret(undefined)], [null, null, null]);
   ok('profiles are found by their secret');
 

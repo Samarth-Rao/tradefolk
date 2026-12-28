@@ -150,7 +150,7 @@ function drawToken(n, oneDie) {
   return `<g class="number-token" transform="translate(0 0.31)">` +
     `<rect x="-0.29" y="-0.26" width="0.58" height="0.58" rx="0.17" fill="rgba(0,0,0,.3)" transform="translate(0.02 0.035)"/>` +
     `<rect x="-0.29" y="-0.29" width="0.58" height="0.58" rx="0.17" fill="#f6ecd0" stroke="#2a2016" stroke-width="0.035"/>` +
-    `<text x="0" y="${oneDie ? 0.14 : 0.085}" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="900" font-size="${n > 9 ? 0.34 : 0.4}" fill="${ink}"${hot ? ' stroke="#c1121f" stroke-width="0.012"' : ''}>${n}</text>` +
+    `<text x="0" y="${oneDie ? 0.14 : 0.085}" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="900" font-size="${n > 9 ? 0.34 : 0.4}" fill="${ink}"${hot ? ' stroke="#c1121f" stroke-width="0.012"' : ''}>${n}</text>` +
     `${p}</g>`;
 }
 
@@ -254,7 +254,7 @@ function drawModPiece(kind, color, label, dim) {
   const C = (x, y, r, fill = c) => `<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="${fill}" ${OL}/>`;
   const E = (x, y, rx, ry, fill, st = OL) => `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}" ${st}/>`;
   const P = (d, fill = c, st = OL) => `<path d="${d}" fill="${fill}" ${st}/>`;
-  const T2 = (txt, x, y, size, fill = INK) => `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="bold" font-size="${size}" fill="${fill}">${esc(txt)}</text>`;
+  const T2 = (txt, x, y, size, fill = INK) => `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="bold" font-size="${size}" fill="${fill}">${esc(txt)}</text>`;
   // A wooden pawn (foot, cone body, head) like the robber, for people pieces. Returns the parts so hats can sit on top.
   const pawn = (x, y, s, col) => {
     const t = tones(col);
@@ -446,7 +446,7 @@ export function harborMarker(type, ratio) {
     `<rect x="-0.36" y="-0.46" width="0.72" height="0.72" rx="0.15" fill="rgba(0,0,0,.35)" transform="translate(0.02 0.04)"/>` +
     `<rect x="-0.36" y="-0.5" width="0.72" height="0.72" rx="0.15" fill="${col}" stroke="#2a1a0c" stroke-width="0.045"/>` +
     icon +
-    `<text x="0" y="0.13" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="900" font-size="0.25" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="0.03" paint-order="stroke">${ratio}:1</text>` +
+    `<text x="0" y="0.13" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="900" font-size="0.25" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="0.03" paint-order="stroke">${ratio}:1</text>` +
     `</g>`;
 }
 
@@ -482,7 +482,7 @@ export function resourceIcon(name, size = 24) {
   let body = ICONS[name];
   if (!body) {
     const ch = esc(String(name || '?').charAt(0).toUpperCase());
-    body = `<circle cx="12" cy="12" r="9" fill="${CREAM}" stroke="${INK}"/><text x="12" y="16.5" text-anchor="middle" font-family="Caudex, Georgia, serif" font-weight="bold" font-size="12" fill="${INK}">${ch}</text>`;
+    body = `<circle cx="12" cy="12" r="9" fill="${CREAM}" stroke="${INK}"/><text x="12" y="16.5" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="bold" font-size="12" fill="${INK}">${ch}</text>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24">${body}</svg>`;
 }

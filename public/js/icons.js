@@ -8,7 +8,7 @@ const withAttrs = (x) => (x ? `${[...x.matchAll(/([a-z-]+)="/g)].reduce((b, [, k
 const P = (d, f = 'none', x = '') => `<path d="${d}" fill="${f}" ${withAttrs(x)}/>`;
 const R = (x, y, w, h, f, r = 1.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${st}/>`;
 const C = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${st}/>`;
-const T = (x, y, s, f = O, sz = 10) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Caudex,Caudex,Georgia,serif" font-weight="bold" font-size="${sz}" fill="${f}">${s}</text>`;
+const T = (x, y, s, f = O, sz = 10) => `<text x="${x}" y="${y}" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="bold" font-size="${sz}" fill="${f}">${s}</text>`;
 const CRM = '#efe4cc', GOLD = '#e0b43c', RED = '#8e2a1e', WOOD = '#a9733a', STEEL = '#b9bfc4';
 const cc = 'currentColor';
 
