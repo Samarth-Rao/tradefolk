@@ -1,0 +1,225 @@
+// Permanent storage on hosts whose disk is wiped at every restart. With a Postgres database configured, everything in
+// DATA_DIR is loaded from it at start and copied back within about a second of a change. Without one, this does nothing
+// and the files are all there is. Rooms are a row each; the other files are kept whole, games.jsonl line by line.
+//
+// One server writes at a time. In a deploy the new server starts while the old one still runs: it asks for the data,
+// the old one saves a last time and lets go, and requests that reach the new one meanwhile wait for that.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
+const TICK = 1000, BEAT = 2000, STALE = 10; // ms, ms, seconds without a sign of life before a server counts as gone
+const HOLD_MAX = 500, HOLD_MS = 45e3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** Connection settings from DATABASE_URL, or from the services c2a attaches (C2A_SYSTEM_ENV, JSON). Null: no database. */
+export function dbConfig(env = process.env, log = console.error) {
+  if (env.DATABASE_URL) return { connectionString: env.DATABASE_URL };
+  if (!env.C2A_SYSTEM_ENV) return null;
+  let all; try { all = JSON.parse(env.C2A_SYSTEM_ENV); } catch { throw new Error('C2A_SYSTEM_ENV is not valid JSON'); }
+  const seen = [];
+  for (const [name, raw] of Object.entries(all.binding || all.bindings || {})) {
+    const flat = {};
+    const walk = (o) => { for (const [k, v] of Object.entries(o || {})) {
+      if (v && typeof v === 'object') walk(v);
+      else if (typeof v === 'string' && /^\s*\{/.test(v)) { try { walk(JSON.parse(v)); } catch { flat[k.toLowerCase().replace(/[^a-z]/g, '')] = v; } }
+      else if (v != null && v !== '') flat[k.toLowerCase().replace(/[^a-z]/g, '')] ??= String(v);
+    } };
+    let b = raw; if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = { url: b }; } }
+    walk(b);
+    const pick = (...ks) => ks.map((k) => flat[k]).find((v) => v);
+    const url = Object.values(flat).find((v) => /^postgres(ql)?:\/\//.test(v));
+    if (url) return { connectionString: url };
+    let host = pick('host', 'hostname', 'dbhost', 'postgreshost', 'pghost', 'endpoint', 'address', 'endpointaddress', 'server');
+    const user = pick('username', 'user', 'masterusername', 'dbuser', 'dbusername', 'postgresuser', 'pguser');
+    const password = pick('password', 'masterpassword', 'masteruserpassword', 'dbpassword', 'postgrespassword', 'pgpassword');
+    let port = Number(pick('port', 'dbport', 'postgresport', 'pgport', 'endpointport')) || 5432;
+    if (host && user && password) {
+      const m = host.match(/^([^:/]+):(\d+)$/); if (m) { host = m[1]; port = Number(m[2]); }
+      return { host, port, user, password, database: pick('database', 'dbname', 'databasename', 'postgresdb', 'pgdatabase') || 'postgres' };
+    }
+    seen.push(`${name}: ${Object.keys(flat).join(', ') || 'empty'}`); // names only, never values
+  }
+  if (seen.length) log(`[store] no Postgres login found in the attached services. Their fields: ${seen.join('; ')}`);
+  return null;
+}
+
+const TABLES = `
+create table if not exists tf_owner (id int primary key, epoch bigint not null, holder text not null, beat timestamptz not null, released boolean not null, wanted text);
+create table if not exists tf_rooms (id text primary key, body text not null, updated timestamptz not null default now());
+create table if not exists tf_docs (name text primary key, body text not null, updated timestamptz not null default now());
+create table if not exists tf_lines (name text, n int, line text not null, primary key (name, n));`;
+
+/**
+ * Null without a database. Otherwise resolves once this server owns the data and DATA_DIR holds it.
+ * seedDir: files shipped with the code (the bot ratings), used until the database has its own.
+ */
+export async function openStore({ dir, seedDir, port, env = process.env, log = console.log }) {
+  const cfg = dbConfig(env);
+  if (!cfg) return null;
+  const { default: pg } = await import('pg'); // only needed with a database
+  const me = crypto.randomUUID();
+  const local = /^(localhost|127\.0\.0\.1|\/.*)$/.test(cfg.host || (() => { try { return new URL(cfg.connectionString).hostname; } catch { return ''; } })());
+  const ca = env.DATABASE_CA; // PEM text: also checks who the database is, not only that the line is encrypted
+  const ssl = local || env.DATABASE_SSL === '0' ? false : ca ? { ca } : { rejectUnauthorized: false };
+  const pool = new pg.Pool({ ...cfg, ssl, max: 2, connectionTimeoutMillis: 8000, statement_timeout: 20000, idle_in_transaction_session_timeout: 20000 });
+  pool.on('error', (e) => log(`[store] connection lost: ${e.message}`));
+
+  // ---- the public port is open from the start; requests wait here until the game can answer them
+  let app = null, gone = false;
+  const held = [];
+  const refuse = (res) => { if (res.headersSent || res.destroyed) return; res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '3', 'cache-control': 'no-store', connection: 'close' }); res.end('{"error":"The server is restarting. Try again in a moment."}'); };
+  const front = http.createServer((req, res) => {
+    if (gone) return refuse(res);
+    if (app) return app.emit('request', req, res);
+    if (held.length >= HOLD_MAX) return refuse(res);
+    const h = { req, res, t: setTimeout(() => { held.splice(held.indexOf(h), 1); refuse(res); }, HOLD_MS) };
+    held.push(h);
+  });
+  if (port != null) await new Promise((ok, no) => { front.once('error', no); front.listen(port, ok); });
+
+  async function tx(fn) {
+    const c = await pool.connect();
+    let bad;
+    try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; }
+    catch (e) { bad = e; try { await c.query('rollback'); } catch {} throw e; }
+    finally { c.release(bad); }
+  }
+
+  // ---- owning the data
+  let epoch = null;
+  const claim = () => tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(74726164)'); // two new servers at once: one after the other
+    await c.query(TABLES);
+    const { rows: [o] } = await c.query(`select epoch, released, beat < now() - interval '${STALE} seconds' as stale from tf_owner where id = 1 for update`);
+    if (o && !o.released && !o.stale) { await c.query('update tf_owner set wanted = $1 where id = 1', [me]); return false; }
+    const { rows: [n] } = await c.query(`insert into tf_owner values (1, 1, $1, now(), false, null)
+      on conflict (id) do update set epoch = tf_owner.epoch + 1, holder = $1, beat = now(), released = false, wanted = null returning epoch`, [me]);
+    epoch = n.epoch; return true;
+  });
+  for (let said = '';;) { // never start without the data: that would look like everything was lost
+    let why = 'waiting for the running server to save';
+    try { if (await claim()) break; } catch (e) { why = `database not reachable: ${e.code || ''} ${e.message}`; }
+    if (why !== said) log(`[store] ${said = why}`);
+    await sleep(500);
+  }
+
+  // ---- loading
+  const sentDocs = new Map(), sentLines = new Map(), sentRooms = new Map(); // what the database has: hash, line count, JSON
+  const full = (n) => path.join(dir, ...n.split('/'));
+  const write = (n, text) => { fs.mkdirSync(path.dirname(full(n)), { recursive: true }); fs.writeFileSync(full(n), text, { mode: 0o600 }); };
+  const list = () => ['', 'auth', 'ranked'].flatMap((d) => { try { return fs.readdirSync(path.join(dir, d)).map((f) => (d ? d + '/' : '') + f); } catch { return []; } }).filter((n) => FILE.test(n));
+  const seedHash = (n) => { try { return sha(fs.readFileSync(path.join(seedDir, ...n.split('/')))); } catch { return null; } };
+  async function load() {
+    const [docs, lines, rooms] = await Promise.all([pool.query('select name, body from tf_docs'), pool.query('select name, n, line from tf_lines order by name, n'), pool.query('select id, body from tf_rooms')]);
+    if (docs.rowCount || lines.rowCount || rooms.rowCount) for (const n of list()) fs.rmSync(full(n)); // the database is right, not leftovers
+    for (const { name, body } of docs.rows) { write(name, body); sentDocs.set(name, sha(body)); }
+    const files = new Map();
+    for (const { name, line } of lines.rows) { if (!files.has(name)) files.set(name, []); files.get(name).push(line); }
+    for (const [name, l] of files) { write(name, l.join('\n') + '\n'); sentLines.set(name, l.length); }
+    if (docs.rowCount || rooms.rowCount) write('rooms.json', '[' + rooms.rows.map((r) => r.body).join(',') + ']');
+    for (const r of rooms.rows) sentRooms.set(r.id, r.body);
+    if (seedDir && !fs.existsSync(full('ranked/anchors.json')) && seedHash('ranked/anchors.json')) write('ranked/anchors.json', fs.readFileSync(path.join(seedDir, 'ranked', 'anchors.json'), 'utf8'));
+    log(`[store] loaded ${rooms.rowCount} rooms, ${docs.rowCount} files, ${lines.rowCount} ranked games`);
+  }
+  for (;;) { try { await load(); break; } catch (e) { log(`[store] loading failed, trying again: ${e.message}`); await sleep(1000); } }
+
+  // ---- saving
+  let rooms = null, stats = new Map(), lastBeat = 0;
+  function changes() {
+    const docs = [], lines = [], put = [], del = [];
+    for (const n of list()) {
+      const st = fs.statSync(full(n)), mark = `${st.mtimeMs}:${st.size}:${st.ino}`;
+      if (stats.get(n) === mark) continue;
+      const text = fs.readFileSync(full(n), 'utf8');
+      if (n.endsWith('.jsonl')) {
+        const l = text.split('\n').slice(0, -1).filter(Boolean), from = sentLines.get(n) || 0;
+        if (l.length > from) lines.push({ n, mark, from, l: l.slice(from), total: l.length }); else stats.set(n, mark);
+      } else {
+        const h = sha(text);
+        if (sentDocs.get(n) === h || (!sentDocs.has(n) && seedDir && h === seedHash(n))) stats.set(n, mark); else docs.push({ n, mark, text, h });
+      }
+    }
+    if (rooms) {
+      for (const [id, j] of rooms) if (sentRooms.get(id) !== j) put.push([id, j]);
+      for (const id of sentRooms.keys()) if (!rooms.has(id)) del.push(id);
+    }
+    return { docs, lines, put, del, any: docs.length + lines.length + put.length + del.length > 0 };
+  }
+  /** Saves what changed. False when another server owns the data now, 'wanted' when one asks for it. */
+  async function sync(release = false) {
+    const ch = changes();
+    if (!ch.any && !release && Date.now() - lastBeat < BEAT) return true;
+    const own = await tx(async (c) => {
+      // Also locks the row, so nobody can take over in the middle, and a server that lost the data writes nothing.
+      const { rows: [o] } = await c.query('update tf_owner set beat = now(), released = $2 where id = 1 and epoch = $1 and not released returning wanted', [epoch, release]);
+      if (!o) return null;
+      for (const d of ch.docs) await c.query('insert into tf_docs (name, body) values ($1, $2) on conflict (name) do update set body = $2, updated = now()', [d.n, d.text]);
+      for (const f of ch.lines) await c.query('insert into tf_lines select $1, n + $2::int, line from unnest($3::text[]) with ordinality as t(line, n)', [f.n, f.from, f.l]);
+      for (let i = 0; i < ch.put.length; i += 100) {
+        const part = ch.put.slice(i, i + 100);
+        await c.query('insert into tf_rooms (id, body) select * from unnest($1::text[], $2::text[]) on conflict (id) do update set body = excluded.body, updated = now()', [part.map((p) => p[0]), part.map((p) => p[1])]);
+      }
+      if (ch.del.length) await c.query('delete from tf_rooms where id = any($1)', [ch.del]);
+      return o;
+    });
+    if (!own) return false;
+    lastBeat = Date.now();
+    for (const d of ch.docs) { sentDocs.set(d.n, d.h); stats.set(d.n, d.mark); }
+    for (const f of ch.lines) { sentLines.set(f.n, f.total); stats.set(f.n, f.mark); }
+    for (const [id, j] of ch.put) sentRooms.set(id, j);
+    for (const id of ch.del) sentRooms.delete(id);
+    return own.wanted && own.wanted !== me ? 'wanted' : true;
+  }
+
+  let flush = () => {}, timer = null, busy = Promise.resolve(), closing = false, failing = false;
+  const tick = () => { timer = setTimeout(() => { busy = step().finally(() => { if (!closing && !gone) tick(); }); }, TICK); };
+  async function step() {
+    try {
+      const r = await sync();
+      if (failing) { failing = false; log('[store] saving works again'); }
+      if (r === true) return;
+      gone = true; app?.closeAllConnections?.();
+      if (r === 'wanted') { flush(); await handOver(); log('[store] saved and handed over to the new server'); } else log('[store] another server owns the data now');
+      front.closeAllConnections(); // players reconnect, to the new server
+      idle();
+    } catch (e) { if (!failing) log(`[store] saving failed, will keep trying: ${e.message}`); failing = true; }
+  }
+  async function handOver() { for (let i = 0; ; i++) { try { return await sync(true); } catch (e) { if (i >= 5) { log(`[store] last save failed: ${e.message}`); return false; } await sleep(500); } } }
+  // Normally the host stops this server now. If the new one never came up, start afresh from the database.
+  function idle() {
+    setTimeout(async () => {
+      try {
+        const { rows: [o] } = await pool.query(`select released or beat < now() - interval '${STALE} seconds' as free from tf_owner where id = 1`);
+        if (o?.free) { log('[store] no server owns the data; restarting'); process.exit(1); }
+      } catch {}
+      idle();
+    }, STALE * 1000);
+  }
+
+  return {
+    /** Everything the game keeps in memory, written out just before the last save. */
+    onFlush(fn) { flush = fn; },
+    /** All rooms as id -> JSON. Saved at the next tick. */
+    putRooms(map) { rooms = map; }, // also after `gone`: the last save comes then
+    /** The game is ready: answer the waiting requests and everything after them. */
+    serve(server) {
+      app = server;
+      front.headersTimeout = server.headersTimeout; front.requestTimeout = server.requestTimeout; front.maxConnections = server.maxConnections;
+      for (const h of held.splice(0)) { clearTimeout(h.t); if (!h.res.destroyed) server.emit('request', h.req, h.res); }
+      tick();
+      return front;
+    },
+    /** Shutdown: a last save, then the data is free for the next server. */
+    async close() {
+      if (closing) return; closing = true;
+      clearTimeout(timer); await busy;
+      if (!gone) { gone = true; flush(); await Promise.race([handOver(), sleep(8000)]); }
+      front.close(); front.closeAllConnections();
+      await Promise.race([pool.end(), sleep(1000)]).catch(() => {});
+    },
+  };
+}

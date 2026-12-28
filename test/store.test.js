@@ -1,0 +1,113 @@
+// Permanent storage (server/store.js) against a real Postgres: a throwaway one is started when the programs are
+// installed (or TEST_DATABASE_URL is given: an EMPTY database). Without either, only the settings are checked.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dbConfig } from '../server/store.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ok = (m) => console.log('  ok', m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tfs-'));
+const until = async (what, fn, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { try { if (await fn()) return; } catch {} } throw new Error('timed out: ' + what + [...procs].map((p) => '\n--- server log:\n' + p.out).join('')); };
+
+{
+  const c = (binding) => dbConfig({ C2A_SYSTEM_ENV: JSON.stringify({ binding }) }, () => {});
+  assert.equal(dbConfig({}), null);
+  assert.deepEqual(dbConfig({ DATABASE_URL: 'postgres://x' }), { connectionString: 'postgres://x' });
+  assert.deepEqual(c({ db: { host: 'h', port: '5433', username: 'u', password: 'p', database: 'd' } }), { host: 'h', port: 5433, user: 'u', password: 'p', database: 'd' });
+  assert.deepEqual(c({ db: { data: { endpoint: 'h:5444', masterUsername: 'u', masterPassword: 'p' } } }), { host: 'h', port: 5444, user: 'u', password: 'p', database: 'postgres' });
+  assert.deepEqual(c({ llm: { key: 'x' }, db: '{"uri":"postgresql://u:p@h/d"}' }), { connectionString: 'postgresql://u:p@h/d' });
+  let said = '';
+  assert.equal(dbConfig({ C2A_SYSTEM_ENV: '{"binding":{"q":{"secretKey":"hunter2"}}}' }, (m) => { said = m; }), null);
+  assert.ok(said.includes('secretkey') && !said.includes('hunter2'), 'field names are logged, values never');
+  ok('database settings from the environment');
+}
+
+const has = (p) => spawnSync(p, ['--version']).status === 0;
+let url = process.env.TEST_DATABASE_URL, pgProc = null, pgDir = null;
+const procs = new Set();
+if (!url && has('initdb') && has('postgres')) {
+  pgDir = tmp();
+  const init = spawnSync('initdb', ['-D', path.join(pgDir, 'db'), '-U', 'postgres', '-A', 'trust', '--no-sync'], { encoding: 'utf8' });
+  assert.equal(init.status, 0, init.stderr);
+  const port = 30000 + Math.floor(Math.random() * 9000);
+  pgProc = spawn('postgres', ['-D', path.join(pgDir, 'db'), '-p', String(port), '-k', '', '-c', 'listen_addresses=127.0.0.1', '-F'], { stdio: 'ignore' });
+  url = `postgres://postgres@127.0.0.1:${port}/postgres`;
+}
+if (!url) console.log('  skipped: no Postgres on this machine');
+else try {
+  const { default: pg } = await import('pg');
+  const pool = new pg.Pool({ connectionString: url }); pool.on('error', () => {});
+  await until('postgres', () => pool.query('select 1'));
+
+  const start = (port, data = tmp()) => {
+    const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, DATABASE_URL: url, PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.add(p); p.out = ''; p.data = data;
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d; });
+    p.done = new Promise((r) => p.on('exit', (code) => { procs.delete(p); r(code); }));
+    p.up = () => until('server start\n' + p.out, () => /running on/.test(p.out), 40000);
+    p.call = async (u, body) => { const r = await fetch(`http://127.0.0.1:${port}${u}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return [r.status, await r.json()]; };
+    return p;
+  };
+  const base = 41000 + Math.floor(Math.random() * 8000);
+
+  const a = start(base); await a.up();
+  const [, room] = await a.call('/api/rooms', { name: 'Keeper' });
+  const act = (srv, action) => srv.call(`/api/rooms/${room.roomId}/action`, { token: room.token, action });
+  const state = async (srv) => (await srv.call(`/api/rooms/${room.roomId}/state?token=${room.token}`))[1];
+  await act(a, { type: 'lobby.addBot' });
+  assert.equal((await act(a, { type: 'lobby.start' }))[0], 200);
+  assert.ok(fs.existsSync(path.join(a.data, 'ranked', 'anchors.json')), 'bot ratings come with the code');
+  const token = JSON.parse(fs.readFileSync(path.join(a.data, 'ranked', 'admin-token.json'))).token;
+  await until('room saved', async () => (await pool.query('select body from tf_rooms')).rows[0]?.body.includes('"game":{'));
+  a.kill('SIGKILL'); await a.done;
+  ok('a running game is in the database seconds later');
+
+  // A crash: no goodbye, a new empty disk.
+  const b = start(base + 1); await b.up();
+  const st = await state(b);
+  assert.equal(st.room.seats[0].name, 'Keeper'); assert.ok(st.view, 'the game goes on'); assert.equal(st.you?.seat ?? st.you, 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(b.data, 'ranked', 'admin-token.json'))).token, token, 'the admin key stays');
+  ok('after a crash and an empty disk the game, seat and admin key are back');
+
+  // A deploy: the new server starts while the old one runs. A change just before is not lost, and a request sent
+  // to the new one meanwhile is answered, not refused.
+  await act(b, { type: 'chat', text: 'last words' });
+  const lines = ['g1', 'g2'].map((id) => JSON.stringify({ id, t: Date.now(), format: 'base-2', vpTarget: 10, players: ['bot:easy', 'bot:hard'], names: ['A', 'B'], winner: 1, vps: [4, 10], ranks: [2, 1], how: 'win', turns: 40, trades: [], steals: [], abandons: [], afk: [], medianMs: [0, 0], decisions: [0, 0], devices: [null, null], values: [], surprise: [null, null], durationMs: 6e5 }) + '\n').join('');
+  fs.appendFileSync(path.join(b.data, 'ranked', 'games.jsonl'), lines);
+  const c = start(base + 2);
+  await until('port open', () => fetch(`http://127.0.0.1:${base + 2}/api/info`).then(() => true));
+  await c.up();
+  assert.ok(JSON.stringify((await state(c)).room.chat).includes('last words'), 'saved during the handover');
+  assert.equal(fs.readFileSync(path.join(c.data, 'ranked', 'games.jsonl'), 'utf8'), lines);
+  assert.equal((await b.call('/api/info'))[0], 503, 'the old server no longer answers');
+  await act(c, { type: 'chat', text: 'new owner' });
+  await until('saved by the new one', async () => (await pool.query('select body from tf_rooms')).rows[0].body.includes('new owner'));
+  b.kill('SIGTERM'); await b.done;
+  assert.ok((await pool.query('select body from tf_rooms')).rows[0].body.includes('new owner'), 'stopping the old one changes nothing');
+  ok('a deploy hands over without losing a change');
+
+  // The database goes away for a moment.
+  if (pgProc) {
+    await pool.query(`select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'`);
+    await act(c, { type: 'chat', text: 'after the cut' });
+    await until('saved after the cut', async () => (await pool.query('select body from tf_rooms')).rows[0].body.includes('after the cut'));
+    ok('a lost connection is picked up again');
+  }
+  await act(c, { type: 'chat', text: 'goodbye' });
+  c.kill('SIGTERM'); assert.equal(await c.done, 0);
+  assert.ok((await pool.query('select body from tf_rooms')).rows[0].body.includes('goodbye'));
+  assert.equal((await pool.query('select released from tf_owner')).rows[0].released, true);
+  ok('a normal stop saves everything at once');
+  await pool.end();
+} finally {
+  for (const p of procs) p.kill('SIGKILL');
+  if (pgProc) { pgProc.kill('SIGINT'); await new Promise((r) => pgProc.on('exit', r)); }
+  if (pgDir) fs.rmSync(pgDir, { recursive: true, force: true });
+}
+console.log('store: all passed');
+process.exit(0);

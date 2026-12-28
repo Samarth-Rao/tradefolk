@@ -37,6 +37,8 @@ Reviewing flagged chat, muting players, ranked bans and voided games happen in a
 
 Everything is stored as files in `data/` (`DATA_DIR`): rooms, accounts, ranked results, chat offences and mutes. Give a container a persistent volume there and run one instance.
 
+**Without a persistent disk, use Postgres.** Set `DATABASE_URL`, or attach a c2a Postgres to the app (`c2a daari postgres bind`), and everything in `DATA_DIR` is loaded from the database at start and saved back about a second after a change (`server/store.js`). `DATA_DIR` then only has to be writable. One server writes at a time: in a deploy the old one saves and hands over to the new one. The connection is encrypted; set `DATABASE_CA` (PEM text) to also verify the database's certificate. With a database set, the server waits for it and does not start with empty data.
+
 A slur, a threat or telling someone to hurt themselves mutes the sender at once: 1 day, then 3, 7 and 30 for repeats within 90 days. Words that may only be a mention are listed without a mute. The word lists are the `[slur]`, `[threat]` and `[mention]` sections of `server/blocked-names.txt`.
 
 ## Sign-in
@@ -65,7 +67,7 @@ Trade offers are timed. A player who hasn't answered after 10 seconds declines. 
 
 ## Development
 
-The server is `server.js` (no dependencies). Shared game code is in `shared/`, the browser client is in `public/` (no build step), and `server/` has rate limits and sign-in. Docs are in `docs/`: `PROTOCOL.md` for the engine and server contract, `MODULES.md` for writing an expansion plugin.
+The server is `server.js` (its only dependency is `pg`, loaded only when a database is set). Shared game code is in `shared/`, the browser client is in `public/` (no build step), and `server/` has rate limits and sign-in. Docs are in `docs/`: `PROTOCOL.md` for the engine and server contract, `MODULES.md` for writing an expansion plugin.
 
 `npm test` runs every test, including thousands of simulated bot games. If you add, remove or rename a module under `public/js/` or `shared/`, run `npm run preload` to refresh the `modulepreload` list in `public/index.html`.
 

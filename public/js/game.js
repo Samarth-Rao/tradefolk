@@ -62,15 +62,27 @@ export function mountGame(rootEl, { send, toast }) {
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer>
-  <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}">${uiIcon('cards', 18)}</button>`;
+  <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
   let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = 0, tradeOpen = false, sideSig = null;
   const syncBody = () => { document.body.classList.toggle('in-game', !rootEl.hidden); sideSig = null; if (V && !rootEl.hidden) fitSide(); };
   const seen = new MutationObserver(() => { if (alive()) syncBody(); else seen.disconnect(); });
   seen.observe(rootEl, { attributes: true, attributeFilter: ['hidden'] }); syncBody();
+
+  // In a narrow window the side panel is a drawer over the board. It closes by itself when the game needs you on the
+  // board (your roll, a prompt, a tray, a new offer), unless you are typing in it.
+  let needed = false;
+  const drawerOpen = () => rootEl.classList.contains('open-right') && getComputedStyle(el.drawer).display !== 'none';
+  const setDrawer = on => { rootEl.classList.toggle('open-right', on); el.drawer.setAttribute('aria-expanded', on); };
+  setDrawer(false);
+  function clearBoard() {
+    const need = me != null && (el.prompt.classList.contains('on') || !!trayH || tradeOpen || (V.phase === 'roll' && myTurn()) || openOffers().some(x => x.from !== me && !x.responses?.[me]));
+    if (need && !needed && drawerOpen() && !el.form.contains(document.activeElement)) setDrawer(false);
+    needed = need;
+  }
 
   let rsel = null;
   let popK = null, pick = { key: '', sel: {} }, pickFrom = null, pickTotal = null, pickTypes = null, trayH = '', pk = null, descs = [];
@@ -260,7 +272,6 @@ export function mountGame(rootEl, { send, toast }) {
         <div class="pc-st"><span class="pcd" title="${L('Cards in hand')}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
     };
     const order = V.players.map((_, i) => i).filter(i => i !== me);
-    el.players.classList.toggle('two', V.players.length > 4);
     const cards = order.map(pcard);
     if (me != null) cards.push(pcard(me));
     const changed = putList(el.players, cards);
@@ -284,22 +295,23 @@ export function mountGame(rootEl, { send, toast }) {
     let free = 1;
     const row2 = resTypes().filter(r => !BASE_RES.includes(r)).map(r => {
       const c = SRC[r] && base.includes(SRC[r]) ? base.indexOf(SRC[r]) + 1 : free++;
-      return resPile(r).replace('class="mc pile', `style="grid-column:${c}" class="mc pile`);
+      return resPile(r).replace('style="', `style="grid-column:${c};`);
     }).join('');
     return put(el.bank, `<span class="bk-i" title="${esc(N('bank'))}">${uiIcon('bank', 22)}</span><div class="bk-rows" style="--cols:${Math.max(cols, 1)}"><div class="bk-row">${row1}</div>${row2 ? `<div class="bk-row">${row2}</div>` : ''}</div>`) || changed;
   }
 
-  // Fall back to compact sizes when the roomy cards would squeeze the log under its minimum.
+  // Fall back to compact sizes when the roomy cards would squeeze the log under its minimum, then to two columns of players.
   // Measured again only when the column's content or the window changes.
   function fitSide() {
     const r = el.right, body = el.body, was = r.classList.contains('compact');
-    r.classList.remove('compact');
+    r.classList.remove('compact'); el.players.classList.toggle('two', V.players.length > 4);
     requestAnimationFrame(() => {
       if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
+      if (body.offsetParent && r.scrollHeight > r.clientHeight + 1) el.players.classList.add('two');
       if (r.classList.contains('compact') !== was && tab === 'log' && logPinned) body.scrollTop = body.scrollHeight;
     });
   }
-  const onResize = () => { if (!alive()) return window.removeEventListener('resize', onResize); if (V) fitSide(); };
+  const onResize = () => { if (!alive()) return window.removeEventListener('resize', onResize); if (V) { fitSide(); fitHand(); } };
   window.addEventListener('resize', onResize);
 
   // ---------- banner ----------
@@ -342,6 +354,7 @@ export function mountGame(rootEl, { send, toast }) {
   let diceAttr = null;
   function renderDice() {
     const d = V.dice, can = me != null && V.phase === 'roll' && myTurn();
+    el.dice.classList.toggle('setup', V.phase === 'setup');
     const attr = can ? 'can' : d ? L('Last roll: {n}', { n: d[0] + d[1] }) : L('Not rolled yet');
     if (attr !== diceAttr) {
       diceAttr = attr;
@@ -455,11 +468,22 @@ export function mountGame(rootEl, { send, toast }) {
     for (const [r, n] of Object.entries(ck || {})) for (let x = 0; x < n; x++) h += `<span class="${x < (hd[r] || 0) ? '' : 'miss'}">${card(r, { w: 34, h: 48 })}</span>`;
     return h;
   }
+  // Cards shrink (down to 70%) until the whole hand shows beside the action tiles.
+  let tiles = 0;
+  function fitHand() {
+    const h = el.hand; if (!h) return;
+    h.style.setProperty('--hz', 1);
+    const w = h.scrollWidth, c = h.clientWidth;
+    if (c && w > c) h.style.setProperty('--hz', Math.max(0.7, Math.floor(98 * (c - 18) / (w - 18)) / 100));
+    handMore();
+  }
+  const handMore = () => el.hand.classList.toggle('more', el.hand.scrollLeft + el.hand.clientWidth < el.hand.scrollWidth - 6);
   function renderBar() {
     if (me == null) { el.hand = null; put(el.bar, `<span class="spec">${uiIcon('book', 18)}</span>`); return; }
     if (!el.hand) {
       put(el.bar, '<div class="b-hand"></div>\n      <div class="b-acts "></div>');
       [el.hand, el.acts] = el.bar.children;
+      el.hand.addEventListener('scroll', handMore, { passive: true });
     }
     const hd = hand(), tf = V.turnFlags || {}, m = V.config.modules;
     const groups = {};
@@ -534,7 +558,7 @@ export function mountGame(rootEl, { send, toast }) {
     const nT = Object.keys(tg).length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
     const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.label) + (d.hint ? ': ' + say(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(say(d.label))}</span></button>`; });
     // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
-    putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
+    const dealt = putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
     const trade = tile('trade', '', uiIcon('trade', 34), L('Trade'), { on: V.phase !== 'over', act: tradeOpen });
     const dev = V.devEnabled ? tile('buydev', '', uiIcon('devCard', 34), N('devCard'), { on: !dw, badge: V.deckCount, cost: dc, why: dw, short: N('devCardShort') }) : '';
     const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: L('no {ship} can move') }) : '';
@@ -542,6 +566,7 @@ export function mountGame(rootEl, { send, toast }) {
     const cls = `b-acts ${nT > 9 ? 'sm' : ''}`;
     if (el.acts.className !== cls) el.acts.className = cls;
     putList(el.acts, [...modList, trade, dev, ...bb, move, end].filter(Boolean), `${modList.join('')}${trade}\n      ${dev}\n      ${bb.join('')}${move}\n      ${end}`);
+    if (dealt || tiles !== nT) { tiles = nT; fitHand(); }
   }
 
   // ---------- side tabs ----------
@@ -657,10 +682,11 @@ export function mountGame(rootEl, { send, toast }) {
   rootEl.addEventListener('click', e => {
     if (!alive()) return;
     if (popK != null && !e.target.closest('.pop,[data-a="pop"]')) { popK = null; render(); }
+    if (e.target.classList.contains('g-center') && drawerOpen()) return setDrawer(false);
     const b = e.target.closest('[data-a]'); if (!b || b.disabled || !V) return;
     const a = b.dataset.a, d = b.dataset.d, keep = render, tid = b.dataset.id != null ? +b.dataset.id : undefined;
     switch (a) {
-      case 'drawer': rootEl.classList.toggle('open-' + d); return;
+      case 'drawer': return setDrawer(!drawerOpen());
       case 'bot': return send({ type: 'host.bot', seat: +d });
       case 'gear': {
         const on = localStorage.getItem('hx_bankCounts') === '1';
@@ -747,7 +773,7 @@ export function mountGame(rootEl, { send, toast }) {
   document.addEventListener('keydown', function onKey(e) {
     if (!alive()) return document.removeEventListener('keydown', onKey);
     if (!rootEl.isConnected || e.key !== 'Escape') return;
-    if (popK != null) popK = null; else if (tradeOpen) { tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
+    if (popK != null) popK = null; else if (drawerOpen()) setDrawer(false); else if (tradeOpen) { tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
     if (V) render();
   });
 
@@ -764,7 +790,7 @@ export function mountGame(rootEl, { send, toast }) {
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
-    renderStatus(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade();
+    renderStatus(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
     board.render(V, ctx().hl);
     back();
   }

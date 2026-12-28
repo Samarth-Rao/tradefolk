@@ -10,6 +10,7 @@ import { clientIp, allow, retryAfter, makeCounter, originOk, securityHeaders, cl
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
+import { openStore } from './server/store.js';
 import { N, SITE } from './shared/names.js';
 import { think } from './shared/think.js';
 
@@ -23,6 +24,8 @@ const { tradeTick, holdCancel, secondOffer } = await import(path.join(engineDir,
 const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT } = await import(path.join(engineDir, 'bot.js'));
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
+const PORT = Number(process.env.PORT) || 3000;
+const store = await openStore({ dir: DATA_DIR, seedDir: path.join(ROOT, 'data'), port: PORT }); // null: files only
 const ranked = createRanked({ dir: path.join(DATA_DIR, 'ranked'), totalVp });
 const chatWatch = createChatWatch({ dir: DATA_DIR });
 // Known ratings by seat in a ranked game, handed to SamBot so it treats strong players as bigger threats.
@@ -34,7 +37,6 @@ function rankedRatings(room) {
   return out;
 }
 
-const PORT = Number(process.env.PORT) || 3000;
 const DATA = path.join(DATA_DIR, 'rooms.json');
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 3000;      // all rooms on this server
 const MAX_LOBBIES_PER_IP = 8;                                  // rooms one address has open and not yet started
@@ -276,16 +278,18 @@ function botPlays(room, bs, p, a, ask) {
 // (broadcast or an action clears it), so idle rooms cost nothing; the file is written off the main thread.
 let saveT = null, writing = false, saveAgain = false;
 function scheduleSave() { if (!saveT) saveT = setTimeout(() => { saveT = null; save(); }, 2000); }
-function snapshot() {
-  const parts = [];
-  for (const r of rooms.values()) {
+function roomTexts() {
+  const out = new Map();
+  for (const [id, r] of rooms) {
     let j = roomJson.get(r);
     if (j === undefined) roomJson.set(r, j = JSON.stringify(r));
-    parts.push(j);
+    out.set(id, j);
   }
-  return '[' + parts.join(',') + ']';
+  return out;
 }
+const snapshot = () => '[' + [...roomTexts().values()].join(',') + ']';
 function save() {
+  if (store) { try { store.putRooms(roomTexts()); } catch (e) { console.error('save', e); } return; } // a database keeps them
   if (writing) { saveAgain = true; return; }
   let text;
   try { text = snapshot(); } catch (e) { console.error('save', e); return; }
@@ -314,7 +318,8 @@ setInterval(() => {
   const n = Date.now();
   for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); } // lobbies nobody started go after a day
 }, 36e5).unref();
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { saveNow(); auth.flush(); process.exit(0); });
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (store) await store.close(); else { saveNow(); auth.flush(); } process.exit(0); });
+store?.onFlush(() => { save(); auth.flush(); });
 
 // ---- actions
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
@@ -634,7 +639,8 @@ server.headersTimeout = 15000;
 server.requestTimeout = 30000;
 server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
 admin.listen();
-server.listen(PORT, () => console.log(`Tradefolk running on http://localhost:${PORT}`));
+const running = () => console.log(`Tradefolk running on http://localhost:${PORT}`);
+if (store) { store.serve(server); running(); } else server.listen(PORT, running);
 // One bad request must not take every game down with it.
 process.on('uncaughtException', (e) => console.error('uncaught', e));
 process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));

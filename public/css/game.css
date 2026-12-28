@@ -38,9 +38,14 @@
 .g-chatform{display:flex;gap:4px;padding:6px}.g-chatform input{flex:1;min-width:0;padding:4px}
 
 .g-drawer{display:none}
-@media (max-width:900px){
+@media (max-width:759px),(max-width:1100px) and (max-height:559px){
  .open-right .g-right{transform:none}
- .g-drawer{display:grid;place-items:center;position:absolute;top:10px;right:10px;z-index:16;width:40px;height:40px;border-radius:50%;border:2px solid var(--brass);background:var(--wood);color:#f3e4bd}
+ .g-drawer{display:grid;place-items:center;position:absolute;top:10px;right:10px;z-index:16;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--brass);background:var(--wood);color:#f3e4bd;cursor:pointer}
+ .g-drawer>:not(:first-child){display:none}
+ /* open: a title bar with a cross on the panel itself */
+ .open-right .g-drawer{display:flex;justify-content:space-between;align-items:center;top:6px;right:6px;width:calc(var(--dw) - 12px);height:44px;padding:0 12px;border-radius:6px;font:700 16px var(--font-display)}
+ .open-right .g-drawer>*{display:block}.open-right .g-drawer>:first-child{display:none}.open-right .g-drawer path{stroke:currentColor}
+ .open-right .g-center::after{content:'';position:absolute;inset:0;z-index:14;background:#1a120a55} /* a click beside the panel closes it */
 }
 
 .st{margin-right:8px;white-space:nowrap}.st svg{vertical-align:middle}.gl{font-style:normal;font-weight:700;font-size:10px;background:var(--ink);color:var(--parch);border-radius:3px;padding:0 3px;margin-right:1px}
@@ -83,7 +88,6 @@
 .tile .tip{color:var(--ink);white-space:nowrap}
 .tile:hover .tip{display:flex;gap:3px}
 .g-bar .spec{color:#3d3322}
-@media (max-width:900px){.g-bar{flex-wrap:nowrap}.b-acts{margin-left:0}}
 
 .g-right{overflow-x:hidden}.g-right>*{min-width:0}
 
@@ -130,7 +134,7 @@
 body.in-game .sign{display:none}
 body.in-game #main{padding:0;margin:0;max-width:none}
 body.in-game{overflow:hidden}
-.hx-game{grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:1fr 110px;grid-template-areas:"c r" "b r";height:100vh}
+.hx-game{grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:1fr 110px;grid-template-areas:"c r" "b r";height:100vh;height:100dvh}
 .g-right{grid-area:r;padding:6px;gap:6px;overflow:hidden}
 .g-tabs{order:0}.g-tabbody{order:1;flex:1 1 0;min-height:60px}.g-chat{order:2}.g-bank{order:3}.g-players{order:4}
 .g-right .g-tabbody{border-radius:8px}
@@ -173,7 +177,7 @@ body.in-game{overflow:hidden}
 .g-dice.tumble{opacity:1}.g-dice.tumble .die:first-child{animation:tumble .35s linear infinite}.g-dice.tumble .die:nth-child(2){animation:tumble .3s linear infinite reverse}
 @keyframes pulse{50%{transform:scale(1.07);filter:drop-shadow(0 0 12px #ffd54a)}}
 @keyframes tumble{25%{transform:rotate(14deg) translateY(-6px)}50%{transform:rotate(-10deg)}75%{transform:rotate(18deg) translateY(-4px)}}
-.g-prompt{top:10px;bottom:auto;left:50%;max-width:min(70%,640px)}
+.g-prompt{top:10px;bottom:auto;left:50%;width:max-content;max-width:min(70%,640px)}
 .g-float{position:absolute;left:12px;bottom:8px;right:auto;top:auto;flex-direction:column-reverse;z-index:7}
 .tbox.trade{padding:8px 10px;width:max-content;max-width:100%}
 .tr-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
@@ -199,12 +203,10 @@ body.in-game{overflow:hidden}
 .st.gold{background:#f2d36baa;box-shadow:0 0 8px #e6b422}
 .lchips{gap:2px}.lchips .rc{box-shadow:0 1px 2px #0005;border-width:1px}
 .lchips .rc svg{max-height:70%}
-@media (max-width:900px){
- .hx-game{grid-template-columns:1fr;grid-template-rows:1fr 110px;grid-template-areas:"c" "b"}
- .g-right{position:absolute;top:0;bottom:0;right:0;width:400px;max-width:92vw;z-index:15;transform:translateX(102%);transition:transform .2s;overflow-y:auto}
- .tile{width:64px;min-width:64px;height:84px}.b-acts{gap:4px}
- .g-bar{overflow-x:auto}
- .g-dice .die{width:56px;height:56px;padding:6px}
+@media (max-width:759px),(max-width:1100px) and (max-height:559px){
+ .hx-game{--dw:min(380px,calc(100vw - 48px));grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 110px;grid-template-areas:"c" "b"}
+ .g-right{position:absolute;inset:0 0 0 auto;grid-area:c;width:var(--dw);z-index:15;padding-top:56px;visibility:hidden;transform:translateX(102%);transition:transform .2s,visibility .2s;overflow-y:auto} /* ends where the bar begins */
+ .open-right .g-right{visibility:visible}
 }
 .g-players.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .g-players.two .pc{min-width:0;overflow:hidden}
@@ -402,16 +404,11 @@ body.in-game{overflow:hidden}
 .tile .cnt{display:block !important}
 
 /* Phone: the bar gets two rows (hand, then actions) and End turn stays pinned at the right. */
-@media (max-width:600px){
- .hx-game{grid-template-rows:1fr auto;grid-template-columns:minmax(0,1fr)}
- .g-bar{flex-direction:column;align-items:stretch;height:auto;gap:4px;padding:4px 6px 6px;overflow:visible;min-width:0}
+@media (max-width:600px),(max-width:759px) and (min-height:560px){
+ .hx-game{grid-template-rows:minmax(0,1fr) auto}
+ .g-bar{flex-direction:column;align-items:stretch;height:auto;gap:4px;padding:4px 6px 6px;min-width:0}
  .b-hand{flex:none;min-height:66px;padding:6px 4px 0}
- .b-acts{margin-left:0;overflow-x:auto;gap:4px;padding-bottom:2px}
- .tile{width:62px;min-width:62px;height:70px;min-height:70px}
- .tr-body{flex-wrap:wrap}.tr-go.col{flex:1;flex-direction:row;justify-content:flex-start}
- .g-float{max-height:calc(100% - 56px)} /* stays below the round button at the top right */
  .offer-in .ans .btn{padding-left:9px;padding-right:9px}.offer-in .ans:lang(ru){gap:4px}.offer-in .ans .btn:lang(ru){font-size:12px;padding-left:5px;padding-right:5px}
- .tile[data-a=end]{position:sticky;right:0;z-index:2;margin-left:auto;box-shadow:-10px 0 10px -6px #000c}
 }
 
 /* Right panel: the log grows with the game up to a cap. Bare wood fills the gap above the bank. */
@@ -419,3 +416,64 @@ body.in-game{overflow:hidden}
 .g-right .g-tabbody{flex:0 1 auto;min-height:64px;max-height:min(34vh,330px)}
 .g-right::before{content:'';order:3;flex:1 0 20px}
 .g-right .g-bank{order:4}.g-right .g-players{order:5}
+
+/* The hand shrinks to fit (--hz, set by fitHand); past that it scrolls and fades at the edge. Counts keep their size. */
+.b-hand{gap:calc(14px*var(--hz,1));scrollbar-width:thin}.b-hand>*{zoom:var(--hz,1)}.b-hand .rc-n{zoom:calc(1/var(--hz,1))}
+.b-hand.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000)}
+/* old rolls and the status never block a spot on the board under them */
+.g-dice:not(.can),.g-stat{pointer-events:none}
+
+/* Half-screen windows and tablets: the side panel stays beside the board but narrower, and the bar runs under both.
+   Narrower or lower than this, the panel is a drawer (the max-width:759px rules above). */
+@media (min-width:760px) and (max-width:1279px) and (min-height:560px){
+ .hx-game{grid-template-columns:minmax(0,1fr) clamp(320px,33vw,400px);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"c r" "b b"}
+ .over{left:calc(50% - clamp(160px,16.5vw,200px))} /* the middle of the board */
+ .b-acts .tile{width:76px;min-width:76px}.b-acts.sm .tile{width:62px;min-width:62px}.b-acts{gap:6px}
+ .b-acts>.tw:first-child .pop{left:0;transform:none} /* not past the window's edge */
+}
+@media (min-width:760px) and (max-width:1100px) and (min-height:760px),(min-width:760px) and (max-width:900px) and (min-height:660px){ /* tall enough for two rows: hand, then actions */
+ .g-bar{flex-direction:column;align-items:stretch;height:auto;gap:6px;padding:4px 12px 8px}
+ .b-hand{flex:none;min-height:92px}.b-acts{margin-left:0}
+ .b-acts>*{flex:1 1 0}.b-acts .tile,.b-acts.sm .tile{width:auto;min-width:0;height:70px;min-height:70px}.tw .tile{width:100% !important}
+}
+@media (min-width:1280px) and (max-width:1799px){ /* an expansion's extra actions would leave no room for the hand */
+ .hx-game:has(.b-acts.sm){grid-template-areas:"c r" "b b"}
+ .b-acts.sm{gap:6px}.b-acts.sm .tile{width:64px;min-width:64px}.b-acts.sm .tl{font-size:11px;max-width:60px}
+}
+@media (max-width:1279px){
+ .g-dice.setup{display:none} /* nothing to roll yet, and it covers spots to build on */
+ .tr-body{flex-wrap:wrap}.tr-rows{min-width:0;max-width:100%}
+ .tr-go.col{flex:1 1 104px;flex-flow:row wrap;align-content:flex-end}.tr-go.col .btn{flex:1 0 auto}
+ .tray .tr-row:has(>:nth-child(7)){flex-wrap:wrap;gap:4px}.tray .tr-row:has(>:nth-child(7)) .tr-l{flex:0 0 100%} /* commodities too: the label goes above */
+ .g-dice .die{width:56px;height:56px;padding:6px}
+ .b-acts.sm .tl{font-size:11px;max-width:58px}
+ .g-players.two .pcd,.g-right .g-players.two .pcd,.g-right.compact .g-players.two .pcd{zoom:.8}
+ .g-players.two .vpb{font-size:14px;line-height:17px;padding:0 6px}.g-players.two .vpb svg{width:14px;height:14px}
+ .g-players.two .tt{font-size:10px;padding:0 3px;letter-spacing:0}
+ .g-right .g-players.two .pc-st{gap:4px}.g-right .g-players.two .pc-st2{flex-wrap:wrap}
+ .g-players.two .imp{padding:2px;gap:2px}.g-players.two .imp i{gap:1px}.g-players.two .imp u{width:5px;height:5px}
+}
+.g-right.compact .g-players.two .pc.me .av{width:32px;height:32px;font-size:15px}
+.g-right.compact:has(.g-players.two){gap:4px}.g-right.compact:has(.g-players.two)::before{flex-basis:0}.g-right.compact:has(.g-players.two) .g-tabbody{min-height:42px}.g-right.compact:has(.g-players.two) .g-bank{zoom:.8}
+/* Panel as a drawer: actions scroll sideways when there are many, so what pops up from a tile is placed on the screen instead. */
+@media (max-width:759px),(max-width:1100px) and (max-height:559px){
+ .b-acts{--th:84px;margin-left:0;gap:4px;min-width:0;max-width:66%;overflow-x:auto;scrollbar-width:none}
+ .b-acts>*{flex:1 0 62px}.b-acts .tile,.b-acts.sm .tile{width:62px;min-width:62px;height:var(--th);min-height:var(--th)}.b-acts .tw .tile{width:100%}
+ .tile .tl{font-size:11px;max-width:100%}
+ .b-acts .tile[data-a=end]{position:sticky;right:0;z-index:2;box-shadow:-10px 0 10px -6px #000c}
+ .g-dice:not(.can):not(.tumble) .die{width:42px;height:42px;padding:4px;border-radius:10px;border-width:2px}.g-dice:not(.can):not(.tumble) .die::before{border-radius:10px;inset:-2px} /* the last roll, out of the board's way */
+ .pop,.tile .tip{position:fixed;bottom:auto;left:50%}
+ .pop{transform:translate(-50%,calc(-100% - var(--th) - 8px))}.tile .tip{transform:translate(-50%,calc(-50% - var(--th)/2 - 8px))}
+}
+@media (max-width:600px),(max-width:759px) and (min-height:560px){.b-acts{--th:70px;max-width:none}}
+@media (max-width:420px){.tray .tr-row:has(>:nth-child(7)) .tr-c{zoom:.9}}
+@media (max-height:559px){ /* low window: the round buttons in a row, so trays and offers have the height under them */
+ .g-tools{flex-direction:row}.g-prompt{max-width:60%}.g-float{max-height:calc(100% - 56px)}
+}
+@media (max-height:559px) and (max-width:700px){.g-prompt{top:58px;max-width:94%}}
+/* Offers and trays fill the bottom of a narrow board: the status moves above them. */
+@media (max-width:1279px) and (min-height:560px),(max-width:700px){
+ .g-float{max-height:calc(100% - 112px)}
+ .g-float:not(:empty)~.g-stat{top:60px;bottom:auto}
+ .g-float:not(:empty)~.g-dice{top:116px;bottom:auto}.g-float:not(:empty)~.g-dice:not(.can){display:none}
+}
