@@ -58,6 +58,7 @@ async function load(problem) {
     data.health ? el('div', { class: 'panel' }, el('h2', {}, 'Server'),
       el('p', data.health.ok ? {} : { class: 'err' }, `${data.health.connections} connected, ${data.health.games} games, ${data.health.rooms} rooms. Running since ${when(data.health.started)}. Saving to: ${data.health.saving}.`),
       data.health.traffic ? el('p', {}, (({ requests, refused, people, maxPeople, mb, maxMb }) => `Today since the last start: ${mb} of ${maxMb} MB sent, ${requests} requests, ${refused} turned away. ${people} of ${maxPeople} live connections.`)(data.health.traffic)) : null,
+      data.host ? el('p', {}, `Memory: ${data.host.used} of ${data.host.memory} MB used. Processors: ${data.host.processors}. The start took ${data.host.startMs} ms. First asked for: ${data.host.first.join(', ') || 'nothing yet'}.`) : null,
       el('div', { class: 'row' }, btn('Download backup', saveBackup), btn('Show log', async (e) => { const r = await call('log'); e.target.parentNode.after(el('pre', {}, (r.data.lines || [r.data.error]).join('\n'))); e.target.remove(); })),
       el('p', { class: 'dim' }, 'A backup holds sign-ins and seat keys. Keep it private.')) : '',
     el('div', { class: 'panel' }, el('h2', {}, `Chat (${open.length})`), open.length ? open.map(person) : el('p', { class: 'dim' }, 'Nothing to review.'),

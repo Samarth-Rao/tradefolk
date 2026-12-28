@@ -392,6 +392,10 @@ async function fakeFetch(url, opt = {}) {
     for (let i = 0; i < 5; i++) assert.equal((await ask('/api/report', null, { 'x-admin-token': 'no' }))[0], 403);
     assert.equal((await ask('/api/report', null, {}))[0], 429, 'guessing the key is slowed down');
     assert.equal((await ask('/api/report'))[0], 200, 'the right key still works');
+    const { host } = (await ask('/api/report'))[1];
+    assert.ok(host.memory > 0 && host.used > 0 && host.processors > 0 && host.startMs > 0, 'the report says what the host gives');
+    assert.ok(host.first.length && host.first.length <= 5 && host.first.every((x) => /^[A-Z]+ \//.test(x) && !/\?|rooms\/[A-Z]{4}\b/.test(x)), 'and what was asked for first, without room codes');
+    assert.ok(!('host' in (await (await fetch(B + '/api/health')).json())), 'which the public health check does not say');
     assert.equal((await ask('/api/ranked/anchors', {}))[0], 404);
     assert.deepEqual(await ask('/api/ranked/ban', { id: 'nobody' }), [400, { error: 'Unknown profile' }]);
     ok('the admin app is apart from the game site');

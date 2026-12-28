@@ -15,7 +15,7 @@ const hostName = (req) => String(req.headers.host || '').toLowerCase().replace(/
 const bigBody = (req, max = 256 << 20) => new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', (d) => { n += d.length; if (n > max) { no(new Error('too large')); req.destroy(); } else ch.push(d); }); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(ch).toString())); } catch { no(new Error('bad json')); } }); req.on('error', no); });
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-export function createAdmin({ ranked, chatWatch, body, site, backup, health, recentLog, env = process.env }) {
+export function createAdmin({ ranked, chatWatch, body, site, backup, health, host, recentLog, env = process.env }) {
   let publicHost = String(env.ADMIN_HOST || '').trim().toLowerCase();
   if (publicHost && ranked.adminToken.length < 20) { console.error('ADMIN_HOST is off: RANKED_ADMIN_TOKEN must have at least 20 characters'); publicHost = ''; }
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
@@ -33,7 +33,7 @@ export function createAdmin({ ranked, chatWatch, body, site, backup, health, rec
         if (!allow('adminKey', ip)) return json(res, 429, { error: 'Too many tries. Wait a minute.' });
         return json(res, 403, { error: 'Wrong key' });
       }
-      if (req.method === 'GET' && area === 'report' && !op) return json(res, 200, { site: site(), health: health?.(), chat: chatWatch.report(), ranked: ranked.report() });
+      if (req.method === 'GET' && area === 'report' && !op) return json(res, 200, { site: site(), health: health?.(), host: host?.(), chat: chatWatch.report(), ranked: ranked.report() });
       if (req.method === 'GET' && area === 'log' && !op && recentLog) return json(res, 200, { lines: recentLog() });
       if (req.method === 'GET' && area === 'backup' && !op && backup) return json(res, 200, backup.make());
       if (req.method !== 'POST') return json(res, 404, { error: 'not found' });

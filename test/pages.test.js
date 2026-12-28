@@ -44,6 +44,11 @@ try {
   assert.deepEqual([...map.matchAll(/<loc>([^<]+)</g)].map((m) => m[1]), paths.map((p) => 'https://game.example/' + p));
   const robots = (await get('/robots.txt'))[1];
   assert.ok(robots.includes('Disallow: /r/') && robots.includes('Sitemap: https://game.example/sitemap.xml'));
+  for (const p of ['/robots.txt', '/sitemap.xml', '/llms.txt', '/favicon.ico', '/apple-touch-icon.png']) {
+    const r = await fetch(`http://127.0.0.1:${port}${p}`); await r.arrayBuffer();
+    assert.ok(r.status === 200 && Number(/max-age=(\d+)/.exec(r.headers.get('cache-control'))?.[1]) >= 86400, `${p} is there and may be kept for a day`);
+    if (/ico|png/.test(p)) assert.equal(r.headers.get('content-type'), 'image/png');
+  }
   // The AI crawlers' group, read the way crawlers do: the longest matching rule decides.
   const ai = robots.split(/\n\n/).find((g) => /^User-agent: GPTBot$/m.test(g)), lines = [...ai.matchAll(/^(Allow|Disallow): (\S+)$/gm)];
   const may = (p) => lines.filter(([, , r]) => (r.endsWith('$') ? p === r.slice(0, -1) : p.startsWith(r))).sort((a, b) => b[2].length - a[2].length)[0]?.[1] !== 'Disallow';

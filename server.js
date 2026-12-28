@@ -524,20 +524,21 @@ function sendPage(req, res, pn) {
   head['content-length'] = out.length;
   res.writeHead(home || room || known || profile ? 200 : 404, head); res.end(out);
 }
-// Which pages search engines may read, and the list of them.
+const DAY = 'public, max-age=86400';
+// Which pages search engines may read, and the list of them. Kept for a day, so asking again does not wake a sleeping server.
 function sendRobots(res) {
   const own = publicUrl();
-  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' });
+  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': DAY });
   res.end(fs.readFileSync(path.join(PUB, 'robots.txt'), 'utf8') + (own ? `\nSitemap: ${own}/sitemap.xml\n` : ''));
 }
 // A short description of the site for AI tools: the text robots.txt lets them have, besides the home page, the map generator and the rules.
 function sendLlms(res) {
   const own = publicUrl(), game = N('game');
-  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' });
+  res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': DAY });
   res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n- [Play](${own}/): make a room and share its link, or practice against bots\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
 }
 function sendSitemap(res) {
-  res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-cache' });
+  res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': DAY });
   res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...Object.keys(SITE.pages)].map((p) => `<url><loc>${escHtml(publicUrl())}/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
 }
 // Lets phones add the game to the home screen with its own name and icon.
@@ -605,6 +606,8 @@ function serveFile(req, res, base, rel, v = '') {
   res.writeHead(200, head); res.end(out);
   return true;
 }
+// Where browsers and search engines look for an icon without reading the page.
+const ICONS = { '/favicon.ico': 'icons/icon-32.png', '/apple-touch-icon.png': 'icons/icon-180.png', '/apple-touch-icon-precomposed.png': 'icons/icon-180.png' };
 // Only file types the site uses are served (no notes, data or dotfiles that happen to sit in a folder).
 const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/ : /\.(js|css|svg|woff2|ttf|otf|txt|png|jpg|ico|json)$/).test(rel);
 
@@ -644,7 +647,13 @@ const backup = {
     setTimeout(() => process.exit(store ? 1 : 0), 300); // without the usual last save, which would undo it
   },
 };
-const admin = createAdmin({ ranked, chatWatch, body, backup, health, recentLog, site: () => publicUrl() || `http://localhost:${PORT}` });
+// For the admin app only: what the host gives this server, and what was asked for first after it woke up (addresses
+// without room codes or anything after the ?, nothing about who asked), to see what keeps waking it.
+let startMs = 0;
+const firstAsked = [];
+const noteFirst = (method, pn) => { if (firstAsked.length < 5) firstAsked.push(`${method} ${pn.replace(/\/[A-Za-z]{4}(?=\/|$)/g, '/(room)').slice(0, 60)}`); };
+const host = () => { const m = process.constrainedMemory(), mb = (n) => Math.round(n / 2 ** 20); return { memory: mb(m > 0 && m < os.totalmem() ? m : os.totalmem()), used: mb(process.memoryUsage.rss()), processors: os.availableParallelism(), startMs, first: firstAsked }; };
+const admin = createAdmin({ host, ranked, chatWatch, body, backup, health, recentLog, site: () => publicUrl() || `http://localhost:${PORT}` });
 // The answer when the whole server has had enough: small, and the same for everyone.
 function turnAway(req, res, pn) {
   if (!guard.polite()) return req.socket.destroy();
@@ -658,7 +667,7 @@ const server = http.createServer(async (req, res) => {
   try {
     securityHeaders(req, res);
     const url = new URL(req.url, 'http://x'); const pn = url.pathname;
-    guard.watch(res);
+    guard.watch(res); noteFirst(req.method, pn);
     const table = /^\/api\/rooms\/([A-Za-z]{4})\//.exec(pn);
     if (pn !== '/api/health' && guard.full(!!table && rooms.has(table[1].toUpperCase()))) return turnAway(req, res, pn);
     const ip = ipKey(clientIp(req));
@@ -788,6 +797,7 @@ const server = http.createServer(async (req, res) => {
     if (pn === '/llms.txt') return sendLlms(res);
     if (pn === '/sitemap.xml' && publicUrl()) return sendSitemap(res);
     if (pn === '/ads.txt' && ADSENSE) { res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' }); return res.end(`google.com, ${ADSENSE}, DIRECT, f08c47fec0942fa0\n`); }
+    if (Object.hasOwn(ICONS, pn) && serveFile(req, res, PUB, ICONS[pn])) return;
     if (pn === '/' || pn === '/index.html') return sendPage(req, res, '/');
     const rel = RELEASE.exec(pn);
     if (rel) {
@@ -811,9 +821,7 @@ server.headersTimeout = 15000;
 server.requestTimeout = 30000;
 server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
 admin.listen();
-// What the host gives this server, for the log: SamBot's thread needs to fit in it.
-const hostSize = () => { const m = process.constrainedMemory(); return `memory ${Math.round((m > 0 && m < os.totalmem() ? m : os.totalmem()) / 2 ** 20)} MB, processors ${os.availableParallelism()}, start took ${Math.round(performance.now())} ms`; };
-const running = () => { console.log(`Tradefolk running on http://localhost:${PORT}`); console.log(hostSize()); };
+const running = () => { startMs = Math.round(performance.now()); const h = host(); console.log(`Tradefolk running on http://localhost:${PORT}`); console.log(`memory ${h.memory} MB, processors ${h.processors}, start took ${h.startMs} ms`); };
 server.on('error', (e) => { console.error(`Tradefolk cannot start on port ${PORT}: ${e.code === 'EADDRINUSE' ? 'something else is using it' : e.message}`); process.exit(1); });
 if (store) { store.serve(server); running(); } else server.listen(PORT, running); // the store opens the port itself, and a taken one ends the start there
 // One bad request must not take every game down with it.
