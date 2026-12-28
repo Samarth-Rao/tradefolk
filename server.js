@@ -1,6 +1,7 @@
 import { recentLog } from './server/settings.js'; // first: it sets environment variables the others read
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -12,6 +13,7 @@ import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
 import { createGuard, spareRooms } from './server/guard.js';
+import { createBots } from './server/bots.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
 import { fontCss, firstFonts } from './shared/fonts.js';
@@ -23,8 +25,10 @@ const engineDir = path.resolve(ROOT, ENGINE);
 const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
 const { createRanked } = await import('./ranked/index.js');
 const { decisionKey, timeLimit, deadline } = await import(path.join(engineDir, 'timers.js'));
-const { tradeTick, holdCancel, secondOffer } = await import(path.join(engineDir, 'trade-clock.js'));
-const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT } = await import(path.join(engineDir, 'bot.js'));
+const { tradeTick, holdCancel } = await import(path.join(engineDir, 'trade-clock.js'));
+const botFile = ['bot-classic.js', 'bot.js'].map((f) => path.join(engineDir, f)).find((f) => fs.existsSync(f)); // without SamBot, which has a thread of its own (server/bots.js)
+const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT, isSam = () => false } = await import(botFile);
+const bots = createBots({ botStart, think, isSam });
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const PORT = Number(process.env.PORT) || 3000;
@@ -280,20 +284,28 @@ function kickBots(room) {
     try {
       const g = room.game;
       if (!g || !room.seats[p]?.isBot || !(whoMustAct(g) || []).includes(p)) { bs.pending = false; return; }
-      const v0 = g.v, ask = () => botStart(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId });
-      let job = { act: null, done: true };
-      try { job = ask(); } catch (e) { console.error('bot', e); }
-      // The strongest bot thinks for a second or so on a close move, a few ms at a time: other rooms go on. If this game has moved on by then, it is asked again.
-      think(job, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot, (a) => { bs.pending = false; botPlays(room, bs, p, a, ask); }, () => { bs.pending = false; if (rooms.get(room.id) === room) kickBots(room); });
+      // The strongest bot thinks for a second or so on a close move; other rooms go on. If this game has moved on by then, it is asked again.
+      const again = () => { bs.pending = false; if (rooms.get(room.id) === room) kickBots(room); };
+      askBot(room, p, (a) => {
+        const r = botPlays(room, bs, p, a);
+        // A bot's second offer comes in the same step: the others answer the first within a moment, so on the next step it would be too late.
+        if (a?.type !== 'offerTrade' || !r || r.error) { bs.pending = false; if (r) broadcast(room, true); return; }
+        askBot(room, p, (b) => { bs.pending = false; if (b?.type === 'offerTrade') try { ranked.apply(room, p, b, applyAction); } catch (e) { console.error('second offer', e); } broadcast(room, true); }, () => { bs.pending = false; if (rooms.get(room.id) === room) broadcast(room, true); });
+      }, again);
     } catch (e) { bs.pending = false; bs.fails++; console.error('bot step', e); }
   }, 700);
 }
-function botPlays(room, bs, p, a, ask) {
+// Asks the bot in seat p; gone() when the game has moved on meanwhile.
+function askBot(room, p, then, gone) {
+  const g = room.game, v0 = g.v;
+  bots.ask(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), then, gone);
+}
+// Makes a bot's move; what came of it, or nothing when it only waits.
+function botPlays(room, bs, p, a) {
   try {
     if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
     if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
     let r = a ? ranked.apply(room, p, a, applyAction) : null;
-    secondOffer(a, r, () => ask().act, (b) => ranked.apply(room, p, b, applyAction));
     if (!r || r.error) {
       if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
       const fb = fallbackAction(room.game, p);
@@ -301,7 +313,7 @@ function botPlays(room, bs, p, a, ask) {
     }
     if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
     else bs.fails = 0;
-    broadcast(room, true);
+    return r || { error: 'none' };
   } catch (e) { bs.fails++; console.error('bot step', e); }
 }
 
@@ -456,6 +468,7 @@ function body(req) {
     req.on('error', no);
   });
 }
+const PUB = path.join(ROOT, 'public'), SHR = path.join(ROOT, 'shared');
 // Static files are kept in memory with an ETag. The browser still checks every load (no-cache), so edits show on
 // reload, but an unchanged file costs a 304 with no body. Text over 1 KB goes out gzipped when the browser accepts it.
 const fileCache = new Map(); // absolute path -> { mtimeMs, size, type, body, gz, etag }
@@ -503,7 +516,8 @@ function sendPage(req, res, pn) {
     applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : home && origin ? jsonLd({ '@context': 'https://schema.org', '@type': ['VideoGame', 'WebApplication'], name: game, url: origin + '/', description: SITE.homeDesc, image: origin + '/icons/preview.jpg',
     applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', gamePlatform: 'Web browser', playMode: ['MultiPlayer', 'SinglePlayer'], genre: ['Board game', 'Strategy'],
     numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 8 }, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : '';
-  const body = shell.html.replace(/\{\{(\w+)\}\}/g, (m, k) => (k === 'first' ? first : k === 'data' ? data : k === 'fonts' ? fontTags() : k in vals ? escHtml(vals[k]) : m));
+  const v = version();
+  const body = (seg === 'map-generator' && known ? mapPage(shell.html) : shell.html).replace(/((?:href|src)=")\/(?=(?:js|css|shared)\/)/g, `$1/v/${v}/`).replace(/\{\{(\w+)\}\}/g, (m, k) => (k === 'first' ? first : k === 'data' ? data : k === 'fonts' ? fontTags() : k in vals ? escHtml(vals[k]) : m));
   const head = { 'content-type': MIME['.html'], 'cache-control': 'no-cache', vary: 'accept-encoding' };
   let out = Buffer.from(body);
   if (acceptsGzip(req)) { out = zlib.gzipSync(out); head['content-encoding'] = 'gzip'; }
@@ -536,20 +550,52 @@ function sendManifest(res) {
   res.writeHead(200, { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' }); res.end(body);
 }
 const etagMatch = (req, etag) => (req.headers['if-none-match'] || '').split(',').some((t) => { t = t.trim(); return t === '*' || t.replace(/^W\//, '') === etag.slice(2); });
-function serveFile(req, res, base, rel) {
+// Scripts and styles are linked as /v/<version>/..., where the version comes from the contents of all of them. The
+// browser keeps those without asking again, and any change gives new addresses. Another version's address (a tab from
+// before an update, or a server on its way out) still gets the current file, but not to keep.
+const RELEASE = /^\/v\/([\w-]{12})(\/(?:js|css|shared)\/.+)$/;
+const releaseFiles = [[PUB, 'js'], [PUB, 'css'], [ROOT, 'shared']].flatMap(([base, dir]) => fs.readdirSync(path.join(base, dir), { recursive: true }).map((f) => path.join(base, dir, f)).filter((f) => /\.(js|css)$/.test(f)).sort());
+let release = null;
+function version() {
+  if (release && Date.now() - release.at < 1000) return release.v;
+  const mark = releaseFiles.map((f) => { try { const s = fs.statSync(f); return `${s.mtimeMs}:${s.size}`; } catch { return ''; } }).join();
+  if (release?.mark === mark) { release.at = Date.now(); return release.v; }
+  const h = crypto.createHash('sha256');
+  for (const f of releaseFiles) { h.update(path.relative(ROOT, f) + '\0'); try { h.update(fs.readFileSync(f)); } catch {} }
+  release = { at: Date.now(), mark, v: h.digest('base64url').slice(0, 12) };
+  return release.v;
+}
+// The map generator's page loads its own few modules, not the game's.
+const MAP_ENTRY = '/js/map-page.js';
+let mapShell = null;
+function mapPage(html) {
+  if (mapShell?.from === html) return mapShell.html;
+  const seen = new Set([MAP_ENTRY]);
+  for (const url of seen) {
+    const js = fs.readFileSync(path.join(url.startsWith('/shared/') ? ROOT : PUB, url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    for (const [, spec] of js.matchAll(/^\s*(?:import|export)\s+(?:[\w*${}\s,]+?\s+from\s+)?['"]([./][^'"]+)['"]/gm)) seen.add(path.posix.resolve(path.posix.dirname(url), spec));
+  }
+  const links = [...seen].slice(1).map((u) => `<link rel="modulepreload" href="${u}">`).join('\n');
+  mapShell = { from: html, html: html.replace(/^<link rel="(?:modulepreload|game-file)"[^>]*>\n/gm, '').replace('/js/app.js', MAP_ENTRY).replace('</head>', () => links + '\n</head>') };
+  return mapShell.html;
+}
+const inRelease = (js, v) => js.replace(/(\b(?:from|import)\s*\(?\s*['"])\/(?=(?:js|shared)\/)/g, `$1/v/${v}/`);
+function serveFile(req, res, base, rel, v = '') {
   let p; try { p = path.normalize(path.join(base, decodeURIComponent(rel))); } catch { return false; }
   if (p !== base && !p.startsWith(base + path.sep)) return false;
   let st; try { st = fs.statSync(p); } catch { return false; }
   if (!st.isFile()) return false;
   const type = MIME[path.extname(p).toLowerCase()] || 'application/octet-stream';
   if (st.size > 8 << 20) { res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); fs.createReadStream(p).pipe(res); return true; }
-  let f = fileCache.get(p);
+  const key = v && type === MIME['.js'] ? `${v} ${p}` : p;
+  let f = fileCache.get(key);
   if (!f || f.mtimeMs !== st.mtimeMs || f.size !== st.size) {
     let data; try { data = fs.readFileSync(p); } catch { return false; }
+    if (key !== p) { data = Buffer.from(inRelease(data.toString('utf8'), v)); for (const k of fileCache.keys()) if (k.endsWith(' ' + p)) fileCache.delete(k); }
     f = { mtimeMs: st.mtimeMs, size: st.size, type, body: data, gz: null, etag: `W/"${crypto.createHash('sha1').update(data).digest('base64url').slice(0, 20)}"` };
-    fileCache.set(p, f);
+    fileCache.set(key, f);
   }
-  const head = { 'content-type': type, 'cache-control': /^\/?(fonts|icons)\//.test(path.relative(base, p)) ? 'public, max-age=604800' : 'no-cache', etag: f.etag };
+  const head = { 'content-type': type, 'cache-control': v && v === RELEASE.exec(req.url.split('?')[0])?.[1] ? 'public, max-age=31536000, immutable' : /^\/?(fonts|icons)\//.test(path.relative(base, p)) ? 'public, max-age=604800' : 'no-cache', etag: f.etag };
   const zip = zippable(type) && f.body.length > 1024;
   if (zip) head.vary = 'accept-encoding';
   if (etagMatch(req, f.etag)) { res.writeHead(304, head); res.end(); return true; }
@@ -559,7 +605,6 @@ function serveFile(req, res, base, rel) {
   res.writeHead(200, head); res.end(out);
   return true;
 }
-const PUB = path.join(ROOT, 'public'), SHR = path.join(ROOT, 'shared');
 // Only file types the site uses are served (no notes, data or dotfiles that happen to sit in a folder).
 const servable = (rel, base) => !/(^|\/)\./.test(rel) && (base === SHR ? /\.js$/ : /\.(js|css|svg|woff2|ttf|otf|txt|png|jpg|ico|json)$/).test(rel);
 
@@ -580,7 +625,7 @@ function health() {
   let players = 0, games = 0;
   for (const set of streams.values()) players += set.size;
   for (const r of rooms.values()) if (r.game && r.game.phase !== 'over') games++;
-  return { ok: !store || store.healthy(), saving: !store ? 'files' : store.healthy() ? 'database' : 'FAILING', started: new Date(startedAt).toISOString(), connections: players, rooms: rooms.size, games, traffic: guard.report() };
+  return { ok: !store || store.healthy(), saving: !store ? 'files' : store.healthy() ? 'database' : 'FAILING', started: new Date(startedAt).toISOString(), connections: players, rooms: rooms.size, games, traffic: guard.report(), bots: bots.stats() };
 }
 // Everything the server keeps, as name -> text. It holds seat keys and sign-ins: for the admin only.
 const backup = {
@@ -744,6 +789,12 @@ const server = http.createServer(async (req, res) => {
     if (pn === '/sitemap.xml' && publicUrl()) return sendSitemap(res);
     if (pn === '/ads.txt' && ADSENSE) { res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': 'no-cache' }); return res.end(`google.com, ${ADSENSE}, DIRECT, f08c47fec0942fa0\n`); }
     if (pn === '/' || pn === '/index.html') return sendPage(req, res, '/');
+    const rel = RELEASE.exec(pn);
+    if (rel) {
+      const [base, f] = rel[2].startsWith('/shared/') ? [SHR, rel[2].slice(8)] : [PUB, rel[2].slice(1)];
+      if (servable(f, base) && serveFile(req, res, base, f, version())) return;
+      res.writeHead(404); return res.end('not found');
+    }
     if (pn.startsWith('/shared/')) { if (servable(pn.slice(8), SHR) && serveFile(req, res, SHR, pn.slice(8))) return; res.writeHead(404); return res.end('not found'); }
     if (pn !== '/' && servable(pn.slice(1), PUB) && serveFile(req, res, PUB, pn.slice(1))) return;
     if (/\.[a-z0-9]+$/i.test(pn)) { res.writeHead(404); return res.end('not found'); } // a missing file, not a page
@@ -760,7 +811,9 @@ server.headersTimeout = 15000;
 server.requestTimeout = 30000;
 server.maxConnections = Number(process.env.MAX_CONNECTIONS) || 4000;
 admin.listen();
-const running = () => console.log(`Tradefolk running on http://localhost:${PORT}`);
+// What the host gives this server, for the log: SamBot's thread needs to fit in it.
+const hostSize = () => { const m = process.constrainedMemory(); return `memory ${Math.round((m > 0 && m < os.totalmem() ? m : os.totalmem()) / 2 ** 20)} MB, processors ${os.availableParallelism()}, start took ${Math.round(performance.now())} ms`; };
+const running = () => { console.log(`Tradefolk running on http://localhost:${PORT}`); console.log(hostSize()); };
 server.on('error', (e) => { console.error(`Tradefolk cannot start on port ${PORT}: ${e.code === 'EADDRINUSE' ? 'something else is using it' : e.message}`); process.exit(1); });
 if (store) { store.serve(server); running(); } else server.listen(PORT, running); // the store opens the port itself, and a taken one ends the start there
 // One bad request must not take every game down with it.

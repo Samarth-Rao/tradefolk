@@ -12,7 +12,11 @@
 
 import { viewFor } from '../shared/engine.js';
 import * as R from '../shared/rules.js';
-import { samAction } from '../shared/sambot/index.js';
+
+// Off unless asked for (RANKED_MATCH=1): it stores something more about players, and SamBot's thinking runs between other requests.
+let samAction = null;
+export async function enableMatch() { ({ samAction } = await import('../shared/sambot/index.js')); }
+if (process.env.RANKED_MATCH === '1') await enableMatch();
 
 export const ENGINE = { level: 10, mode: 'max' };
 // A position counts only when SamBot clearly prefers one choice: its best option is ahead of the next best
@@ -59,6 +63,7 @@ export function sameChoice(a, b) {
  *  when SamBot's best choice is less than minGap ahead, or null (not a scored kind of decision, or SamBot can't play it).
  *  gameId keeps this analysis's memory (card counting, offers) apart from any SamBot seat in the game. */
 export function scoreDecision(s, p, action, gameId = null, { engine = ENGINE, minGap = MIN_GAP } = {}) {
+  if (!samAction) return null;
   const c = category(s, p, action);
   if (!c || c[1] < 2) return null;
   const gaps = [];

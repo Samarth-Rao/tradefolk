@@ -1,6 +1,6 @@
 // Offline practice: the whole engine + bots run in the browser. Saved to localStorage so you can resume.
 import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '/shared/engine.js';
-import { botStart, DEFAULT_BOT } from '/shared/bot.js';
+import { botStart, DEFAULT_BOT, isSam, samReady } from '/shared/bot-classic.js';
 import { think } from '/shared/think.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { decisionKey, timeLimit, deadline } from '/shared/timers.js';
@@ -28,6 +28,8 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   const gameId = 'practice:' + Date.now().toString(36); // keeps SamBot's per-game memory apart
   const chat = [];
   let dead = false, timer = null, thinking = false;
+  // SamBot comes with the first game that needs it. If it can't be fetched, its level plays as the Classic hard bot.
+  let samComing = isSam(level) && !samReady() ? import('/shared/bot.js').catch((e) => console.error('SamBot did not load', e)).then(() => { samComing = null; schedule(); }) : null;
   const room = () => ({ id: 'PRACTICE', hostSeat: 0, config: s.config, started: true, chat,
     seats: s.players.map((p, i) => ({ seat: i, name: p.name, color: p.color, isBot: i > 0, connected: true })) });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* quota */ } };
@@ -63,7 +65,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   };
   const api = mountGame(root, { send, toast });
   function schedule() {
-    if (timer || thinking || dead) return;
+    if (timer || thinking || dead || samComing) return;
     timer = setTimeout(() => { timer = null; step(); }, 550);
   }
   function step() {

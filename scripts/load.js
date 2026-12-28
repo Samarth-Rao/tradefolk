@@ -66,5 +66,6 @@ try {
   console.log(`${h.connections} connected at ${h.games} tables, ${bots} ${level} bot(s) each, saving to ${h.saving}`);
   console.log(`moves: ${(moves / dt).toFixed(0)} a second; answered in ${q(.5)} (half), ${q(.95)} (95%), ${q(.99)} (99%), ${q(1)} at most`);
   console.log(`processor: ${(used / dt * 100).toFixed(1)}% of one core here; memory ${rss()} MB; sent ${(bytes / dt / 1024).toFixed(0)} KB a second before compression`);
+  console.log('bots:', JSON.stringify(h.bots));
   console.log('refused:', JSON.stringify(errs));
 } finally { srv.kill('SIGTERM'); setTimeout(() => { srv.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0); }, 1500); }

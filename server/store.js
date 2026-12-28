@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 
 export const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
 const TICK = 1000, BEAT = 2000, STALE = 10; // ms, ms, seconds without a sign of life before a server counts as gone
+const QUIET = 60e3, SLOW_BEAT = 4500; // after QUIET ms without a change the sign of life comes less often, still well within STALE
 const HOLD_MAX = 500, HOLD_MS = 45e3;
 const OTHER = /^((redis|mysql|mariadb|mongodb|amqp|mssql|sqlserver)[a-z+]*:\/\/|(6379|3306|27017|5672|1433)$)/m; // another kind of service, by its address or port
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -148,7 +149,7 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   for (;;) { try { await load(); break; } catch (e) { log(`store: loading failed, trying again: ${e.message}`); await sleep(1000); } }
 
   // ---- saving
-  let rooms = null, stats = new Map(), lastBeat = 0;
+  let rooms = null, stats = new Map(), lastBeat = 0, lastChange = Date.now();
   function changes() {
     const docs = [], lines = [], put = [], del = [];
     for (const n of list()) {
@@ -172,7 +173,8 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   /** Saves what changed. False when another server owns the data now, 'wanted' when one asks for it. */
   async function sync(release = false) {
     const ch = changes();
-    if (!ch.any && !release && Date.now() - lastBeat < BEAT) return true;
+    if (ch.any) lastChange = Date.now();
+    if (!ch.any && !release && Date.now() - lastBeat < (Date.now() - lastChange > QUIET ? SLOW_BEAT : BEAT)) return true;
     const own = await tx(async (c) => {
       // Also locks the row, so nobody can take over in the middle, and a server that lost the data writes nothing.
       const { rows: [o] } = await c.query('update tf_owner set beat = now(), released = $2 where id = 1 and epoch = $1 and not released returning wanted', [epoch, release]);

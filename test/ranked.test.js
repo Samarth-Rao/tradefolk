@@ -12,6 +12,7 @@ import { mulberry } from './helpers.js';
 import { updateRatings, ranksFromVp, newRating } from '../ranked/rating.js';
 import { createRanked, formatOf } from '../ranked/index.js';
 import { scan } from '../ranked/watch.js';
+import { enableMatch } from '../ranked/engine-match.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ranked-'));
 let n = 0;
@@ -219,6 +220,7 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   // live: a person's seat in a ranked game gets an agreement tally (skipped in the public export, where
   // shared/sambot is a stand-in with no levels and samAction() returns undefined)
   if (!SAM_LEVELS.length) { ok('engine match (flags only: no SamBot in this build)'); } else {
+  await enableMatch();
   const ranked = createRanked({ dir: tmp(), totalVp, quiet: true });
   const a = ranked.createProfile('Live');
   const seats = [{ name: 'Live', isBot: false }, { name: 'B1', isBot: true, level: 'easy' }, { name: 'B2', isBot: true, level: 'easy' }, { name: 'B3', isBot: true, level: 'easy' }];

@@ -24,7 +24,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const go = (path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); };
+const goInApp = (path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); };
 const DEF_COUNTS = { forest: 4, hills: 3, pasture: 4, fields: 4, mountains: 3, desert: 1, gold: 0 };
 
 const CSS = `${GLYPH_CSS}
@@ -115,7 +115,7 @@ const CSS = `${GLYPH_CSS}
 }`;
 
 // On its own page, or (with onUse) as a card over the room or practice table: then it starts from that game's map and hands one back.
-export function mapsView({ root = document.querySelector('#home'), start = null, onUse = null } = {}) {
+export function mapsView({ root = document.querySelector('#home'), start = null, onUse = null, go = goInApp } = {}) {
   root.hidden = false;
   if (!document.getElementById('mp-css')) document.head.append(el('style', { id: 'mp-css' }, CSS));
   const selStyle = el('style');
@@ -415,10 +415,10 @@ export function mapsView({ root = document.querySelector('#home'), start = null,
 
   const btn = (label, fn, cls = '') => el('button', { type: 'button', class: 'btn ' + cls, onclick: fn }, label);
   nameIn.hidden = true;
-  const onlineBtn = btn(L('Play online'), () => {
+  const onlineBtn = btn(L('Play this map'), () => {
     if (!(localStorage.getItem('hx_name') || '').trim() && !nameIn.value.trim()) { nameIn.hidden = false; nameIn.focus(); return; }
     playOnline();
-  });
+  }, 'primary');
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') playOnline(); });
   const roll = el('button', { class: (onUse ? 'plank' : 'plank painted') + ' mp-roll mp-noprint', type: 'button', onclick: () => { regen(true); layTiles(boardBox.querySelector('svg')); } }, el('span', { html: glyph('die:red:5', 34) }), L('Roll a new map'));
   // A toggle: press again (or Done) to leave swap mode.

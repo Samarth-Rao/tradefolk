@@ -11,6 +11,6 @@ node_modules
 .DS_Store
 worktrees
 tradefolk
-sambot
+/sambot
 catan-*
 *.tgz

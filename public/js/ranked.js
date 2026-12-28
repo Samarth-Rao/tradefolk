@@ -3,9 +3,9 @@ import { L } from './i18n.js';
 import { N, say } from './say.js';
 import { uiIcon } from './icons.js';
 
-// Bot level names live in shared/bot.js, which also pulls in the bots: load it only on pages that name a bot.
+// Bot level names live in shared/bot-classic.js, which also pulls in the Classic bots: load it only on pages that name a bot.
 let botLabel = (l) => l, presets = null;
-const loadBotNames = () => import('/shared/bot.js').then((m) => { botLabel = m.botLabel; presets = new Set(m.BOT_PRESETS.map((l) => l.id)); }, () => {});
+const loadBotNames = () => import('/shared/bot-classic.js').then((m) => { botLabel = m.botLabel; presets = new Set(m.BOT_PRESETS.map((l) => l.id)); }, () => {});
 
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);

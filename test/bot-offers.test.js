@@ -38,7 +38,7 @@ const until = async (f, what, ms = 60000) => { const end = Date.now() + ms; for 
 // It leaves its calls in globalThis.__calls. Every other move is the engine's default one.
 fs.writeFileSync(path.join(tmp, 'bot.js'), `
 import { fallbackAction, tradesOf } from '${url('shared/engine.js')}';
-export const BOT_LEVELS = [{ id: 'normal', label: 'x' }], BOT_PRESETS = BOT_LEVELS, DEFAULT_BOT = 'normal', botLabel = (x) => x, resetBot = () => {};
+export const BOT_LEVELS = [{ id: 'normal', label: 'x' }], BOT_PRESETS = BOT_LEVELS, DEFAULT_BOT = 'normal', botLabel = (x) => x, resetBot = () => {}, isSam = () => false, samReady = () => true;
 const RES = ['wood', 'brick', 'wool', 'grain', 'stone'];
 let made = 0, cancels = 0;
 export function botAction(v, p) {
@@ -96,7 +96,7 @@ function check(seen, where) {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = {};
   fs.writeFileSync(path.join(tmp, 'game.js'), 'export const mountGame = (root, api) => { root.api = api; return { update: root.update }; };\n');
-  registerHooks({ resolve: (s, c, next) => next(s === '/shared/bot.js' ? pathToFileURL(path.join(tmp, 'bot.js')).href : s.startsWith('/shared/') ? url(s.slice(1)) : s === './game.js' && c.parentURL.endsWith('/local.js') ? pathToFileURL(path.join(tmp, 'game.js')).href : s, c) });
+  registerHooks({ resolve: (s, c, next) => next(s === '/shared/bot-classic.js' ? pathToFileURL(path.join(tmp, 'bot.js')).href : s.startsWith('/shared/') ? url(s.slice(1)) : s === './game.js' && c.parentURL.endsWith('/local.js') ? pathToFileURL(path.join(tmp, 'game.js')).href : s, c) });
   const { startPractice } = await import('../public/js/local.js');
   const seen = [];
   let shownAt = 0, done = 0;

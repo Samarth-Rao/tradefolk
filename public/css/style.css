@@ -259,6 +259,7 @@ svg.lay :is([data-layer=roads], [data-layer=buildings], [data-layer=pawns]) { an
 .slab small { font-size: .9rem; font-weight: bold; }
 .slab .field { margin: 0; }
 .slab-r { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 270px; text-align: center; }
+.slab-map { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .slab .inv-row { align-items: center; gap: 14px; flex-wrap: wrap; }
 .slab .plank:disabled { opacity: .55; cursor: not-allowed; }
 .burn { display: inline-flex; gap: 6px; }

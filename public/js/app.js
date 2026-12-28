@@ -13,12 +13,18 @@ import './tooltip.js';
 
 // The engine, expansions, bots and game screen are only needed in a room, in practice and in the map
 // maker. They load on first use, so the home page, join form and leaderboard show without them
-// (index.html still preloads them in the background).
+// (index.html names their files; they are fetched when somebody reaches for a game).
 let normalizeConfig, defaultVpTarget, MODULE_LIST, decodeMap, mapStats, mountGame, startPractice, hasSavedPractice,
   BOT_PRESETS, DEFAULT_BOT, botLabel;
 let roomUi = null, roomUiReady = false;
-const loadRoomUi = () => (roomUi ||= Promise.all([import('/shared/engine.js'), import('/shared/mods/index.js'), import('/shared/mapgen.js'),
-  import('./game.js'), import('./local.js'), import('/shared/bot.js')]).then(([engine, mods, mapgen, game, local, bot]) => {
+let fetching = false;
+function fetchGame() { // all files at once, in place of one import level after the other
+  if (fetching) return; fetching = true;
+  for (const { href } of document.querySelectorAll('link[rel="game-file"]')) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+}
+for (const t of ['pointerover', 'touchstart', 'focusin']) addEventListener(t, (e) => { if (e.target.closest?.('.play-row, .sign-w.main, form')) fetchGame(); }, { passive: true });
+const loadRoomUi = () => (fetchGame(), roomUi ||= Promise.all([import('/shared/engine.js'), import('/shared/mods/index.js'), import('/shared/mapgen.js'),
+  import('./game.js'), import('./local.js'), import('/shared/bot-classic.js')]).then(([engine, mods, mapgen, game, local, bot]) => {
   ({ normalizeConfig, defaultVpTarget } = engine);
   ({ MODULE_LIST } = mods);
   ({ decodeMap, mapStats } = mapgen);
@@ -247,6 +253,11 @@ async function drawHeroBoard(el) {
 }
 
 // ---- Room and practice settings -------------------------------------------
+// The chosen map lying on the table, so everybody sees that the game has one.
+function mapOnTable(cfg) {
+  if (!cfg.map || cfg.modules?.explorers) return null;
+  try { return h('div', { class: 'slab-map' }, miniMap(decodeMap(cfg.map), 84), h('b', {}, L('Custom map'))); } catch { return null; }
+}
 // Map row: the current map (or a new one every game), a map code box and a link to the map maker.
 function mapRow(cfg, can, change) {
   const off = !!(cfg.modules && cfg.modules.explorers);
@@ -334,6 +345,7 @@ function practiceView(cfg0, botsVal, levelVal) {
   home.replaceChildren(h('div', { class: 'lobby-grid practice' },
     h('section', { class: 'col' }, tableView(seats, nb < 7 ? () => setBots(nb + 1) : null, [
       h('div', { class: 'slab-l' }, h('h1', {}, L('Practice against bots')), h('div', { class: 'field' }, h('b', {}, L('Strength')), botPick(st.level, (v) => { st.level = v; rerender(); }))),
+      mapOnTable(cfg),
       h('div', { class: 'slab-r' },
         h('button', { class: 'plank painted', onclick: start }, L('Start practice')),
         hasSavedPractice() ? h('button', { class: 'btn', onclick: () => launch({ resume: true }) }, L('Resume saved game')) : null)])),
@@ -695,6 +707,7 @@ function renderLobby(p) {
         h('span', { class: 'burn', role: 'img', 'aria-label': L('Room code {code}', { code: room.id }) }, [...room.id].map((c) => h('i', { 'aria-hidden': 'true' }, c))),
         h('button', { class: 'btn', title: link, onclick: () => copyLink(link) }, navigator.share ? L('Share link') : L('Copy link'))),
       room.locked ? h('small', { class: 'locked' }, iconEl('lock', 16), L('New players need the password.')) : null),
+    mapOnTable(cfg),
     h('div', { class: 'slab-r' }, host
       ? [h('button', { class: 'plank painted', disabled: n < 2 || n > 8, onclick: () => send({ type: 'lobby.start' }) }, L('Start game')), n < 2 ? h('small', {}, L('Add a bot or invite a friend to start.')) : null]
       : h('p', {}, L('Waiting for the host to start the game.')))];

@@ -11,7 +11,7 @@ Expansions are plugins in `shared/mods/` with their own state, phases and action
 - `shared/boards.js`, `shared/mapgen.js` - board generation, custom maps and map codes.
 - `shared/rules.js` - pure legality helpers usable on a state OR a view (see below).
 - `shared/engine.js` - `createGame`, `applyAction`, `viewFor`, `whoMustAct`, `fallbackAction`, `normalizeConfig`.
-- `shared/bot.js` - `botAction(view, p, level)` and the bot levels; `shared/sambot/` is SamBot.
+- `shared/bot.js` - `botAction(view, p, level)` with every bot; `shared/bot-classic.js` the same without SamBot (`shared/sambot/`), and the bot levels.
 - `shared/timers.js` - turn timer presets.
 - `server.js` - HTTP + SSE server, rooms, lobby, bots, persistence. `ranked/` - ratings.
 - `public/` - client (`index.html`, `css/`, `js/app.js` shell and lobby, `js/game.js` game screen, `js/board.js`, `js/art.js`).
