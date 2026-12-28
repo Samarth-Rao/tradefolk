@@ -59,8 +59,8 @@ function receive(s, ctx, p, tok) {
   const m = st(s), held = m.held[p];
   if (held.length < MAX_FISH) { held.push(tok); return false; }
   m.used.push(tok); // already full: the new token is discarded
-  if (m.swapTurn !== s.turn && held.length) {
-    m.swapTurn = s.turn; // once per turn: swap one held token for a fresh draw, then stop
+  if ((m.swapped ||= {})[p] !== s.turn && held.length) {
+    m.swapped[p] = s.turn; // once per turn: swap one held token for a fresh draw, then stop
     const low = Math.min(...held);
     held.splice(held.indexOf(low), 1); m.used.push(low);
     ctx.log(s, p, `${ctx.nm(s, p)} swaps a ${low} ${ctx.N('fish', low)} token.`);
@@ -208,7 +208,7 @@ export default {
     },
     'fishing.use': (s, ctx, p, a) => {
       if (s.phase !== 'main' || s.current !== p) return ctx.err('Only on your own turn');
-      const cost = SPEND[a.act];
+      const cost = typeof a.act === 'string' && Object.hasOwn(SPEND, a.act) ? SPEND[a.act] : null;
       if (!cost) return ctx.err(ctx.t('Unknown {fish} action'));
       const m = st(s), pay = payment(m.held[p], cost);
       if (!pay) return ctx.err(`You need ${cost} ${ctx.N('fish', cost)}`);

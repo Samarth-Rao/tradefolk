@@ -1169,7 +1169,7 @@
  "Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.": "Każdy pomocnik dostaje 2 sztuki złota i 1 krok na torze. Pole daje potem złoto.",
  "Hero": "Bohater",
  "+1 step": "+1 krok",
- "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.": "Każdy pomocnik rzuca kością i dodaje liczbę swoich załóg. Najwyższy wynik daje jeszcze 1 krok i zwrot 1 załogi.",
+ "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.": "Każdy pomocnik rzuca kością i dodaje liczbę swoich załóg. Najwyższy wynik daje jeszcze 1 krok i odkłada 1 załogę do zapasu.",
  "Mission: {fishMission}. Win at 15 {vp}.": "Misja: Najlepszy rybak. Wygrana przy 15 PZ.",
  "A numbered {sea} hex. Each turn a die roll can put {a:fishHaul} on the matching one.": "Pole morza z liczbą. W każdej turze po rzucie kością na pasującym polu może pojawić się ładunek ryb.",
  "An empty {ship} loads it. The {pirate} on that hex removes it.": "Pusty statek go zabiera. Pirat na tym polu usuwa go.",

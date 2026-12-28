@@ -184,6 +184,8 @@ function chk(sv, p, a) {
       return mv.moved[sh.id] || mv.chased[sh.id] ? 'Already moved' : null;
     case 'explorers.extra':
       if (mv.extra[sh.id]) return 'Already used';
+      // A move ends on a discovery, or when another ship starts to move.
+      if ((mv.ended && mv.ended[sh.id]) || (mv.moved[sh.id] && mv.cur !== sh.id)) return 'Already moved';
       return (hand(sv, p).wool || 0) >= 1 ? null : t('Needs 1 {wool}');
     case 'explorers.move': {
       if (!Number.isInteger(a.to) || !B.edges[a.to]) return 'Bad edge';
@@ -268,7 +270,7 @@ function resolveLairs(s, ctx) {
     }
     m.track.lairs[hero]++;
     ctx.log(s, hero, `${ctx.nm(s, hero)} is the hero.`);
-    l.crews.splice(l.crews.indexOf(hero), 1); m.store[hero].crew++;
+    l.crews.splice(l.crews.indexOf(hero), 1); // back to the supply
   }
   syncBlocks(s);
 }
@@ -295,7 +297,7 @@ function upgradable(sv, p) {
     && B.vertices[v].hexes.some((h) => B.hexes[h].terrain === 'sea') && B.vertices[v].edges.some((e) => sail(B, e)));
 }
 
-function buyCap(s, p) { const m = st(s); return m.buys.turn === s.turn ? m.buys.n : 0; }
+function buyCap(s, p) { const m = st(s); return m.buys.turn === s.turn && m.buys.p === p ? m.buys.n : 0; }
 
 // ------------------------------------------------------------------ rulebook
 const G = { ship: 'piece:ship', settler: 'mod:settler', crew: 'mod:crew', lair: 'mod:lair', fish: 'mod:fish', spice: 'mod:spice', coin: 'mod:coin', flag: 'mod:flag', pirate: 'piece:pirate' };
@@ -358,7 +360,7 @@ function help(ctx) {
         { g: G.lair, name: '{pirateLair}', text: 'A hidden {gold} that holds pirates. No building next to it until it is captured.' },
         { g: G.crew, name: '{capture}', tag: lairCrews + ' {crew+s}', text: 'Place {crew+s} from {a:ship} pointing at the lair. Players can share it. {crew+s} left over stay and can sail home later.' },
         { g: G.coin, name: 'Reward', tag: askGold + ' {goldCoin}', text: 'Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.' },
-        { g: 'die:red:6', name: 'Hero', tag: '+1 step', text: 'Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.' },
+        { g: 'die:red:6', name: 'Hero', tag: '+1 step', text: 'Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.' },
       ] },
     { title: '{scFish}', g: G.fish, intro: 'Mission: {fishMission}. Win at ' + SCEN.fish.vp + ' {vp}.',
       items: [
@@ -447,7 +449,7 @@ export default {
       cards: { lairs: null, fish: null, spice: null },
       secret, lairs: {}, shoals: {}, villages: {}, hauls: Z.hauls, pBase, pirateOwner: null,
       council: council ? { hex: council.id, docks: [council.corners[1], council.corners[4]] } : null,
-      move: null, buys: { turn: -1, n: 0 }, setupRound1: true,
+      move: null, buys: { turn: -1, p: -1, n: 0 }, setupRound1: true,
     };
     s.robber = null;
     syncBlocks(s);
@@ -568,7 +570,7 @@ export default {
       if (!RES.includes(a.res) || !(s.bank[a.res] > 0)) return ctx.err(t('The {bank} lacks that'));
       if (m.gold[p] < 2) return ctx.err(t('Needs 2 {goldCoin}'));
       if (buyCap(s, p) >= 2) return ctx.err('At most twice per turn');
-      m.gold[p] -= 2; m.buys = { turn: s.turn, n: buyCap(s, p) + 1 };
+      m.gold[p] -= 2; m.buys = { turn: s.turn, p, n: buyCap(s, p) + 1 };
       ctx.give(s, p, a.res, 1);
       ctx.log(s, p, `${ctx.nm(s, p)} pays 2 ${ctx.N('goldCoin', 2)} for 1 ${ctx.N(a.res)}.`);
       return ctx.OK;
@@ -580,10 +582,10 @@ export default {
       const one = !!a.one;
       if (one) {
         if (!fg) return ctx.err(t('Needs {fastGold}'));
-        const used = m.fastUsed && m.fastUsed.turn === s.turn ? m.fastUsed.n : 0;
+        const used = m.fastUsed && m.fastUsed.turn === s.turn && m.fastUsed.p === p ? m.fastUsed.n : 0;
         if (used >= fg) return ctx.err('Already used');
         if (s.players[p].hand[a.res] < 1) return ctx.err('Not enough cards');
-        m.fastUsed = { turn: s.turn, n: used + 1 };
+        m.fastUsed = { turn: s.turn, p, n: used + 1 };
       }
       const k = one ? 1 : 3;
       if (s.players[p].hand[a.res] < k) return ctx.err('Not enough cards');
@@ -607,7 +609,7 @@ export default {
       if (r.trib) { m.gold[p] -= 1; mv.paid[sh.id] = true; ctx.log(s, p, `${ctx.nm(s, p)} pays 1 ${ctx.N('goldCoin')} to the ${ctx.N('pirate')}.`); }
       mv.pts[sh.id] = pts - r.d;
       sh.e = a.to; sh.bow = bow;
-      if (discover(s, ctx, p, bow)) mv.pts[sh.id] = 0;
+      if (discover(s, ctx, p, bow)) { mv.pts[sh.id] = 0; (mv.ended ||= {})[sh.id] = true; }
       return ctx.OK;
     },
     'explorers.load': (s, ctx, p, a) => {
@@ -708,7 +710,8 @@ export default {
       resolveLairs(s, ctx);
       st(s).move = null;
       ctx.popPhase(s);
-      ctx.finishTurn(s);
+      ctx.recompute(s);
+      if (ctx.totalVp(s, p) < s.vpTarget) ctx.finishTurn(s); // otherwise the win check after this action ends the game
       return ctx.OK;
     },
   },

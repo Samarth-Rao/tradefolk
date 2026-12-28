@@ -1169,7 +1169,7 @@
  "Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.": "Каждый участник получает 2 золота и 1 шаг по шкале. Затем этот гекс приносит золото.",
  "Hero": "Герой",
  "+1 step": "+1 шаг",
- "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.": "Каждый участник бросает кубик и прибавляет число своих экипажей. Лучший результат получает ещё 1 шаг и 1 экипаж обратно.",
+ "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.": "Каждый участник бросает кубик и прибавляет число своих экипажей. Лучший результат получает ещё 1 шаг и возвращает 1 экипаж в запас.",
  "Mission: {fishMission}. Win at 15 {vp}.": "Миссия: «Лучший рыбак». Победа при 15 ПО.",
  "A numbered {sea} hex. Each turn a die roll can put {a:fishHaul} on the matching one.": "Морской гекс с числом. Каждый ход бросок кубика может положить улов рыбы на соответствующий гекс.",
  "An empty {ship} loads it. The {pirate} on that hex removes it.": "Его забирает пустой корабль. Пират на этом гексе убирает его.",

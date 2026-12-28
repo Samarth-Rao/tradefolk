@@ -69,7 +69,7 @@ Source: 2025 (6th edition) Explorers & Pirates rulebook, mission guide and 5-6 p
 - Discovering a gold field: +2 gold, place a lair token (unturned).
 - Capture: 3 crews on a lair (any owners, max 3). Crews are placed from a loaded ship whose end points at the lair. Resolved at end of movement phase:
   - Flip token; each participant gets 2 gold and +1 marker.
-  - Hero: each participant rolls 1 die + crews on lair. Highest wins +1 marker and returns 1 crew. Ties: more crews wins, then reroll. Solo capture: +1 marker, lose 1 crew.
+  - Hero: each participant rolls 1 die + crews on lair. Highest wins +1 marker and returns 1 crew to their supply. Ties: more crews wins, then reroll. Solo capture: +1 marker, lose 1 crew.
 - Gold field then produces 2 gold per adjacent settlement/harbor on its number.
 - Mission VP: marker position; the VP card (1 VP) goes to the marker furthest along (ties: bottom marker).
 - Win: 12 VP on your turn.

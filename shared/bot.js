@@ -94,7 +94,7 @@ function bestEdge(v, p, roads, ships, skipVertex) {
   if (bs <= 0 && (roads.length || ships.length)) {
     const dist = spotDistances(v, spot, skipVertex), mine = new Set();
     for (const k in v.buildings) if (v.buildings[k].p === p) mine.add(+k);
-    for (const pieces of [v.roads, v.ships]) for (const e in pieces) if (pieces[e] === p) for (const x of v.board.edges[e].v) mine.add(x);
+    for (const pieces of [v.roads, v.ships]) for (const e in pieces) if ((pieces === v.ships ? pieces[e].p : pieces[e]) === p) for (const x of v.board.edges[e].v) mine.add(x);
     // An edge counts when its new end is closer to a spot than the end it grows from.
     for (const [list, type, bonus] of [[roads, 'road', 0.05], [ships, 'ship', 0]]) for (const e of list) {
       const [x, y] = v.board.edges[e].v, from = mine.has(x) ? x : y, to = from === x ? y : x;

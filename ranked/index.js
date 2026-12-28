@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { clientIp, ipKey, cleanText } from '../server/security.js';
+import { clientIp, ipKey, isShared, share, cleanText } from '../server/security.js';
 import { nameOk, NAME_REFUSED } from '../server/name-filter.js';
 import { updateRatings, ranksFromVp, newRating, surprise, slope, conservative, isProvisional } from './rating.js';
 import { scan, watchConfig, wonBy } from './watch.js';
@@ -178,8 +178,9 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
   // New profiles per address: 5 at once, then one every 10 minutes (the server's /api limit allows 20 a second).
   const PROFILE_BURST = 5, PROFILE_EVERY = 10 * 60e3, newProfiles = new Map();
   function profileAllowed(ip, t = Date.now()) {
-    const b = newProfiles.get(ip) || { tokens: PROFILE_BURST, t };
-    b.tokens = Math.min(PROFILE_BURST, b.tokens + (t - b.t) / PROFILE_EVERY); b.t = t;
+    const most = share(PROFILE_BURST, ip), every = PROFILE_EVERY / share(1, ip); // more where one address stands for everybody
+    const b = newProfiles.get(ip) || { tokens: most, t };
+    b.tokens = Math.min(most, b.tokens + (t - b.t) / every); b.t = t;
     if (newProfiles.size > 50000) newProfiles.clear(); // a bound on memory; worst case a burst resets
     newProfiles.set(ip, b);
     if (b.tokens < 1) return false;
@@ -189,6 +190,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     if (!req) return null;
     const h = req.headers || {};
     const ip = clientIp(req); // proxy headers only from a trusted proxy (server/security.js), so a client can't pick its own address
+    if (isShared(ip)) return null; // everybody's address: it says nothing about who this is
     return sha(`${ip}|${h['user-agent'] || ''}`).slice(0, 16);
   }
 

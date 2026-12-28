@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { createGame, applyAction, viewFor, whoMustAct, totalVp, normalizeConfig, fallbackAction } from '../shared/engine.js';
 import { SAM_LEVELS } from '../shared/sambot/index.js';
 import { botAction, resetBot } from '../shared/bot.js';
@@ -131,6 +132,21 @@ function playOut(ranked, room, { maxSteps = 200000, onStep } = {}) {
   again.attachProfile({}, b.secret, from('one')); assert.equal(saved(), first, 'a known device is not saved again');
   again.attachProfile({}, b.secret, from('two')); assert.notEqual(saved(), first, 'a new one is');
   ok('bans');
+
+  // Behind a host that hides the visitors' addresses everybody seems to come from one: strangers are not one device,
+  // and the limit on new profiles is for all of them together.
+  {
+    const code = `
+      import { createRanked } from './ranked/index.js';
+      const r = createRanked({ dir: process.argv[1], totalVp: () => 0, quiet: true });
+      const req = (ip) => ({ headers: { 'user-agent': 'same', 'x-forwarded-for': ip }, socket: { remoteAddress: '10.0.0.9' } });
+      const two = (ip) => { const seats = ['Ann', 'Bob'].map((n) => { const st = {}; r.attachProfile(st, r.createProfile(n).secret, req(ip)); return st; }); return r.lobbyCheck({ ranked: true, seats }); };
+      const make = async (ip) => { let n = 0; for (let i = 0; i < 40; i++) { const q = Object.assign((await import('node:stream')).Readable.from([JSON.stringify({ name: 'P' + i })]), req(ip), { method: 'POST' }); await r.http(q, { writeHead(c) { n += c === 200; }, end() {} }, new URL('http://x/api/ranked/profile')); } return n; };
+      console.log(JSON.stringify([two('10.1.2.3'), two('192.0.2.7'), await make('10.1.2.3'), await make('192.0.2.7')]));`;
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', code, fs.mkdtempSync(path.join(os.tmpdir(), 'shared-'))], { cwd: new URL('..', import.meta.url), env: { ...process.env, TRUST_PROXY: '1' }, encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(out), [null, 'Two ranked seats are on the same device', 40, 5]);
+    ok('one address for everybody: strangers can play ranked');
+  }
 }
 
 // ---------------------------------------------------------------- abandon = last place

@@ -154,21 +154,8 @@ export function legalCities(s, p) {
 }
 
 // A ship can move if it was not placed this turn, is not next to the pirate, and one of its ends is open
-// (no own building and no other own ship there).
-// A line of own ships joining two of the player's buildings is locked, even if an opponent's piece cuts it.
-function linksTwoBuildings(s, p, e0) {
-  const seen = new Set([e0]), stack = [e0], ends = new Set();
-  while (stack.length) {
-    const e = stack.pop();
-    for (const v of s.board.edges[e].v) {
-      const b = s.buildings[v];
-      if (b && b.p === p) { ends.add(v); continue; }
-      for (const f of s.board.vertices[v].edges) if (!seen.has(f) && shipOf(s, f) === p) { seen.add(f); stack.push(f); }
-    }
-  }
-  return ends.size >= 2;
-}
-
+// (no own building and no other own ship there). That alone locks every ship of a line that joins two of the
+// player's buildings, also when an opponent's building cuts it; a side branch off such a line may move.
 export function movableShips(s, p) {
   if (!mods(s).seafarers || s.phase !== 'main' || s.current !== p || (s.turnFlags && s.turnFlags.shipMoved)) return [];
   const out = [];
@@ -181,7 +168,7 @@ export function movableShips(s, p) {
       if (b && b.p === p) return false;
       return !s.board.vertices[v].edges.some((f) => f !== e && shipOf(s, f) === p);
     });
-    if (open && !linksTwoBuildings(s, p, e)) out.push(e);
+    if (open) out.push(e);
   }
   return out;
 }

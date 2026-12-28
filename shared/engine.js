@@ -179,6 +179,13 @@ export function createGame(config, players, rng = Math.random) {
   s.bankMax = { ...s.bank }; s.deckMax = s.devDeck.length;
   s.current = s.setupOrder[0];
   s.pending = { step: 'settlement', round: 1, vertex: null, kind: setupKind(s, 1), noRoad: hookAny(s, 'setupSkipRoad', 1) };
+  // A custom map may be too small for this table.
+  if (cfg.map) {
+    let spots = 0;
+    for (let v; (v = R.legalSettlements(s, s.current)[0]) !== undefined; spots++) s.buildings[v] = { p: s.current, kind: 'settlement' };
+    s.buildings = {};
+    if (spots < 2 * n) throw new Error(`This map is too small for ${n} players`);
+  }
   log(s, null, t(`A new game of {game} for ${n} players. First to ${s.vpTarget} {vp} wins.`));
   return s;
 }
@@ -428,6 +435,12 @@ function doRoll(s, p, a) {
   s.phase = 'main'; s.pending = null; s.stack = [];
   hook(s, 'beforeProduce', p, d);
   if (s.phase === 'over') return;
+  // A choice the event asks for comes first: s.due holds the roll until it is answered (applyAction).
+  if (s.phase !== 'main') s.due = d;
+  else resolveRoll(s, p, d);
+}
+function resolveRoll(s, p, d) {
+  const sum = d[0] + d[1];
   if (sum === 7) seven(s, p);
   else if (!hookAny(s, 'skipProduce', sum)) produce(s, sum);
   hook(s, 'afterRoll', p, d);
@@ -496,6 +509,7 @@ function finishSetupStep(s) {
     s.current = s.setupOrder[s.setupIdx];
     const round = s.setupIdx >= s.players.length ? 2 : 1;
     s.pending = { step: 'settlement', round, vertex: null, kind: setupKind(s, round), noRoad: hookAny(s, 'setupSkipRoad', round) };
+    if (!R.legalSettlements(s, s.current).length) finishSetupStep(s); // no room left: this placement is lost
   }
 }
 
@@ -562,9 +576,10 @@ export function applyAction(s, p, a) {
   if (!Number.isInteger(p) || p < 0 || p >= s.players.length) return err('Not a player');
   if (s.phase === 'over') return err('The game is over');
   let res;
-  try { res = dispatch(s, p, a); } catch (e) { return err('Rule error: ' + e.message); }
+  try { res = dispatch(s, p, a); } catch (e) { console.error('rule error', a.type, e); return err('Rule error: ' + e.message); }
   if (res && res.error) return res;
   s.v++;
+  if (s.due && s.phase === 'main') { const d = s.due; delete s.due; resolveRoll(s, s.current, d); }
   if (s.trades && s.trades.length) settleTrades(s);
   if (s.phase === 'window') refreshWindow(s, false);
   recompute(s);
@@ -816,7 +831,7 @@ function doBuild(s, p, a) {
     if (kind !== 'road' && kind !== 'ship') return err(t('Place {a:road} or {ship}'));
   } else if (!canBuildNow(s, p)) return err('Not now');
   const legal = { __proto__: null, road: () => R.legalRoads(s, p), ship: () => R.legalShips(s, p), settlement: () => R.legalSettlements(s, p), city: () => R.legalCities(s, p) }[kind];
-  if (typeof legal !== 'function') return err('Unknown building');
+  if (typeof kind !== 'string' || typeof legal !== 'function') return err('Unknown building');
   if (kind === 'ship' && !s.config.modules.seafarers) return err(t('{ship+s} need {seafarers}'));
   if (!legal().includes(a.at)) return err(`You cannot build ${t('{a:' + kind + '}')} there`);
   const veto = hookFirst(s, 'canBuild', p, kind, a.at);
@@ -886,6 +901,7 @@ const ctx = {
   OK, err, N, t, R, shuffle, d6, clone,
   log, nm, fmt, pay, give, transfer, validCards, hasCards, handSize: (s, p) => handSize(s.players[p].hand),
   pushPhase, popPhase, startRobber, goldPhase, stealFrom, drawDev, recompute, produce,
+  built: (s, p, kind, at) => hook(s, 'built', p, kind, at, false), // for modules that upgrade a building themselves
   canBuildNow, finishTurn, nextTurn, placeSettlement, placeEdge, revealAround, kindInfo, costOf,
   handLimit, publicVp, totalVp, fullRates, islandOfVertex, devEnabled, pips,
   freeRoads: (s, p, n) => { if (canRoute(s, p)) pushPhase(s, 'roadBuilding', { left: n }); },
@@ -974,7 +990,7 @@ export function fallbackAction(s, p) {
     case 'window': return s.pending.order[s.pending.idx] === p ? { type: 'windowDone' } : null;
     case 'main':
       { const due = tradesOf(s).find((x) => owesAnswer(x, p)); if (due) return { type: 'respondTrade', accept: false, id: due.id }; }
-      if (s.current === p) { const mine = tradesOf(s).find((x) => x.from === p); return mine ? { type: 'cancelTrade', id: mine.id } : { type: 'endTurn' }; }
+      if (s.current === p) { const mine = tradesOf(s).find((x) => x.from === p); return mine ? { type: 'cancelTrade', id: mine.id } : hookFirst(s, 'beforeEndFallback', p) || { type: 'endTurn' }; }
       return null;
   }
   return null;

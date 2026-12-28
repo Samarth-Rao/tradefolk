@@ -1169,7 +1169,7 @@
  "Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.": "Cada participante recibe 2 de oro y avanza 1 paso en el marcador. Después la casilla paga oro.",
  "Hero": "Héroe",
  "+1 step": "+1 paso",
- "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.": "Cada participante tira un dado y suma sus tripulaciones. El resultado más alto recibe 1 paso más y recupera 1 tripulación.",
+ "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.": "Cada participante tira un dado y suma sus tripulaciones. El resultado más alto recibe 1 paso más y devuelve 1 tripulación a la reserva.",
  "Mission: {fishMission}. Win at 15 {vp}.": "Misión: Mejor pescador. Se gana con 15 PV.",
  "A numbered {sea} hex. Each turn a die roll can put {a:fishHaul} on the matching one.": "Una casilla de mar numerada. En cada turno, una tirada puede poner una carga de peces en la casilla que coincida.",
  "An empty {ship} loads it. The {pirate} on that hex removes it.": "Un barco vacío la carga. El pirata en esa casilla la retira.",

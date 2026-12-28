@@ -1169,7 +1169,7 @@
  "Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.": "協力した各プレイヤーは、金貨2枚を受け取り、進行表を1マス進めます。その後、そのタイルは金貨を産出します。",
  "Hero": "英雄",
  "+1 step": "+1マス",
- "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.": "協力した各プレイヤーは、サイコロを一個振り、自分の船員の数を足します。一番高い人はさらに1マス進み、船員1人が戻ります。",
+ "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.": "協力した各プレイヤーは、サイコロを一個振り、自分の船員の数を足します。一番高い人はさらに1マス進み、船員1人をストックに戻します。",
  "Mission: {fishMission}. Win at 15 {vp}.": "ミッション: 漁の名人。勝利点15で勝ちです。",
  "A numbered {sea} hex. Each turn a die roll can put {a:fishHaul} on the matching one.": "数字のある海タイルです。毎手番、サイコロの目に対応する漁場に漁獲が現れることがあります。",
  "An empty {ship} loads it. The {pirate} on that hex removes it.": "空の船が積み込みます。そのタイルに海賊がいると、漁獲は取り除かれます。",

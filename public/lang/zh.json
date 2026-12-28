@@ -1169,7 +1169,7 @@
  "Each helper gets 2 {goldCoin} and 1 step on the track. The hex then pays {goldCoin}.": "每个参与者得2枚金币并在进度条上前进1步。此后该板块产出金币。",
  "Hero": "英雄",
  "+1 step": "+1步",
- "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and 1 {crew} back.": "每个参与者掷一颗骰子并加上自己的船员数。点数最高者再前进1步，并收回1名船员。",
+ "Each helper rolls a die plus their {crew+s}. The top roll gets 1 more step and returns 1 {crew} to the supply.": "每个参与者掷一颗骰子并加上自己的船员数。点数最高者再前进1步，并将1名船员放回供应区。",
  "Mission: {fishMission}. Win at 15 {vp}.": "任务：捕鱼能手。达到15分获胜。",
  "A numbered {sea} hex. Each turn a die roll can put {a:fishHaul} on the matching one.": "一个带数字的海洋板块。每回合掷一次骰子，可能在对应的渔场上放一份渔获。",
  "An empty {ship} loads it. The {pirate} on that hex removes it.": "空船可以装走它。海盗停在该板块时会把它清除。",

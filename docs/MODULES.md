@@ -38,7 +38,7 @@ Keep module state in `s.mod[id]` (create in `init`). Core fields you may read/wr
   `setupSkipRoad(round)` → true to skip the road after a setup placement. `afterSetup()` runs once setup ends (may pushPhase).
 - `devCards()` → false disables the core development-card deck. `disableAwards()` → true disables Longest Road / Largest Army.
 - `rollDice(p, action)` → [a,b] to override the two dice (alchemist, event cards). `beforeProduce(p, dice)` runs right after
-  the roll, before production/7 (event die, barbarians). `skipProduce(sum)` → true to skip core production.
+  the roll, before production/7 (event die, barbarians). If it pushes a phase, production/7 wait until that phase is done. `skipProduce(sum)` → true to skip core production.
   `onSeven(p)` → true if you fully handled the 7. `robberLocked()` → true: on a 7 players still discard but the robber does not move.
   `yieldFor(hex, building, v)` → `{type: n, gold?: n}` to replace what one building gets from one hex (or null for default).
   `produceExtra(sum, got)` add your own production (got[i] is what player i received this roll). `afterProduce(sum, got, gold)`.
@@ -50,6 +50,7 @@ Keep module state in `s.mod[id]` (create in `init`). Core fields you may read/wr
 - `bankRates(p, rates)` mutate the rates object (keys = s.res). `bankTraded(p, give, get)`.
 - `canBuildAny(p)` → true if p could build one of your things now (keeps them in the Extra Build phase).
 - `beforeEndTurn(p)` → true to intercept End Turn (then call `ctx.finishTurn(s)` yourself later). `turnStart()`.
+- `beforeEndFallback(p)` → the move an idle player must make before End Turn can work (used by `fallbackAction`), or null.
 - `robberMoved(p, hex)`, `revealed(p, hexIds)`, `recompute()` (after every action; update your awards here).
 
 ## Actions and phases

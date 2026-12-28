@@ -28,7 +28,7 @@ function coins(s, ctx, p, k, why) {
 // Sites where player p could build a bridge right now (ignoring cost).
 function bridgeSites(s, ctx, p) {
   const m = st(s);
-  if (Object.values(m.bridges).filter((x) => x === p).length >= MAX_BRIDGES || ctx.R.piecesLeft(s, p).road <= 0) return [];
+  if ((s.noRoads && s.noRoads[p]) || Object.values(m.bridges).filter((x) => x === p).length >= MAX_BRIDGES || ctx.R.piecesLeft(s, p).road <= 0) return [];
   const out = [];
   for (const e of m.sites) {
     if (m.bridges[e] !== undefined || s.roads[e] !== undefined) continue;

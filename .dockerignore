@@ -9,3 +9,8 @@ docs/rulebooks
 catanai
 node_modules
 .DS_Store
+worktrees
+tradefolk
+sambot
+catan-*
+*.tgz

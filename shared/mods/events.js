@@ -74,7 +74,8 @@ function resolveEvent(s, ctx, p, ev) {
 // No settlements next to a damaged road: mirror into the engine's blocked-vertex map.
 function syncBlocked(s) {
   const m = st(s);
-  for (const v of m.blocked || []) delete s.vblocked[v];
+  // (Raids blocks the corners of conquered hexes in the same map: those stay.)
+  for (const v of m.blocked || []) if (!s.board.vertices[v].hexes.some((h) => s.board.hexes[h].conquered)) delete s.vblocked[v];
   m.blocked = [...new Set(Object.keys(m.damaged).flatMap((e) => s.board.edges[e].v))];
   s.vblocked = s.vblocked || {};
   for (const v of m.blocked) s.vblocked[v] = true;

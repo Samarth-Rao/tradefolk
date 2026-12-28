@@ -44,7 +44,7 @@ function edgeDist(s, ctx, from, max) {
 const knightsOf = (m, p) => Object.values(m.knights).filter((k) => k.p === p).length;
 function syncBlocks(s, h) {
   const H = s.board.hexes, hx = H[h];
-  hx.corners.forEach((v) => { if (s.board.vertices[v].hexes.some((x) => H[x].conquered)) s.vblocked[v] = true; else delete s.vblocked[v]; });
+  hx.corners.forEach((v) => { if (s.board.vertices[v].hexes.some((x) => H[x].conquered)) s.vblocked[v] = true; else if (!s.mod.events?.blocked?.includes(v)) delete s.vblocked[v]; }); // Events blocks next to damaged roads
   hx.sides.forEach((e) => { if (s.board.edges[e].hexes.some((x) => H[x].conquered)) s.eblocked[e] = true; else delete s.eblocked[e]; });
 }
 function setConquered(s, h, on) {
@@ -273,6 +273,7 @@ export default {
     const coastNums = [];
     for (const v of COAST_NUMS) { const i = nums.indexOf(v); if (i >= 0) coastNums.push(nums.splice(i, 1)[0]); }
     shuffle(nums, rng);
+    if (coastNums.length > coast.length) throw new Error('This map has too little coast for Barbarian Raids');
     while (coastNums.length < coast.length) coastNums.push(nums.pop());
     const a = assignShuffled(coast.map((x) => [x.q, x.r]), coastNums, rng);
     const b = assignShuffled(inner.map((x) => [x.q, x.r]), nums.slice(0, inner.length), rng);
@@ -314,6 +315,16 @@ export default {
     if (m.hands[p].length) { m.discard.push(...m.hands[p].map((c) => c.type)); m.hands[p] = []; ctx.log(s, p, ctx.t('An unplayed card is discarded.')); }
     resolve(s, ctx);
     return false;
+  },
+  // The idle player's move when End Turn would be refused.
+  beforeEndFallback(s, ctx, p) {
+    const m = st(s), castle = castleEdges(s);
+    for (const from of castleKnights(s, p, castle)) {
+      const d = edgeDist(s, ctx, from, 3);
+      const to = Object.keys(d).map(Number).find((f) => d[f] >= 1 && !m.knights[f] && !castle.has(f));
+      if (to !== undefined) return { type: 'raids.move', from, to };
+    }
+    return null;
   },
   onSeven(s, ctx, p) {
     const need = {};
@@ -394,7 +405,7 @@ export default {
         m.gold[p] += 2;
         src.forEach((h) => dropBarb(s, ctx, h));
         const place = Math.min(dst.length, src.length + Math.max(0, m.supply));
-        m.supply -= Math.max(0, place - src.length);
+        m.supply -= place - src.length; // below zero: the one with nowhere to go comes back
         dst.slice(0, place).forEach((h) => addBarb(s, ctx, h));
       }
       m.hands[p].splice(i, 1); m.discard.push(a.card);

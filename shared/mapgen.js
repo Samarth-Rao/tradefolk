@@ -535,7 +535,7 @@ export function layoutToGen(L0) {
   const T = new Map();
   for (const t of L.tiles) {
     const k = hexKey(t.q, t.r);
-    T.set(k, { q: t.q, r: t.r, terrain: t.t, ...(t.n ? { number: t.n } : {}), ...(isl.length > 1 && homeSet.has(k) ? { home: true } : {}), ...(t.t === 'sea' ? { keep: true } : {}) });
+    T.set(k, { q: t.q, r: t.r, terrain: t.t, ...(t.n ? { number: t.n } : {}), ...(homeSet.has(k) ? { home: true } : {}), ...(t.t === 'sea' ? { keep: true } : {}) });
   }
   for (const t of L.tiles) if (isLand(t)) for (const [a, b] of neighbors(t.q, t.r)) if (!T.has(hexKey(a, b))) T.set(hexKey(a, b), { q: a, r: b, terrain: 'sea' });
   const main = L.tiles.filter((t) => isLand(t) && homeSet.has(hexKey(t.q, t.r))).map((t) => [t.q, t.r]);

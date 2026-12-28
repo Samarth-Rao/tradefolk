@@ -72,7 +72,7 @@ Sources: catan.com 5-6 extension PDF (binary, unreadable in fetch), officialgame
 - Ships built this turn cannot move this turn.
 - Only "open" ships can move. A ship on a closed route (both ends at your own settlements/cities) cannot move.
 - Destination must be a legal ship edge, not bordering the pirate.
-- A ship line joining two of your own buildings is locked, even if an opponent's building splits it.
+- A ship line joining two of your own buildings is locked, even if an opponent's building splits it. A ship on a side branch off that line is not part of it and may move if its end is open.
 
 ### Pirate
 - Activated by a rolled 7 or a Knight card, instead of the robber, unless the scenario says otherwise (?).

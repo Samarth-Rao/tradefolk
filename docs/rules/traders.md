@@ -40,7 +40,7 @@ Source: Klaus Teuber rulebook (Catan GmbH 2020) and 5-6 Player Extension booklet
 - One wagon per turn if you built any settlement/city (not one per building); placed after your turn by vote. Two players: 2 wagons per vote (majority picks both, on different trains; tie gives one each).
 - Placement: on a path without a camel (road OK). Caravan's first camel starts from one of 3 oasis arrows. Each next camel touches the front of the previous camel, front pointing away. No branching.
 - Caravans end when unextendable; all end when camels run out.
-- Vote (starts with active player, clockwise): bid wool/grain, 1 vote per card. Over half of all votes = chooses. Else 2+ players with combined majority agreeing place it. Else most votes chooses. Else active player. Bid cards discarded.
+- Vote (starts with active player, clockwise): bid wool/grain, 1 vote per card. One player with over half of all votes chooses. Else the location with the most votes wins. Else the player with the most votes chooses. Else the active player. Bid cards discarded.
 - Road on camel path counts double for Longest Road; settlement/city between camels +1 VP.
 
 ## 4. Barbarian Attack - VP 12

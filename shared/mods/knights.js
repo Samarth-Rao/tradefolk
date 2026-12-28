@@ -351,13 +351,14 @@ function playCard(s, ctx, p, a) {
       if (!R.legalCities(s, p).includes(a.at)) return ctx.err(ctx.t('Pick {a:settlement}'));
       if (!afford(pl.hand, COST.medicine)) return ctx.err('Not enough resources');
       ctx.pay(s, p, COST.medicine);
-      s.buildings[a.at].kind = 'city'; break;
+      s.buildings[a.at].kind = 'city';
+      ctx.built(s, p, 'city', a.at); break;
     }
     case 'roadBuilding':
       if (!R.legalRoads(s, p).length) return ctx.err('Nowhere to build');
       ctx.freeRoads(s, p, 2); break;
     case 'smith': {
-      const picks = [a.a, a.b].filter((x) => x != null);
+      const picks = [a.a, a.b].filter((x) => x != null).map(Number);
       if (!picks.length || new Set(picks).size !== picks.length) return ctx.err(ctx.t('Pick up to 2 different {knight+s}'));
       for (const v of picks) if (!s.vpieces[v] || s.vpieces[v].p !== p || s.vpieces[v].kind !== 'knight' || s.vpieces[v].promT === s.turn) return ctx.err(ctx.t('Pick your {knight+s}'));
       // validate sequentially on a scratch copy of the levels
@@ -418,6 +419,7 @@ function playCard(s, ctx, p, a) {
       if (s.roads[e] === undefined || !openRoad(s, e)) return ctx.err(ctx.t('Pick an open {road}'));
       const mine = s.roads[e] === p;
       delete s.roads[e];
+      if (s.mod.rivers) delete s.mod.rivers.bridges[e];
       log(); spend(s, p, id);
       if (mine) ctx.freeRoads(s, p, 1);
       return ctx.OK;
@@ -539,6 +541,7 @@ const actions = {
   'knights.improve': (s, ctx, p, a) => {
     if (!ctx.canBuildNow(s, p)) return ctx.err('Not now');
     const m = st(s), track = a.track, crane = !!a.crane;
+    if (crane && s.phase !== 'main') return ctx.err('Play cards on your own turn');
     const e = improveError(s, p, track, crane, null);
     if (e) return ctx.err(e);
     const eff = metroEffect(s, p, track);
@@ -643,7 +646,7 @@ function ui(s, ctx, p) {
     if (cw.length && wallsOf(s, p).length < WALL_MAX) act.push({ label: ctx.t('Build {wall}'), cost: COST.wall, enabled: afford(hand, COST.wall), hint: needText(ctx, hand, COST.wall), group: 'build', action: { type: 'knights.wall' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {city}?'), options: cw }] });
     if (citiesOf(s, p).length) for (const tr of TRACKS) {
       if (m.imp[p][tr] >= 5) continue;
-      for (const crane of m.prog[p].includes('crane') ? [false, true] : [false]) {
+      for (const crane of m.prog[p].includes('crane') && s.phase !== 'window' ? [false, true] : [false]) {
         const cost = impCost(s, p, tr, crane), eff = metroEffect(s, p, tr), free = citiesOf(s, p).filter((v) => !s.buildings[v].metro);
         if (eff && !free.length) continue;   // this level needs a city for the metropolis and none is free
         const picks = eff ? [{ key: 'at', kind: 'vertex', label: ctx.t('Which {city} becomes the {metropolis}?'), options: free }] : undefined;
@@ -840,10 +843,10 @@ export default {
     enforceCap(s, ctx);
   },
   // Aqueduct (Science level 3): nothing received on a non-7 roll -> take 1 resource of choice.
-  afterProduce(s, ctx, sum, got) {
+  afterProduce(s, ctx, sum, got, gold) {
     if (sum === 7) return;
     const need = {};
-    s.players.forEach((_, i) => { if (st(s).imp[i].science >= 3 && !Object.values(got[i] || {}).some((x) => x > 0)) need[i] = 1; });
+    s.players.forEach((_, i) => { if (st(s).imp[i].science >= 3 && !gold[i] && !Object.values(got[i] || {}).some((x) => x > 0)) need[i] = 1; });
     if (Object.keys(need).length) { ctx.log(s, null, `${ctx.N('aqueduct')} helps.`); ctx.goldPhase(s, need); }
   },
 
