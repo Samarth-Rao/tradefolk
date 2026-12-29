@@ -1,6 +1,6 @@
 // Bot moves for the server's tables. The Classic bots answer at once, here. SamBot can think for seconds, so it lives in
 // one worker thread: other tables and pages don't wait for it. The thread starts with the first SamBot move and ends when
-// none was asked for a while, so a quiet server holds no memory for it. If it fails or is too slow, or with SAMBOT=off
+// none was asked for a while, so a quiet server holds no memory for it. If it fails or is stuck, or with SAMBOT=off
 // in the environment, SamBot's seats play as the Classic hard bot.
 import { Worker } from 'node:worker_threads';
 
@@ -9,8 +9,9 @@ const MEMORY = { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 }; //
 
 export function createBots({ botStart, think, isSam, off = process.env.SAMBOT === 'off', idleMs = IDLE_MS, slowMs = SLOW_MS, memory = MEMORY, file = new URL('./bot-worker.js', import.meta.url), log = console.error }) {
   let worker = null, nextId = 1, idle = null, restUntil = 0;
-  const open = new Map(); // id -> { q: the question, t: its time limit }
-  const stats = { asked: 0, failed: 0, ms: 0, max: 0 };
+  let stuck = null; // runs while questions are open, and starts again with every sign of life from the thread
+  const open = new Map(); // id -> the question
+  const stats = { asked: 0, failed: 0, cut: 0, ms: 0, max: 0 }; // cut: moves that ran out of time (bot-worker.js LIMIT_MS)
 
   const classic = ({ view, p, level, opts, alive, then, gone }) => {
     if (!alive()) return gone();
@@ -18,9 +19,10 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
     try { job = botStart(view, p, isSam(level) ? 'hard' : level, opts); } catch (e) { log('bot', e); }
     think(job, alive, then, gone);
   };
-  const take = (id) => { const o = open.get(id); if (o) { clearTimeout(o.t); open.delete(id); } return o?.q; };
+  const take = (id) => { const q = open.get(id); open.delete(id); return q; };
+  const watch = () => { clearTimeout(stuck); if (open.size) stuck = setTimeout(() => drop('no sign of life'), slowMs); };
   function drop(why) { // the thread is gone or stuck: what it still owed is answered here
-    const w = worker; worker = null; clearTimeout(idle);
+    const w = worker; worker = null; clearTimeout(idle); clearTimeout(stuck);
     if (w) { w.removeAllListeners(); w.on('error', () => {}); w.terminate(); }
     if (why) { log(`SamBot's thread stopped: ${why}`); stats.failed++; restUntil = Date.now() + REST_MS; } // not again at once
     for (const id of [...open.keys()]) classic(take(id));
@@ -29,9 +31,11 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
   function start() {
     worker = new Worker(file, { resourceLimits: memory });
     worker.unref(); // it never keeps the server from stopping
-    worker.on('message', ({ id, act, error }) => {
-      const q = take(id); if (!q) return;
+    worker.on('message', ({ id, act, cut, error, beat }) => {
+      if (beat) for (const [i, q] of [...open]) if (!q.alive()) { worker.postMessage({ cancel: i }); take(i); q.gone(); } // no thinking for nothing
+      const q = take(id); watch(); if (!q) return;
       const ms = Date.now() - q.at; stats.ms += ms; stats.max = Math.max(stats.max, ms);
+      if (cut) stats.cut++;
       if (error) { log('bot', error); return classic(q); }
       if (q.alive()) q.then(act); else q.gone();
     });
@@ -48,7 +52,7 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
         const id = nextId++;
         worker.postMessage({ id, view, p, level, opts });
         stats.asked++;
-        open.set(id, { q, t: setTimeout(() => drop('no answer in time'), slowMs) });
+        open.set(id, q); if (open.size === 1) watch();
         rest();
       } catch (e) { log('bot', e); classic(q); }
     },

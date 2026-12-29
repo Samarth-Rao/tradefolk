@@ -395,7 +395,7 @@ export function botAction(view, p, level = 'normal', opts = {}) {
   while (!job.done) job.step(8);
   return job.act;
 }
-const PLAYOUTS = { n1: 24, n2: 72, turns: 16, mine: true, others: true }; // with 5 offers in 3 waits, against level 10: varied +4.0 ±1.5 (71.8%), people +2.4 ±0.6 (93.1%); the max mode on the same boards: +0.1 ±1.6 and +0.6 ±0.7
+const PLAYOUTS = { n1: 24, n2: 72, turns: 16, mine: true, others: true, full: { samples: 16, turns: 8 } }; // full: my own seat with its forecast for 8 turns: varied +1.9 ±0.8 more. Before that, with 5 offers in 3 waits, against level 10: varied +4.0 ±1.5 (71.8%); the max mode on the same boards: +0.1 ±1.6
 const playsOut = (v) => v.players.length >= 3 && v.players.length <= 4 && !Object.values(v.config?.modules || {}).some((x) => x === true);
 /** botAction in slices, for a server with other games to run: { act, done, step(n) } (sambot/index.js samStart). think.js runs it. */
 export function botStart(view, p, level = 'normal', opts = {}) {

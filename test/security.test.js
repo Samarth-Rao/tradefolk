@@ -435,4 +435,33 @@ async function fakeFetch(url, opt = {}) {
   } finally { stop.abort(); proc.kill(); }
 }
 
+// ---------------------------------------------------------------- EDGE_ONLY: nobody gets around Cloudflare
+{
+  const edge = 'edge-key-for-this-test-only', admin = 'admin.game.example';
+  const start = async (env) => {
+    const port = 41000 + Math.floor(Math.random() * 8000);
+    const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: tmp(), TRUST_PROXY: '1', EDGE_ONLY: '1', ADMIN_HOST: admin, RANKED_ADMIN_TOKEN: 'admin-token-for-this-test', ...env }, stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((r, no) => { proc.on('exit', no); proc.stdout.on('data', (d) => { if (/running on/.test(d)) r(); }); });
+    const get = async (p, headers = {}) => { const r = await fetch(`http://127.0.0.1:${port}${p}`, { headers }); return [r.status, await r.text()]; };
+    return { proc, get };
+  };
+  const lb = { 'x-forwarded-for': '172.31.2.143' }, key = { ...lb, 'cf-connecting-ip': '203.0.113.5', 'x-edge-key': edge };
+  const [on, noKey] = await Promise.all([start({ EDGE_KEY: edge }), start({ EDGE_KEY: 'short' })]);
+  try {
+    for (const p of ['/', '/api/info', '/js/app.js', '/api/healthz', '/api/rooms/ABCD/stream']) {
+      assert.equal((await on.get(p, lb))[0], 403, p + ' without the key');
+      assert.equal((await on.get(p, { ...key, 'x-edge-key': 'wrong' }))[0], 403, p + ' with a wrong key');
+    }
+    assert.equal((await on.get('/', { ...lb, 'x-forwarded-host': admin }))[0], 403, 'the admin address too');
+    assert.equal((await on.get('/', { ...key, 'x-forwarded-host': admin }))[0], 200);
+    assert.equal((await on.get('/', key))[0], 200, 'through Cloudflare');
+    assert.deepEqual(JSON.parse((await on.get('/api/info', key))[1]).edge, true);
+    assert.equal((await on.get('/api/health', lb))[0], 200, 'an uptime monitor');
+    assert.equal((await on.get('/'))[0], 200, "the host's own check, which has not passed its load balancer");
+    const [c, t] = await noKey.get('/api/info', lb);
+    assert.equal(c, 200, 'without a good key the setting is off, or nobody could get in'); assert.equal(JSON.parse(t).edge, false);
+    ok('EDGE_ONLY refuses whoever goes around Cloudflare');
+  } finally { on.proc.kill(); noKey.proc.kill(); }
+}
+
 console.log(`security OK (${n} checks)`);

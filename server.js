@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
-import { clientIp, share, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
+import { clientIp, fromEdge, aroundEdge, share, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
@@ -663,6 +663,7 @@ function turnAway(req, res, pn) {
   res.end(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escHtml(N('game'))}</title><body style="font:18px/1.5 serif;text-align:center;padding:15vh 20px"><h1>${escHtml(N('game'))} is full right now</h1><p>More people are here than the site can take. Please try again later.</p>`);
 }
 const server = http.createServer(async (req, res) => {
+  if (aroundEdge(req) && req.url.split('?')[0] !== '/api/health') { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('Please use the public address of this site.\n'); }
   if (admin.isAdminHost(req)) return admin.handle(req, res);
   try {
     securityHeaders(req, res);
@@ -678,7 +679,7 @@ const server = http.createServer(async (req, res) => {
       const parts = pn.split('/').filter(Boolean); // api rooms [id] [op]
       if (parts[1] === 'ranked' && parts[2] === 'admin') return send(res, 404, { error: 'not found' }); // only in the admin app
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
-      if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl(), you: ip }); // you: to check that the host passes on visitors' addresses
+      if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl(), you: ip, edge: fromEdge(req) }); // you: to check that the host passes on visitors' addresses; edge: that Cloudflare sends the key
       if (parts[1] === 'health') { const h = health(); return send(res, h.ok ? 200 : 503, h); }
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
       if (req.method === 'POST' && parts.length === 2) {

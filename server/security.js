@@ -19,6 +19,16 @@ const viaEdge = (h) => !!EDGE && !!h['x-edge-key'] && crypto.timingSafeEqual(dig
 // Addresses inside a private network: a host's own proxies, never a visitor from the internet.
 const inside = (ip) => /^(::ffff:)?(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i.test(ip) || /^(::1$|f[cd]|fe[89ab])/i.test(ip);
 const isLocal = (ip) => ip === '127.0.0.1' || ip === '::1';
+export const fromEdge = (req) => viaEdge(req.headers || {});
+// EDGE_ONLY=1: whoever goes around Cloudflare is refused, so its rules can't be avoided. Needs the key, or nobody could get in.
+const EDGE_ONLY = process.env.EDGE_ONLY === '1' && !!EDGE;
+if (process.env.EDGE_ONLY === '1' && !EDGE) console.error('EDGE_ONLY is off: EDGE_KEY must have at least 20 characters');
+export function aroundEdge(req) {
+  if (!EDGE_ONLY || fromEdge(req)) return false;
+  // The host's own checks don't pass its load balancer, which adds this header to every visitor's request.
+  const peer = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  return !!req.headers['x-forwarded-for'] || !(TRUST_PROXY || isLocal(peer));
+}
 export function clientIp(req) {
   const peer = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
   const h = req.headers || {};
