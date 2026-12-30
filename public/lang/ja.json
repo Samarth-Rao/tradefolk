@@ -619,6 +619,7 @@
  "Discard on a 7": "7で捨てる条件",
  "Over 7 cards": "手札が7枚を超える",
  "Over 7, plus 2 per {wall}": "7枚超（城壁一つにつき+2）",
+ "Dice rolls:": "出目の履歴：",
  "Dice": "サイコロ",
  "2 dice": "サイコロ2個",
  "2 dice + the event die": "サイコロ2個+イベントダイス",

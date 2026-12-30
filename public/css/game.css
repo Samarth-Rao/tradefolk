@@ -534,3 +534,9 @@ body.in-game{overflow:hidden}
 @keyframes played{0%{opacity:0;transform:translate(-50%,-26px) scale(.85)}7%{opacity:1;transform:translate(-50%,0) scale(1.05)}11%,90%{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-12px)}}
 @media (prefers-reduced-motion:reduce){.g-played{animation:none}}
 .lcard{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}.g-played .lcard .rc{display:none} /* the announcement has the card, large */
+
+/* Every roll of the game, newest first (game.js renderRolls): one line between the bank and the log. */
+.g-rolls{display:flex;align-items:center;gap:8px;flex:none;padding:6px 10px;color:var(--ink);background:#5a3c1022;border:1px solid #7e6236;border-radius:4px;font-size:14px;white-space:nowrap}.g-rolls[hidden]{display:none}
+.rl-l{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;word-spacing:5px;font-variant-numeric:tabular-nums}
+.g-right .g-rolls{order:4}
+@media (min-width:1101px),(min-width:760px) and (min-height:560px){.g-right .g-rolls{order:1}}

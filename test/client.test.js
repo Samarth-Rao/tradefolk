@@ -204,5 +204,14 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.equal(u.html('.g-float').match(/class="go"/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
   ok('a yes shows how to make the deal');
 }
+{ // every roll stays listed, newest first, long after the log has dropped it
+  const s = game(), u = screen(s, 0), rolled = [];
+  delete s.rolls; u.update(); assert.equal(u.root.querySelector('.g-rolls').hidden, true, 'a game from before the list, or before its first roll');
+  for (let i = 0; i < 90; i++) { s.phase = 'roll'; s.pending = null; s.stack = []; assert.ok(!applyAction(s, s.current, { type: 'roll' }).error); rolled.unshift(s.dice[0] + s.dice[1]); }
+  u.update();
+  const h = u.html('.g-rolls');
+  assert.deepEqual([...h.matchAll(/>(\d+)<\/span>/g)].map((m) => +m[1]), rolled);
+  ok('every roll, to complain about');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

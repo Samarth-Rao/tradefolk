@@ -430,6 +430,7 @@ function startRobber(s, opts = {}) {
 function doRoll(s, p, a) {
   const d = hookFirst(s, 'rollDice', p, a) || [d6(), d6()];
   s.dice = d;
+  (s.rolls ||= []).push([p, d[0] + d[1]]); // every roll of the game: the log drops its oldest lines
   const sum = d[0] + d[1];
   log(s, p, `${nm(s, p)} rolls ${sum}.`);
   s.phase = 'main'; s.pending = null; s.stack = [];
@@ -943,7 +944,7 @@ export function viewFor(s, p, opts) {
   const me = p != null && s.players[p] ? p : null;
   const trades = tradesFor(s, me), focus = focusTrade(s, me);
   const v = {
-    v: s.v, boardV: s.boardV, config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
+    v: s.v, boardV: s.boardV, rolls: s.rolls || [], config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
     bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,
