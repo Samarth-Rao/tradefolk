@@ -230,5 +230,12 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   set(0, 9); u.update(); assert.equal(u.html('.g-players').match(/pcd risk/g).length, 2); assert.equal(tag.hidden, false); assert.match(tag.innerHTML, /9 cards: a 7 takes 4/);
   ok('hands over the limit');
 }
+{ // my victory point cards show apart from the points everyone sees, and only to me
+  const s = game(), plain = (u) => u.html('.g-players').replace(/<svg[\s\S]*?<\/svg>/g, '');
+  s.players[0].dev = [{ type: 'victoryPoint', turn: 1 }];
+  const seen = viewFor(s, 0).players[0].vp;
+  assert.match(plain(screen(s, 0)), new RegExp(`<b>${seen}</b><i>\\+1</i>`)); assert.doesNotMatch(plain(screen(s, 1)), /<i>\+/);
+  ok('hidden points');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

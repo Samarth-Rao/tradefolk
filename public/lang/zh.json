@@ -217,6 +217,7 @@
  "The host can start a rematch.": "房主可以发起再来一局。",
  "Hide {bank} counts": "隐藏银行存量",
  "{n} cards: a 7 takes {what}": "{n}张牌：掷出7会失去{what}张",
+ "The others see {n}. Your hidden cards add {what}.": "其他人看到的是{n}分。你的暗牌另加{what}分。",
  "(for everyone)": "（对所有人生效）",
  "{who} stole this from you.": "{who}偷走了你的这张牌。",
  "Show {bank} counts": "显示银行存量",

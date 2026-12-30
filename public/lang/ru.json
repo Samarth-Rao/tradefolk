@@ -217,6 +217,7 @@
  "The host can start a rematch.": "Организатор может начать реванш.",
  "Hide {bank} counts": "Скрыть запас банка",
  "{n} cards: a 7 takes {what}": "Карт: {n}. Бросок 7 заберёт {what}",
+ "The others see {n}. Your hidden cards add {what}.": "Другие видят {n}. Ваши скрытые карты добавляют {what}.",
  "(for everyone)": "(для всех)",
  "{who} stole this from you.": "{who} крадёт у вас эту карту.",
  "Show {bank} counts": "Показать запас банка",

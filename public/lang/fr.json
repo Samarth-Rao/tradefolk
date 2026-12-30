@@ -217,6 +217,7 @@
  "The host can start a rematch.": "L’hôte peut lancer une revanche.",
  "Hide {bank} counts": "Masquer les stocks de la banque",
  "{n} cards: a 7 takes {what}": "{n} cartes : un 7 en prend {what}",
+ "The others see {n}. Your hidden cards add {what}.": "Les autres voient {n}. Tes cartes cachées ajoutent {what}.",
  "(for everyone)": "(pour tout le monde)",
  "{who} stole this from you.": "{who} t'a volé cette carte.",
  "Show {bank} counts": "Voir les stocks de la banque",

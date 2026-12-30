@@ -557,15 +557,16 @@ function personaAdjust(bot, w, partner, after) {
 
 // People at the table: each offer holds them up to TRADE_ANSWER_MS + TRADE_GRACE_MS (now about 13 s),
 // and the bot's builds come after its offers, so a long offer run can meet the turn clock. With a person
-// present: at most HUMAN_TURN_OFFERS offers a turn of any kind (people make one or two; four or five from every bot
-// felt like spam), and no more than fit in OFFER_TIME_SHARE of the main-phase timer.
-const HUMAN_TURN_OFFERS = 2;
+// present: at most HUMAN_TURN_OFFERS offers a turn of any kind, and no more than fit in OFFER_TIME_SHARE
+// of the main-phase timer (fast preset, 60 s: 2 offers; else 4, and 5 for the max bot, whose players expect to wait).
+const HUMAN_TURN_OFFERS = 5;
 const OFFER_TIME_SHARE = 0.55;
 const OFFER_MS = TRADE_ANSWER_MS + TRADE_GRACE_MS;
-// With bot.atOnce both offers go up together, so the table waits once.
-const HUMAN_WAITS = 1;
+// With bot.atOnce the table waits once for two offers, so the clock limits the waits, not the offers.
+const HUMAN_WAITS = { max: 3, top: 2 };
+const humanMost = (bot) => (bot.max || bot.playouts ? HUMAN_TURN_OFFERS : HUMAN_TURN_OFFERS - 1);
 function humanTurnOffers(w, bot) { // offers a turn; waits with bot.atOnce
-  const most = bot.atOnce > 1 ? HUMAN_WAITS : HUMAN_TURN_OFFERS, share = bot.max || bot.playouts ? OFFER_TIME_SHARE : 0.5;
+  const most = bot.atOnce > 1 ? HUMAN_WAITS[bot.max || bot.playouts ? 'max' : 'top'] : humanMost(bot), share = bot.max || bot.playouts ? OFFER_TIME_SHARE : 0.5;
   const lim = w.phase === 'main' ? timeLimit(w, (w.config && w.config.timer) || 'normal') : null;
   return lim ? Math.max(1, Math.min(most, Math.floor(share * lim / OFFER_MS))) : most;
 }
@@ -577,7 +578,7 @@ function paceFull(w, bot) {
   const n = offersThisTurn(w);
   if (n >= OFFER_CAP) return true;
   if (!peopleAt(w)) return false;
-  return bot.atOnce > 1 ? n >= HUMAN_TURN_OFFERS || waitsThisTurn(w, bot) >= humanTurnOffers(w, bot) : n >= humanTurnOffers(w, bot);
+  return bot.atOnce > 1 ? n >= humanMost(bot) || waitsThisTurn(w, bot) >= humanTurnOffers(w, bot) : n >= humanTurnOffers(w, bot);
 }
 
 // Offers I made in my last turn with offers (bot.selfOffer): not made again the next turn.
@@ -728,7 +729,7 @@ function bestOffer(bot, w, bestWithout) {
   if (rank && (bot.offerOrder > 0 || bot.atOnce > 1)) {
     const list = screened.filter((s) => s.ok || !people || (mem.selfOnly || 0) < bot.humanSelfOnly).slice(0, RANK_TRIES);
     const left = !waits ? Math.min(self - mem.made.size, (people ? Math.min(OFFER_CAP, humanTurnOffers(w, bot)) : OFFER_CAP) - offersThisTurn(w))
-      : people && bot.atOnce > 1 ? Math.min(bot.atOnce * (waits - waitsThisTurn(w, bot)), HUMAN_TURN_OFFERS - offersThisTurn(w), self - mem.made.size)
+      : people && bot.atOnce > 1 ? Math.min(bot.atOnce * (waits - waitsThisTurn(w, bot)), humanMost(bot) - offersThisTurn(w), self - mem.made.size)
         : Math.min(bot.atOnce * (waits - (mem.rounds || 0)), OFFER_CAP - offersThisTurn(w));
     const s = inOrder(bot, w, list, left, bestWithout);
     if (s) { pick = s[0].o; if (s[1]) pick2 = s[1].o; }
@@ -1037,7 +1038,7 @@ function maxOffer(bot, w) {
   if (bot.atOnce) {
     startWait(w, mem);
     mem.rounds = (mem.rounds || 0) + 1;
-    const left = Math.min(bot.maxOffers - mem.made.size, (peopleAt(w) ? HUMAN_TURN_OFFERS : OFFER_CAP) - offersThisTurn(w) - 1);
+    const left = Math.min(bot.maxOffers - mem.made.size, (peopleAt(w) ? humanMost(bot) : OFFER_CAP) - offersThisTurn(w) - 1);
     if (bot.atOnce > 1 && pick2 && left > 0) {
       mem.made.add(pick2.key);
       mem.next = { first: pick.o, give: pick2.o.give, get: pick2.o.get, alone: 0, parts: pick2.parts };

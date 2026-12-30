@@ -274,6 +274,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     const seats = P.room.seats || [], host = P.room.hostSeat === me && me != null, aw = V.awards || {};
     const pcard = i => {
       const p = V.players[i], s = seats[i] || {}, bot = p.isBot || s.isBot, vp = i === me ? V.vpTotal : p.vp;
+      const secret = i === me && V.phase !== 'over' ? Math.max(0, vp - p.vp) : 0; // my victory point cards: the others don't see these points
       const hasA = k => aw[k] === i;
       const st = (ic, val, tip, cls = '') => `<span class="st ${cls}" title="${esc(tip)}">${ic}<b>${esc(val)}</b></span>`;
       const tg = p.tags || [], imp = tg.filter(g => IMP[g.icon]), prog = tg.find(g => g.icon === 'progress');
@@ -288,7 +289,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       const two = V.players.length > 4, cw = two ? 30 : 34, ch = two ? 42 : 46;
       const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(N('harbormaster'))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
       return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" role="group" aria-label="${esc(aria)}">
-        <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(N('vp'))}" aria-label="${esc(N('victoryPoint', 2))}: ${vp}">${uiIcon('trophy', 18)}<b>${vp}</b></span></div>
+        <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(secret ? L('The others see {n}. Your hidden cards add {what}.', { n: vp - secret, what: secret }) : N('vp'))}" aria-label="${esc(N('victoryPoint', 2))}: ${vp}">${uiIcon('trophy', 18)}<b>${vp - secret}</b>${secret ? `<i>+${secret}</i>` : ''}</span></div>
         <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${s.botFor ? `<span class="tt bot" title="${esc(L('{who} is away. A bot plays until they are back.', { who: p.name }))}">${L('Bot playing')}</span>` : ''}</div>
         <div class="pc-st"><span class="pcd${overLimit(p) ? ' risk' : ''}" title="${esc(overLimit(p) ? riskText(p) : L('Cards in hand'))}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
     };

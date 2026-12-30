@@ -561,3 +561,6 @@ body.in-game{overflow:hidden}
 .g-away{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(40,28,14,.35)}.g-away[hidden]{display:none}
 .g-away>div{display:flex;flex-direction:column;align-items:center;gap:16px;padding:26px 40px;text-align:center;color:#2e2820;background:var(--paper,#f4ecd8);border:3px solid #2e2820;border-radius:10px;box-shadow:0 10px 34px rgba(40,24,6,.55)}
 .g-away b{font-size:1.6rem}.g-away .btn{font-size:1.25rem;padding:10px 34px}
+
+/* Points only I know about, from my victory point cards: apart from the ones everyone sees. */
+.vpb i{margin-left:2px;padding:0 5px;font-style:normal;font-weight:800;font-size:.85em;line-height:1.35;color:#fff;background:#6b3fa0;border-radius:8px}

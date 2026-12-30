@@ -217,6 +217,7 @@
  "The host can start a rematch.": "Quien creó la sala puede empezar una revancha.",
  "Hide {bank} counts": "Ocultar cantidades del banco",
  "{n} cards: a 7 takes {what}": "{n} cartas: un 7 quita {what}",
+ "The others see {n}. Your hidden cards add {what}.": "Los demás ven {n}. Tus cartas ocultas suman {what}.",
  "(for everyone)": "(para todos)",
  "{who} stole this from you.": "{who} te ha robado esta carta.",
  "Show {bank} counts": "Mostrar cantidades del banco",
