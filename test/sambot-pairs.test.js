@@ -213,21 +213,21 @@ function serve(seed, { people = [1, 2, 3], think, mode, level = 10, opts = ON, t
 const never = () => 1e9, late = (q, id) => 2000 + ((q * 7 + id * 5) % 9) * 1000, backwards = (q, id) => 1500 + (id % 2) * 5000;
 const WAIT = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 {
-  for (const [mode, most, waits] of [[undefined, 4, 2], ['max', 5, 3]]) {
+  for (const [mode, most, waits] of [[undefined, 2, 1], ['max', 2, 1]]) {
     const r = serve(11, { think: never, mode });
     assert.deepEqual([r.offers, r.waits, r.open], [most, waits, 2], `${mode || 'level 10'}: offers and waits a turn`);
     assert.ok(r.longest <= WAIT + 4000, `one clock for both: ${r.longest} ms`);
     const f = serve(12, { think: never, mode, timer: 'fast' });
-    assert.deepEqual([f.offers, f.waits], [4, 2], 'fast timer: two waits');
+    assert.deepEqual([f.offers, f.waits], [2, 1], 'fast timer: the same');
   }
   ok('nobody answers: the limits, and one clock for two offers');
 }
 {
   let pairs = 0;
   for (const [k, think] of [late, backwards].entries()) for (const mode of MODES) for (const people of [[2], [1, 2, 3]]) {
-    const r = serve(20 + k, { think, mode, people }), top = mode ? 5 : 4;
+    const r = serve(20 + k, { think, mode, people }), top = 2;
     pairs += r.pairs;
-    assert.ok(r.offers <= top && r.waits <= (mode ? 3 : 2) && r.open <= 2);
+    assert.ok(r.offers <= top && r.waits <= 2 && r.open <= 2);
     assert.ok(r.longest <= WAIT + 6000, `${r.longest} ms`);
     serve(30 + k, { think, mode, people, restart: 0.1 });
   }
