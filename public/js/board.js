@@ -274,27 +274,32 @@ export function createBoard(container, { onClick, frame = false, gestures = true
 
   const colorOf = (v, p) => { const c = v.players?.[p]?.color; return /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888'; };
 
+  // A pale edge around every piece, outside its dark outline: an amber road on grain or a crimson house on brick would melt into the tile.
+  const HALO = '#fffaf0', halos = {};
+  const haloed = (key, art, w) => (halos[key] ||= `<g aria-hidden="true">${art.replace(/<ellipse[^>]*\/>/g, '').replace(/ (stroke|stroke-width|opacity|stroke-linejoin)="[^"]*"/g, '').replace(/fill="(?!none)[^"]*"/g, `fill="${HALO}"`)
+    .replace(/<(path|rect|polygon|circle)/g, `<$1 stroke="${HALO}" stroke-width="${w}" stroke-linejoin="round"`)}</g>`);
   function drawDynamic(v) {
     const B = v.board;
-    let r = '', s = '', b = '', pw = '';
+    let rh = '', r = '', s = '', b = '', pw = '';
     for (const [eid, p] of Object.entries(v.roads || {})) {
       const e = B.edges[eid]; if (!e) continue;
-      r += `<g transform="${tr(e.x, e.y, e.angle)}"><g transform="scale(1,1.45)">${Art.road(colorOf(v, p))}</g></g>`;
+      rh += `<rect transform="${tr(e.x, e.y, e.angle)}" x="-0.395" y="-0.115" width="0.79" height="0.23" rx="0.05" fill="${HALO}"/>`; // all under all roads
+      r += `<g transform="${tr(e.x, e.y, e.angle)}"><g transform="scale(1,1.6)">${Art.road(colorOf(v, p))}</g></g>`;
     }
     for (const [eid, sh] of Object.entries(v.ships || {})) {
       const e = B.edges[eid]; if (!e) continue;
-      s += `<g transform="${tr(e.x, e.y, 0, 1.3)}">${Art.piece('ship', colorOf(v, sh.p))}</g>`;
+      s += `<g transform="${tr(e.x, e.y, 0, 1.3)}">${haloed('ship', Art.piece('ship', '#888888'), 0.075)}${Art.piece('ship', colorOf(v, sh.p))}</g>`;
     }
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
       const c = colorOf(v, bd.p);
-      b += `<g transform="${tr(x.x, x.y, 0, 1.45)}">${Art.piece(bd.kind, c)}</g>`;
+      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}</g>`;
     }
     const mh = B.hexes[v.robber];
     if (mh) pw += `<g transform="${tr(mh.x - 0.5, mh.y + 0.05, 0, 2.1)}"><ellipse cx="0" cy="0.03" rx="0.17" ry="0.21" fill="#f4ead0" opacity=".55" stroke="#fff" stroke-width="0.02"/><g style="filter:drop-shadow(0 0 0.012px #fff)">${Art.piece('robber', '#3a3a3a')}</g></g>`;
     const ch = v.pirate != null ? B.hexes[v.pirate] : null;
     if (ch) pw += `<g transform="${tr(ch.x, ch.y, 0, 1.6)}">${Art.piece('pirate', '#222')}</g>`;
-    set(roadsG, r); set(shipsG, s); set(bldG, b); set(pawnsG, pw); set(marksG, drawPieces(v, 'marks')); set(underG, drawPieces(v, 'under')); set(modG, drawPieces(v, 'mods'));
+    set(roadsG, rh + r); set(shipsG, s); set(bldG, b); set(pawnsG, pw); set(marksG, drawPieces(v, 'marks')); set(underG, drawPieces(v, 'under')); set(modG, drawPieces(v, 'mods'));
 
     let g = '';
     if (v.dice) {

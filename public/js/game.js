@@ -57,7 +57,9 @@ const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
 // Module stats on player cards: improvement tracks become 5-step bars, progress cards a card back, the rest chips.
 const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
-export function mountGame(rootEl, { send, toast }) {
+const NUDGE_MS = 10e3, NUDGE_SHOWN_MS = 3e3;
+export function mountGame(rootEl, { send: post, toast }) {
+  const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-players"></div></aside>
@@ -118,6 +120,7 @@ export function mountGame(rootEl, { send, toast }) {
     if (pk.i >= pk.d.picks.length) { const a = { ...pk.d.action, ...pk.vals }; pk = null; pick = { key: '', sel: {} }; send(a); }
     render();
   }
+  const dropCounter = () => { if (counterFor != null) send({ type: 'holdTrade', id: counterFor, off: true }); }; // closed without sending it
   const cancelAll = () => { pk = null; mode = null; esel = null; pick = { key: '', sel: {} }; };
 
   // ---------- board context ----------
@@ -338,6 +341,37 @@ export function mountGame(rootEl, { send, toast }) {
     if (V.ui && V.ui.prompt) return V.ui.prompt.text ? say(V.ui.prompt.text) : ph;
     return forMe ? L('Your turn') : L('{who}\u2019s turn', { who });
   }
+  // ---------- "Your turn", large, for a player who has not noticed ----------
+  // Shown once a turn, after 10 seconds without a click, a key or a scroll, and only if they have done nothing in it yet.
+  // It waits until the page is in view, and goes after 3 seconds or at a click anywhere (which does nothing else).
+  let nudgeKey = null, nudged = null, nudgeAt = 0, nudgeTimer = null, nudgeEl = null;
+  function hideNudge() { if (nudgeEl) { clearTimeout(nudgeEl.timer); nudgeEl.remove(); nudgeEl = null; } }
+  function armNudge() { // after every change: a new moment of mine starts the wait
+    const mine = me != null && V.phase !== 'over' && !V.players[me]?.isBot && (myTurn() || !!(V.phase === 'discard' && V.pending?.need?.[me]) || builder() === me);
+    const key = mine ? [V.turn, V.current, V.paired ? 'paired' : '', V.phase === 'discard' || V.phase === 'window' ? V.phase : ''].join(' ') : null;
+    if (key === nudgeKey) return;
+    nudgeKey = key; hideNudge(); clearTimeout(nudgeTimer);
+    if (key != null) { nudgeAt = Date.now() + NUDGE_MS; waitNudge(); }
+  }
+  function waitNudge() {
+    nudgeTimer = setTimeout(() => {
+      if (!alive() || rootEl.hidden || nudgeKey == null || nudged === nudgeKey) return;
+      if (document.hidden || Date.now() < nudgeAt) return waitNudge();
+      nudged = nudgeKey; showNudge();
+    }, Math.max(300, nudgeAt - Date.now()));
+    nudgeTimer.unref?.(); // Node (the tests) need not wait for it
+  }
+  function showNudge() {
+    const more = V.paired ? `<span>${esc(waitText(true))}</span><small>${esc(L('Paired turn: {bank} and {harbor} trades only.'))}</small>` : V.phase === 'main' ? '' : `<span>${esc(waitText(true))}</span>`;
+    nudgeEl = document.createElement('div'); nudgeEl.className = 'g-nudge'; nudgeEl.setAttribute('aria-hidden', 'true'); // the status line says it to screen readers
+    nudgeEl.innerHTML = `<div class="g-nudge-b"><b>${esc(L('Your turn'))}</b>${more}</div>`;
+    nudgeEl.addEventListener('click', e => { e.stopPropagation(); hideNudge(); });
+    rootEl.appendChild(nudgeEl);
+    nudgeEl.timer = setTimeout(hideNudge, NUDGE_SHOWN_MS); nudgeEl.timer.unref?.();
+  }
+  const touched = e => { if (!alive()) return ['pointerdown', 'keydown', 'wheel'].forEach(t => document.removeEventListener(t, touched)); nudgeAt = Date.now() + NUDGE_MS; if (e.type === 'keydown') hideNudge(); };
+  for (const t of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(t, touched, { passive: true });
+
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastDice = null, tumbling = false;
   const evFace = f => {
@@ -734,7 +768,7 @@ export function mountGame(rootEl, { send, toast }) {
       case 'skip': return send({ type: 'skip' });
       case 'wdone': mode = null; return send({ type: 'windowDone' });
       case 'trade': tradeOpen = true; return keep();
-      case 'tclose': tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; return keep();
+      case 'tclose': dropCounter(); tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; return keep();
       case 'hsel': {
         const hs = handSel(); if (!hs) return;
         const left = (hand()[d] || 0) - (hs.sel[d] || 0);
@@ -755,7 +789,7 @@ export function mountGame(rootEl, { send, toast }) {
       case 'counter': { // open the trade panel with the offer turned around, ready to edit
         const tr = openOffers().find(x => x.id === tid) || V.trade; if (!tr) return;
         const hd = hand();
-        counterFor = tr.id; tradeOpen = true;
+        counterFor = tr.id; tradeOpen = true; send({ type: 'holdTrade', id: tr.id }); // more time to write it
         pt = { give: Object.fromEntries(Object.entries(tr.get).map(([r, n]) => [r, Math.min(n, hd[r] || 0)])), get: { ...tr.give } };
         keep(); el.float.querySelector('.trade')?.scrollIntoView({ block: 'nearest' }); return; // small screens: bring the form into view
       }
@@ -782,7 +816,7 @@ export function mountGame(rootEl, { send, toast }) {
   document.addEventListener('keydown', function onKey(e) {
     if (!alive()) return document.removeEventListener('keydown', onKey);
     if (!rootEl.isConnected || e.key !== 'Escape') return;
-    if (popK != null) popK = null; else if (drawerOpen()) setDrawer(false); else if (tradeOpen) { tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
+    if (popK != null) popK = null; else if (drawerOpen()) setDrawer(false); else if (tradeOpen) { dropCounter(); tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
     if (V) render();
   });
 
@@ -801,7 +835,7 @@ export function mountGame(rootEl, { send, toast }) {
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
-    renderStatus(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
+    renderStatus(); armNudge(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
     board.render(V, ctx().hl);
     back();
   }

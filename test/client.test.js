@@ -154,5 +154,33 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.equal(view(), panned);
   ok('drag ends when the button is up');
 }
+{ // a player who does nothing for 10 seconds is told once, large, that it is their turn; a paired turn says so
+  const { mock } = await import('node:test');
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const run = (s, me) => {
+    let shown = null, times = 0;
+    const u = screen(s, me), add = u.root.appendChild;
+    u.root.appendChild = (e) => { if (e.className === 'g-nudge') { shown = e; times++; e.remove = () => { shown = null; }; } return add.call(u.root, e); };
+    return { ...u, get shown() { return shown; }, get times() { return times; }, wait: (sec) => { for (let i = 0; i < sec * 2; i++) mock.timers.tick(500); } };
+  };
+  const s = game(); s.turn = 5;
+  let u = run(s);
+  u.wait(9); assert.equal(u.shown, null, 'not yet');
+  document.fire('pointerdown', { type: 'pointerdown' });
+  u.wait(9); assert.equal(u.shown, null, 'a click starts the wait again');
+  u.wait(2); assert.match(u.shown.innerHTML, /Your turn/);
+  u.wait(3); assert.equal(u.shown, null, 'gone after 3 seconds');
+  u.wait(30); u.update(); u.wait(30); assert.equal(u.times, 1, 'once a turn');
+  u = run(s); u.wait(11); u.shown.fire('click', { stopPropagation() {} }); assert.equal(u.shown, null, 'gone at a click');
+  assert.equal(u.sent.length, 0, 'that click does nothing else');
+  u = run(s); u.click({ a: 'roll' }); u.wait(30); assert.equal(u.times, 0, 'not after a move of mine');
+  u = run(s, (s.current + 1) % 3); u.wait(30); assert.equal(u.times, 0, 'not for the others');
+  document.hidden = true; u = run(s); u.wait(30); assert.equal(u.times, 0); document.hidden = false; u.wait(1); assert.equal(u.times, 1, 'it waits until the page is in view');
+  const from = s.current; s.phase = 'main'; s.pairedFrom = from; s.current = (from + 1) % 3;
+  u = run(s); u.wait(11); assert.match(u.shown.innerHTML, /Paired turn/); u.wait(4);
+  s.pairedFrom = null; s.turn++; u.update(); u.wait(11); assert.equal(u.times, 2, 'my own turn after it is told again');
+  mock.timers.reset();
+  ok('your turn, large, after 10 idle seconds');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

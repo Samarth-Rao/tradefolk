@@ -25,7 +25,7 @@ const engineDir = path.resolve(ROOT, ENGINE);
 const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
 const { createRanked } = await import('./ranked/index.js');
 const { decisionKey, timeLimit, deadline } = await import(path.join(engineDir, 'timers.js'));
-const { tradeTick, holdCancel } = await import(path.join(engineDir, 'trade-clock.js'));
+const { tradeTick, holdCancel, holdConfirm } = await import(path.join(engineDir, 'trade-clock.js'));
 const botFile = ['bot-classic.js', 'bot.js'].map((f) => path.join(engineDir, f)).find((f) => fs.existsSync(f)); // without SamBot, which has a thread of its own (server/bots.js)
 const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT, isSam = () => false } = await import(botFile);
 const bots = createBots({ botStart, think, isSam });
@@ -305,6 +305,7 @@ function botPlays(room, bs, p, a) {
   try {
     if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
     if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
+    if (a && a.type === 'confirmTrade' && holdConfirm(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot)) return; // someone is reading it or writing a counteroffer
     let r = a ? ranked.apply(room, p, a, applyAction) : null;
     if (!r || r.error) {
       if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));

@@ -4,7 +4,7 @@ import { botStart, DEFAULT_BOT, isSam, samReady } from '/shared/bot-classic.js';
 import { think } from '/shared/think.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
 import { decisionKey, timeLimit, deadline } from '/shared/timers.js';
-import { tradeTick, holdCancel, secondOffer } from '/shared/trade-clock.js';
+import { tradeTick, holdCancel, holdConfirm, secondOffer } from '/shared/trade-clock.js';
 import { mountGame } from './game.js';
 
 const KEY = 'hx_practice';
@@ -83,7 +83,8 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   function play(p, a, ask) {
     let r = { error: 'none' };
     try {
-      const held = a && a.type === 'cancelTrade' && !a.now && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null); // answers can still change (now: a deal just made this offer useless)
+      const held = a && a.type === 'cancelTrade' && !a.now && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null) // answers can still change (now: a deal just made this offer useless)
+        || a && a.type === 'confirmTrade' && holdConfirm(tclock, s, p); // I am reading it or writing a counteroffer
       if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
       if (a) r = applyAction(s, p, a);
       secondOffer(a, r, () => ask().act, (b) => applyAction(s, p, b));

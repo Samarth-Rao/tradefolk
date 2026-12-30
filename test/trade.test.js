@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig, viewFor } from '../shared/engine.js';
 import { OFFER_CAP, OPEN_OFFER_CAP } from '../shared/constants.js';
-import { tradeTick, holdCancel, tradeWindow, TRADE_ANSWER_MS, TRADE_GRACE_MS } from '../shared/trade-clock.js';
+import { tradeTick, holdCancel, tradeWindow, holdConfirm, TRADE_ANSWER_MS, TRADE_GRACE_MS, TRADE_COUNTER_MS, TRADE_LOOK_MS } from '../shared/trade-clock.js';
 import { t } from '../shared/names.js';
 import { mulberry } from './helpers.js';
 
@@ -58,6 +58,33 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   for (let i = 0; i < OFFER_CAP; i++) { act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }); act(s, me, { type: 'cancelTrade' }); }
   assert.ok(applyAction(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }).error, `offer ${OFFER_CAP + 1} refused`);
   ok(`at most ${OFFER_CAP} offers a turn`);
+}
+
+{ // writing a counteroffer gives time to finish it, and bots wait for it
+  const s = mainPhase(), me = s.current, o = (me + 1) % 4, q = (me + 2) % 4, r = (me + 3) % 4, clock = {}, t = 1000, bots = (i) => i !== o;
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
+  tradeTick(clock, s, t);
+  act(s, q, { type: 'respondTrade', accept: true }); act(s, r, { type: 'respondTrade', accept: false });
+  assert.equal(holdConfirm(clock, s, me, t + TRADE_LOOK_MS - 1, bots), true, 'people get a moment to read the offer');
+  assert.equal(holdConfirm(clock, s, me, t + TRADE_LOOK_MS, bots), false, 'and no more than that');
+  assert.equal(holdConfirm(clock, s, me, t, () => true), false, 'nothing to wait for among bots');
+  assert.ok(applyAction(s, me, { type: 'holdTrade' }).error, 'not for the one who offers');
+  act(s, o, { type: 'holdTrade', id: s.trade.id });
+  const h = t + TRADE_ANSWER_MS - 100, end = h + TRADE_COUNTER_MS;
+  assert.deepEqual(tradeTick(clock, s, h), []);
+  assert.deepEqual(tradeTick(clock, s, t + TRADE_ANSWER_MS + 5), [], 'not declined at the usual time');
+  assert.equal(tradeWindow(clock, s, h).left, TRADE_COUNTER_MS);
+  assert.equal(holdConfirm(clock, s, me, end - 1, bots), true, 'a bot does not close the deal meanwhile');
+  act(s, o, { type: 'holdTrade', off: true }); act(s, o, { type: 'holdTrade' });
+  assert.deepEqual(tradeTick(clock, s, end - 1), []);
+  assert.equal(tradeTick(clock, s, end).length, 1, 'starting again gives no more time');
+  act(s, o, { type: 'counterTrade', give: { stone: 1 }, get: { wood: 2 } });
+  assert.equal(holdConfirm(clock, s, me, h, bots), false); assert.ok(!s.trade.holds[o]);
+  act(s, o, { type: 'respondTrade', accept: false }); act(s, o, { type: 'holdTrade' });
+  assert.equal(s.trade.responses[o], undefined, 'countering after a no takes the no back');
+  act(s, o, { type: 'holdTrade', off: true });
+  assert.equal(tradeTick(clock, s, end).length, 1, 'given up: declined as usual');
+  ok('time to write a counteroffer');
 }
 
 { // trade clock

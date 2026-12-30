@@ -754,6 +754,15 @@ function dispatch(s, p, a) {
       if (a.accept && !hasCards(pl.hand, tr.get)) return err('You do not have what they want');
       tr.responses[p] = a.accept ? 'accept' : 'decline'; // answers can change while the offer is up
       if (tr.counters) delete tr.counters[p];
+      if (tr.holds) delete tr.holds[p];
+      return OK;
+    }
+    case 'holdTrade': { // writing a counteroffer: the clock (trade-clock.js) gives this player longer; a.off: given up
+      const tr = pickTrade(s, p, a.id);
+      if (!tr || tr.from === p || s.phase !== 'main') return err('No offer to answer');
+      if (a.off) { if (tr.holds) delete tr.holds[p]; return OK; }
+      if (tr.responses[p] === 'decline') delete tr.responses[p];
+      if (!tr.responses[p]) (tr.holds ||= {})[p] = true;
       return OK;
     }
     case 'counterTrade': { // a.give / a.get in the counterer's own terms; a.id as for respondTrade
@@ -765,6 +774,7 @@ function dispatch(s, p, a) {
       if (!hasCards(pl.hand, g)) return err('You do not have those');
       (tr.counters ||= {})[p] = { give: { ...get }, get: { ...g } }; // stored in the offerer's terms, like tr.give / tr.get
       tr.responses[p] = 'counter';
+      if (tr.holds) delete tr.holds[p];
       return OK;
     }
     case 'confirmTrade': { // a.id names the offer; without it, the offerer's oldest

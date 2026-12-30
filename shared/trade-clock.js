@@ -6,9 +6,13 @@
 // declined, the offer stays up TRADE_GRACE_MS longer (so a decline can still become an accept), then
 // it is withdrawn. If anyone accepted or countered, the offer stays until the player who made it picks
 // a partner or cancels.
+// A player who starts a counteroffer (holdTrade) gets TRADE_COUNTER_MS from then to finish it. Bots don't close
+// a deal while someone writes one, nor before people had TRADE_LOOK_MS to look at the offer.
 
 export const TRADE_ANSWER_MS = 10000;
 export const TRADE_GRACE_MS = 3000;
+export const TRADE_COUNTER_MS = 30000;
+export const TRADE_LOOK_MS = 6000;
 
 const answered = (r) => r === 'accept' || r === 'counter';
 
@@ -23,6 +27,8 @@ function sync(clock, s, now) {
   for (const id of Object.keys(seen)) if (!live.has(id)) delete seen[id];
   return list.map((tr) => {
     const c = seen[tr.id] || (seen[tr.id] = { opened: now, doneAt: null });
+    const held = c.held || (c.held = {}); // when each began a counteroffer: once per offer, so stopping and starting gives no more time
+    for (const i in tr.holds || {}) held[i] ??= now;
     const others = s.players.map((_, i) => i).filter((i) => i !== tr.from);
     const pending = others.filter((i) => !tr.responses[i]);
     const yes = others.some((i) => answered(tr.responses[i]));
@@ -31,13 +37,15 @@ function sync(clock, s, now) {
     return { tr, c, pending, yes };
   });
 }
+const due = (st, i) => (st.tr.holds?.[i] ? Math.max(st.c.held[i] + TRADE_COUNTER_MS, st.c.opened + TRADE_ANSWER_MS) : st.c.opened + TRADE_ANSWER_MS);
 const pick = (sts, id, p) => (id != null ? sts.find((x) => x.tr.id === id) : sts.find((x) => p == null || x.tr.from === p)) || null;
 
 /** The moves the clock makes now: [[seat, action], ...]. clock is a plain object kept per game. */
 export function tradeTick(clock, s, now = Date.now()) {
   const out = [];
-  for (const { tr, c, pending, yes } of sync(clock, s, now)) {
-    if (pending.length) { if (now - c.opened >= TRADE_ANSWER_MS) for (const i of pending) out.push([i, { type: 'respondTrade', accept: false, id: tr.id }]); }
+  for (const st of sync(clock, s, now)) {
+    const { tr, c, pending, yes } = st;
+    if (pending.length) { for (const i of pending) if (now >= due(st, i)) out.push([i, { type: 'respondTrade', accept: false, id: tr.id }]); }
     else if (!yes && now - c.doneAt >= TRADE_GRACE_MS) out.push([tr.from, { type: 'cancelTrade', id: tr.id }]);
   }
   return out;
@@ -56,6 +64,11 @@ export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.pla
   return people && now - st.c.doneAt < TRADE_GRACE_MS;
 }
 
+/** True when a bot closing a deal should wait: a person is writing a counteroffer to one of its offers, or has hardly had time to read them. */
+export function holdConfirm(clock, s, p, now = Date.now(), isBot = (i) => !!s.players[i]?.isBot) {
+  return sync(clock, s, now).some((st) => st.tr.from === p && st.pending.some((i) => !isBot(i) && (st.tr.holds?.[i] ? now < due(st, i) : now - st.c.opened < TRADE_LOOK_MS)));
+}
+
 /** A bot's second offer, made in the same step as its first: bots at the table answer the first within a
  *  moment, so on the next step it would come too late. ask() is the bot's next move, apply(action) makes it.
  *  Asks once, and only after an offer that went through; any other move is dropped (the bot is asked again
@@ -69,7 +82,10 @@ export function secondOffer(a, r, ask, apply) {
 export function tradeWindow(clock, s, now = Date.now(), id = null) {
   const st = pick(sync(clock, s, now), id, null);
   if (!st) return null;
-  if (st.pending.length) return { kind: 'answer', left: Math.max(0, TRADE_ANSWER_MS - (now - st.c.opened)), total: TRADE_ANSWER_MS };
+  if (st.pending.length) { // the longest anyone still has
+    const last = st.pending.reduce((a, b) => (due(st, b) > due(st, a) ? b : a)), end = due(st, last);
+    return { kind: 'answer', left: Math.max(0, end - now), total: end - st.c.opened > TRADE_ANSWER_MS ? TRADE_COUNTER_MS : TRADE_ANSWER_MS };
+  }
   if (!st.yes) return { kind: 'grace', left: Math.max(0, TRADE_GRACE_MS - (now - st.c.doneAt)), total: TRADE_GRACE_MS };
   return { kind: 'pick', left: null, total: null };
 }
