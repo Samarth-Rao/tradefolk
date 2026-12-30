@@ -182,5 +182,27 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   mock.timers.reset();
   ok('your turn, large, after 10 idle seconds');
 }
+{ // the cards I got and the cards others play are shown large, once
+  const s = game(), me = (s.current + 1) % 3, u = screen(s, me), wrap = u.root.querySelector('.g-board').parentNode || u.root, shown = [], add = wrap.appendChild;
+  wrap.appendChild = (e) => { shown.push(e); return add.call(wrap, e); };
+  const of = (c) => shown.filter((e) => e.className === c);
+  u.update(); assert.equal(shown.length, 0, 'nothing new');
+  s.players[me].hand.wood += 2; s.players[me].hand.stone += 1; u.update(); u.update();
+  assert.equal(of('g-gain').length, 1); assert.match(of('g-gain')[0].innerHTML, /\+2[\s\S]*\+1/); assert.match(of('g-gain')[0].attrs['aria-label'], /You get: 2 .*, 1 /);
+  s.players[me].hand.wood -= 1; u.update(); assert.equal(of('g-gain').length, 1, 'cards I pay are not announced');
+  s.turn = 5; s.players[s.current].dev = [{ type: 'roadBuilding', turn: 1 }]; s.phase = 'main';
+  assert.ok(!applyAction(s, s.current, { type: 'playDev', card: 'roadBuilding' }).error); u.update(); u.update();
+  assert.equal(of('g-played').length, 1, 'told once'); assert.match(of('g-played')[0].innerHTML.replace(/<[^>]*>/g, ''), /plays Road Building\./, 'the card by its name');
+  assert.match(u.html('.g-tabbody').replace(/<[^>]*>/g, ''), /plays Road Building\./, 'in the log too');
+  ok('cards I got, and cards others play');
+}
+{ // a yes to my offer comes with a Trade button, since nothing changes hands until I press it
+  const s = game(), me = s.current, o = (me + 1) % 3; s.phase = 'main'; s.players.forEach((p) => { for (const r in p.hand) p.hand[r] = 2; });
+  assert.ok(!applyAction(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }).error);
+  const u = screen(s, me); u.update(); assert.doesNotMatch(u.html('.g-float'), /class="go"/);
+  assert.ok(!applyAction(s, o, { type: 'respondTrade', accept: true, id: s.trades?.[0]?.id }).error); u.update();
+  assert.equal(u.html('.g-float').match(/class="go"/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
+  ok('a yes shows how to make the deal');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

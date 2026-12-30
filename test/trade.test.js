@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig, viewFor } from '../shared/engine.js';
 import { OFFER_CAP, OPEN_OFFER_CAP } from '../shared/constants.js';
-import { tradeTick, holdCancel, tradeWindow, holdConfirm, TRADE_ANSWER_MS, TRADE_GRACE_MS, TRADE_COUNTER_MS, TRADE_LOOK_MS } from '../shared/trade-clock.js';
+import { tradeTick, holdCancel, tradeWindow, holdConfirm, TRADE_ANSWER_MS, TRADE_GRACE_MS, TRADE_COUNTER_MS } from '../shared/trade-clock.js';
 import { t } from '../shared/names.js';
 import { mulberry } from './helpers.js';
 
@@ -65,9 +65,12 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } });
   tradeTick(clock, s, t);
   act(s, q, { type: 'respondTrade', accept: true }); act(s, r, { type: 'respondTrade', accept: false });
-  assert.equal(holdConfirm(clock, s, me, t + TRADE_LOOK_MS - 1, bots), true, 'people get a moment to read the offer');
-  assert.equal(holdConfirm(clock, s, me, t + TRADE_LOOK_MS, bots), false, 'and no more than that');
+  assert.equal(holdConfirm(clock, s, me, t + TRADE_ANSWER_MS - 1, bots), true, 'people get their full time, though a bot said yes');
+  assert.equal(holdConfirm(clock, s, me, t + TRADE_ANSWER_MS, bots), false, 'and no more than that');
   assert.equal(holdConfirm(clock, s, me, t, () => true), false, 'nothing to wait for among bots');
+  assert.equal(holdCancel(clock, s, me, t, bots), true, 'nor is the offer taken back');
+  assert.equal(holdCancel(clock, s, me, t, bots, null, true), true, 'not even when the bot sees no use in it');
+  { const c = structuredClone(s); c.players[me].hand.wood++; assert.equal(holdCancel(structuredClone(clock), c, me, t, bots, null, true), false, 'unless another deal changed its cards'); }
   assert.ok(applyAction(s, me, { type: 'holdTrade' }).error, 'not for the one who offers');
   act(s, o, { type: 'holdTrade', id: s.trade.id });
   const h = t + TRADE_ANSWER_MS - 100, end = h + TRADE_COUNTER_MS;
@@ -87,6 +90,16 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   ok('time to write a counteroffer');
 }
 
+{ // no cards in hand: no at once; one card can still counter
+  const s = mainPhase(), me = s.current, o = (me + 1) % 4, q = (me + 2) % 4, clock = {};
+  for (const r in s.players[o].hand) s.players[o].hand[r] = 0;
+  for (const r in s.players[q].hand) s.players[q].hand[r] = r === 'wool' ? 1 : 0;
+  act(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 2 } });
+  const now = tradeTick(clock, s, 1000);
+  assert.deepEqual(now.map(([p, a]) => [p, a.accept]), [[o, false]]);
+  for (const v of [viewFor(s, me), viewFor(s, q)]) assert.equal(tradeWindow({}, v, 1000).kind, 'answer', 'a view, without the others\u2019 cards, works too');
+  ok('an empty hand declines at once');
+}
 { // trade clock
   const s = mainPhase(), me = s.current, o = (me + 1) % 4;
   const clock = {}; let t = 1000;

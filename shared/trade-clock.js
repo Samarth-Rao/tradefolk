@@ -6,13 +6,12 @@
 // declined, the offer stays up TRADE_GRACE_MS longer (so a decline can still become an accept), then
 // it is withdrawn. If anyone accepted or countered, the offer stays until the player who made it picks
 // a partner or cancels.
-// A player who starts a counteroffer (holdTrade) gets TRADE_COUNTER_MS from then to finish it. Bots don't close
-// a deal while someone writes one, nor before people had TRADE_LOOK_MS to look at the offer.
+// A player who starts a counteroffer (holdTrade) gets TRADE_COUNTER_MS from then to finish it. A bot's offer
+// stays up until every person has answered or run out of time, even when another bot has said yes.
 
 export const TRADE_ANSWER_MS = 10000;
 export const TRADE_GRACE_MS = 3000;
 export const TRADE_COUNTER_MS = 30000;
-export const TRADE_LOOK_MS = 6000;
 
 const answered = (r) => r === 'accept' || r === 'counter';
 
@@ -26,7 +25,7 @@ function sync(clock, s, now) {
   const live = new Set(list.map((tr) => String(tr.id)));
   for (const id of Object.keys(seen)) if (!live.has(id)) delete seen[id];
   return list.map((tr) => {
-    const c = seen[tr.id] || (seen[tr.id] = { opened: now, doneAt: null });
+    const c = seen[tr.id] || (seen[tr.id] = { opened: now, doneAt: null, hand: JSON.stringify(s.players[tr.from]?.hand) });
     const held = c.held || (c.held = {}); // when each began a counteroffer: once per offer, so stopping and starting gives no more time
     for (const i in tr.holds || {}) held[i] ??= now;
     const others = s.players.map((_, i) => i).filter((i) => i !== tr.from);
@@ -34,10 +33,11 @@ function sync(clock, s, now) {
     const yes = others.some((i) => answered(tr.responses[i]));
     if (pending.length || yes) c.doneAt = null;
     else if (c.doneAt == null) c.doneAt = now;
-    return { tr, c, pending, yes };
+    return { tr, c, pending, yes, empty: (i) => (s.players[i].handCount ?? Object.values(s.players[i].hand).reduce((x, n) => x + n, 0)) === 0 };
   });
 }
-const due = (st, i) => (st.tr.holds?.[i] ? Math.max(st.c.held[i] + TRADE_COUNTER_MS, st.c.opened + TRADE_ANSWER_MS) : st.c.opened + TRADE_ANSWER_MS);
+// Without a card in hand (everyone can see that) there is nothing to accept or counter with: no at once.
+const due = (st, i) => (st.empty(i) ? st.c.opened : st.tr.holds?.[i] ? Math.max(st.c.held[i] + TRADE_COUNTER_MS, st.c.opened + TRADE_ANSWER_MS) : st.c.opened + TRADE_ANSWER_MS);
 const pick = (sts, id, p) => (id != null ? sts.find((x) => x.tr.id === id) : sts.find((x) => p == null || x.tr.from === p)) || null;
 
 /** The moves the clock makes now: [[seat, action], ...]. clock is a plain object kept per game. */
@@ -53,10 +53,15 @@ export function tradeTick(clock, s, now = Date.now()) {
 
 /** True when a bot withdrawing its own offer should wait: nobody has said yes, but answers can still change.
  *  isBot(seat) says who is a bot (the server passes its seats; the default reads the game's players).
- *  id names the offer; without it, the bot's oldest. */
-export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.players[i]?.isBot, id = null) {
+ *  id names the offer; without it, the bot's oldest.
+ *  useless: the bot says there is nothing left to wait for. That only counts once its cards have changed since it
+ *  offered (it made another deal): an offer is not taken back under the eyes of people still reading it. */
+export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.players[i]?.isBot, id = null, useless = false) {
   const st = pick(sync(clock, s, now), id, p);
-  if (!st || st.tr.from !== p || st.yes) return false;
+  if (!st || st.tr.from !== p) return false;
+  if (useless && st.c.hand !== JSON.stringify(s.players[p]?.hand)) return false;
+  if (st.pending.some((i) => !isBot(i))) return true;
+  if (st.yes) return false;
   if (st.pending.length) return true;
   // The grace period lets a person turn a decline into an accept. Bots never change an answer,
   // so when everyone else is a bot there is nothing to wait for.
@@ -64,9 +69,9 @@ export function holdCancel(clock, s, p, now = Date.now(), isBot = (i) => !!s.pla
   return people && now - st.c.doneAt < TRADE_GRACE_MS;
 }
 
-/** True when a bot closing a deal should wait: a person is writing a counteroffer to one of its offers, or has hardly had time to read them. */
+/** True when a bot closing a deal should wait: a person can still answer one of its offers. */
 export function holdConfirm(clock, s, p, now = Date.now(), isBot = (i) => !!s.players[i]?.isBot) {
-  return sync(clock, s, now).some((st) => st.tr.from === p && st.pending.some((i) => !isBot(i) && (st.tr.holds?.[i] ? now < due(st, i) : now - st.c.opened < TRADE_LOOK_MS)));
+  return sync(clock, s, now).some((st) => st.tr.from === p && st.pending.some((i) => !isBot(i) && now < due(st, i)));
 }
 
 /** A bot's second offer, made in the same step as its first: bots at the table answer the first within a

@@ -1,4 +1,5 @@
-// A bot's second offer comes in the same step as its first, and a withdrawal marked `now` is not held back.
+// A bot's second offer comes in the same step as its first, and neither is taken back while a person can still answer,
+// not even by a withdrawal marked `now` (its cards have not changed: see holdCancel in shared/trade-clock.js).
 // Runs the real server and the real practice mode with a scripted bot in place of shared/bot.js.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGame, applyAction, whoMustAct, fallbackAction, viewFor } from '../shared/engine.js';
 import { botAction, resetBot } from '../shared/bot.js';
 import { SAM_LEVELS } from '../shared/sambot/index.js';
-import { secondOffer } from '../shared/trade-clock.js';
+import { secondOffer, TRADE_ANSWER_MS } from '../shared/trade-clock.js';
 import { mulberry } from './helpers.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -34,7 +35,7 @@ const until = async (f, what, ms = 60000) => { const end = Date.now() + ms; for 
   ok('one follow-up question, offers only');
 }
 
-// The scripted bot. Seat 1 offers two deals, then withdraws the first: held while an answer is due, unless now.
+// The scripted bot. Seat 1 offers two deals, then keeps trying to withdraw the first, soon marked now: held while an answer is due.
 // It leaves its calls in globalThis.__calls. Every other move is the engine's default one.
 fs.writeFileSync(path.join(tmp, 'bot.js'), `
 import { fallbackAction, tradesOf } from '${url('shared/engine.js')}';
@@ -81,14 +82,13 @@ function check(seen, where) {
       const { view: v } = await (await fetch(`${B}/api/rooms/${room.roomId}/state?token=${room.token}`)).json();
       seen.push(v);
       if (!shownAt && v.trades?.length) shownAt = Date.now();
-      if (shownAt) return v.trades.length === 1;
-      if (whoMustAct(v).includes(0)) { const a = fallbackAction(v, 0); if (a) await act(a); }
+      if (shownAt) return (v.trades?.length || 0) < 2;
+      if (whoMustAct(v).includes(0)) { v.players[0].hand = v.hand; const a = fallbackAction(v, 0); if (a) await act(a); }
       return false;
     }, 'server: the withdrawal');
     check(seen.map((v) => ({ trades: v.trades || [] })), 'server');
-    assert.equal(seen.at(-1).trades[0].responses[0], undefined, 'server: withdrawn while my answer was still due');
-    assert.ok(Date.now() - shownAt > 1400, 'server: withdrawals without now were held first');
-    ok('server: two offers in one step; a withdrawal marked now goes through');
+    assert.ok(Date.now() - shownAt > TRADE_ANSWER_MS - 1000, 'server: both offers stayed for my full time to answer');
+    ok('server: two offers in one step; both stay while I can answer');
   } finally { proc.kill('SIGKILL'); }
 }
 
@@ -105,15 +105,14 @@ function check(seen, where) {
     v = structuredClone(v); seen.push(v);
     const c = v.trades?.length || 0;
     if (c && !shownAt) shownAt = Date.now();
-    if (shownAt) { if (c === 1) done = Date.now(); return; }
+    if (shownAt) { if (c < 2) done = Date.now(); return; }
     if (whoMustAct(v).includes(0)) setTimeout(() => { const a = fallbackAction(window.__hx, 0); if (a) root.api.send(a); }, 0);
   } };
   const game = startPractice(root, { name: 'Me', bots: 2, config: {}, toast: (m) => assert.fail(m) });
   try { await until(() => done, 'practice: the withdrawal'); } finally { game.stop(); }
   check(seen.map((v) => ({ trades: v.trades || [] })), 'practice');
-  assert.equal(seen.at(-1).trades[0].responses[0], undefined, 'practice: withdrawn while my answer was still due');
-  assert.ok(done - shownAt > 900, 'practice: withdrawals without now were held first');
-  ok('practice: two offers in one step; a withdrawal marked now goes through');
+  assert.ok(done - shownAt > TRADE_ANSWER_MS - 1000, 'practice: both offers stayed for my full time to answer');
+  ok('practice: two offers in one step; both stay while I can answer');
 }
 
 if (SAM_LEVELS.length) { // the real SamBot plays the same game whether or not it gets the extra question

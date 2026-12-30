@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
+import { createGameLog } from './server/game-log.js';
 import { clientIp, fromEdge, aroundEdge, share, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
@@ -121,10 +122,11 @@ function timeout(r) {
   for (const p of whoMustAct(g)) {
     if (r.seats[p]?.isBot && late < 30000) continue;
     const fb = fallbackAction(g, p);
-    if (fb && !ranked.apply(r, p, fb, applyAction, { auto: !r.seats[p]?.isBot }).error) acted = true;
+    if (fb && !ranked.apply(r, p, fb, gameLog.wrap(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
   if (acted) broadcast(r, true);
 }
+const gameLog = createGameLog({ file: path.join(DATA_DIR, 'ranked', 'moves.jsonl') }); // in ranked/ with the other records: the database and the backup keep it
 // Trade offers: silent players are declined after a few seconds; an offer nobody wants is withdrawn
 // after a short grace period (shared/trade-clock.js).
 const tradeClocks = new Map();
@@ -132,7 +134,7 @@ const tradeClock = (room) => { let c = tradeClocks.get(room.id); if (!c) tradeCl
 function tradeStep(r) {
   let acted = false;
   for (const [p, a] of tradeTick(tradeClock(r), r.game)) {
-    if (!ranked.apply(r, p, a, applyAction, { auto: !r.seats[p]?.isBot }).error) acted = true;
+    if (!ranked.apply(r, p, a, gameLog.wrap(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
   if (acted) broadcast(r, true);
 }
@@ -290,7 +292,7 @@ function kickBots(room) {
         const r = botPlays(room, bs, p, a);
         // A bot's second offer comes in the same step: the others answer the first within a moment, so on the next step it would be too late.
         if (a?.type !== 'offerTrade' || !r || r.error) { bs.pending = false; if (r) broadcast(room, true); return; }
-        askBot(room, p, (b) => { bs.pending = false; if (b?.type === 'offerTrade') try { ranked.apply(room, p, b, applyAction); } catch (e) { console.error('second offer', e); } broadcast(room, true); }, () => { bs.pending = false; if (rooms.get(room.id) === room) broadcast(room, true); });
+        askBot(room, p, (b) => { bs.pending = false; if (b?.type === 'offerTrade') try { ranked.apply(room, p, b, gameLog.wrap(room, applyAction)); } catch (e) { console.error('second offer', e); } broadcast(room, true); }, () => { bs.pending = false; if (rooms.get(room.id) === room) broadcast(room, true); });
       }, again);
     } catch (e) { bs.pending = false; bs.fails++; console.error('bot step', e); }
   }, 700);
@@ -304,13 +306,13 @@ function askBot(room, p, then, gone) {
 function botPlays(room, bs, p, a) {
   try {
     if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
-    if (a && a.type === 'cancelTrade' && !a.now && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null)) return; // answers can still change (now: a deal just made this offer useless)
+    if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null, !!a.now)) return; // people can still answer
     if (a && a.type === 'confirmTrade' && holdConfirm(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot)) return; // someone is reading it or writing a counteroffer
-    let r = a ? ranked.apply(room, p, a, applyAction) : null;
+    let r = a ? ranked.apply(room, p, a, gameLog.wrap(room, applyAction)) : null;
     if (!r || r.error) {
       if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
       const fb = fallbackAction(room.game, p);
-      if (fb) r = ranked.apply(room, p, fb, applyAction);
+      if (fb) r = ranked.apply(room, p, fb, gameLog.wrap(room, applyAction));
     }
     if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
     else bs.fails = 0;
@@ -366,7 +368,7 @@ setInterval(() => {
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (store) await store.close(); else { saveNow(); auth.flush(); } process.exit(0); });
 store?.onFlush(() => { save(); auth.flush(); });
 
-function forgetRoom(id) { rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
+function forgetRoom(id) { const r = rooms.get(id); if (r) gameLog.finish(r); rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
 
 // ---- actions
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
@@ -387,7 +389,7 @@ function serverAction(room, seat, a) {
     if (!host) return { error: 'host only' };
     if (room.game && room.game.phase !== 'over') return { error: 'finish the current game first' };
     for (const st of room.seats) if (st.botFor) { st.isBot = false; delete st.botFor; } // seats handed to bots go back to their people
-    room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); return { ok: true };
+    gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); return { ok: true };
   }
   if (t === 'host.bot') {
     if (!host) return { error: 'host only' };
@@ -442,6 +444,7 @@ function serverAction(room, seat, a) {
     room.seats.forEach((s, i) => { s.name = uniqueName(room, cleanName(s.name, 'Player ' + (i + 1)), i); }); // rooms saved before names were checked
     try { room.game = createGame(room.config, room.seats.map(s => ({ name: s.name, color: s.color, isBot: s.isBot }))); }
     catch (e) { console.error(e); return { error: 'could not create game: ' + e.message }; }
+    gameLog.start(room);
     room.gameId = room.id + ':' + Date.now().toString(36); // keeps SamBot's per-game memory apart
     ranked.onStart(room);
     botState.delete(room.id); return { ok: true };
@@ -783,7 +786,7 @@ const server = http.createServer(async (req, res) => {
         let r = serverAction(room, seat, a);
         if (r === null) {
           if (!room.game) return send(res, 400, { error: 'game not started' });
-          try { r = ranked.apply(room, seat, a, applyAction); } catch (e) { console.error(e); r = { error: 'engine error' }; }
+          try { r = ranked.apply(room, seat, a, gameLog.wrap(room, applyAction)); } catch (e) { console.error(e); r = { error: 'engine error' }; }
         }
         if (r && r.error) return send(res, 400, r);
         if (a.type === 'lobby.start') forgetLobby(ip, room.id);

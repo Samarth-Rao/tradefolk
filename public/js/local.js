@@ -83,7 +83,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   function play(p, a, ask) {
     let r = { error: 'none' };
     try {
-      const held = a && a.type === 'cancelTrade' && !a.now && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null) // answers can still change (now: a deal just made this offer useless)
+      const held = a && a.type === 'cancelTrade' && holdCancel(tclock, s, p, Date.now(), undefined, a.id ?? null, !!a.now) // I can still answer
         || a && a.type === 'confirmTrade' && holdConfirm(tclock, s, p); // I am reading it or writing a counteroffer
       if (a && (a.type === 'wait' || held)) { timer = setTimeout(() => { timer = null; step(); }, 500); return; } // waiting on answers to its offer
       if (a) r = applyAction(s, p, a);

@@ -57,7 +57,7 @@ const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
 // Module stats on player cards: improvement tracks become 5-step bars, progress cards a card back, the rest chips.
 const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
-const NUDGE_MS = 10e3, NUDGE_SHOWN_MS = 3e3;
+const NUDGE_MS = 10e3, NUDGE_SHOWN_MS = 3e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
@@ -204,6 +204,12 @@ export function mountGame(rootEl, { send: post, toast }) {
       if (own.vals.names) show.names = own.vals.names.split(', ').map(name).join(', ');
       body = L(own.key, { game: EN('game'), ...show }).replace(/>([.,;:!?\u3002\uff0c\uff01])/g, '>\u2060$1'); // no line break before the period
       pre = ''; text = '';
+    }
+    const pl = hasP && PLAYS.exec(l.text); // a played card shows as a card: its name may hold a piece's ("Road Building"), which is not one
+    if (pl) {
+      const k = Object.keys(DEV_TEXT).find(x => EN(x) === pl[1]), name = `<span class="lcard">${k ? miniCard(k, undefined, { w: 18, h: 25 }) : ''}<b>${esc(k ? N(k) : own?.vals.card ? part('card', own.vals.card) : pl[1])}</b></span>`;
+      if (own) body = L(own.key, { game: EN('game'), who: `<b class="pn" style="--pc:${esc(col)}">${esc(V.players[l.p].name)}</b>`, card: name });
+      else { body = ` plays ${name.replace(/<\/b><\/span>$/, '.</b></span>')}`; text = ''; }
     }
     tok.lastIndex = 0;
     while ((m = tok.exec(text))) {
@@ -371,6 +377,40 @@ export function mountGame(rootEl, { send: post, toast }) {
   }
   const touched = e => { if (!alive()) return ['pointerdown', 'keydown', 'wheel'].forEach(t => document.removeEventListener(t, touched)); nudgeAt = Date.now() + NUDGE_MS; if (e.type === 'keydown') hideNudge(); };
   for (const t of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(t, touched, { passive: true });
+
+  // ---------- a card someone else played, large, for a moment ----------
+  let playsWas = null, playEl = null;
+  function renderPlayed() {
+    const now = V.log.map(logKey), was = playsWas; playsWas = now;
+    if (!was || !was.length || !now.length || V.phase === 'over') return; // just opened: nothing is news
+    const from = was.length - overlap(was, now); // the lines after these are new
+    if (!from) return; // another game, or too much missed
+    const l = V.log.slice(from).filter(x => x.p != null && x.p !== me && x.p >= 0 && PLAYS.test(x.text)).at(-1);
+    if (!l) return;
+    const what = PLAYS.exec(l.text)[1], k = Object.keys(DEV_TEXT).find(x => EN(x) === what);
+    if (playEl) { clearTimeout(playEl.timer); playEl.remove(); }
+    const mine = playEl = document.createElement('div'); playEl.className = 'g-played'; playEl.setAttribute('aria-hidden', 'true'); // the log has it for screen readers
+    playEl.style.setProperty('--pc', pcol(l.p));
+    playEl.innerHTML = `${k ? card(k, { w: 66, h: 92 }) : ''}<div>${logLine(l, '', false)}${k ? `<small>${esc(L(DEV_TEXT[k]))}</small>` : ''}</div>`;
+    (el.board.parentNode || rootEl).appendChild(playEl);
+    playEl.timer = setTimeout(() => { mine.remove(); if (playEl === mine) playEl = null; }, PLAYED_SHOWN_MS); playEl.timer.unref?.();
+  }
+
+  // ---------- the cards I just got, large, for a moment ----------
+  let handWas = null, gainEl = null;
+  function renderGain() {
+    const now = me != null && V.hand ? { of: `${P.room?.id} ${me}`, turn: V.turn, h: { ...V.hand } } : null, was = handWas;
+    handWas = now;
+    if (!now || !was || was.of !== now.of || now.turn < was.turn || V.phase === 'over') return;
+    const got = Object.entries(now.h).map(([r, n]) => [r, n - (was.h[r] || 0)]).filter(([, n]) => n > 0);
+    if (!got.length) return;
+    if (gainEl) { clearTimeout(gainEl.timer); gainEl.remove(); }
+    gainEl = document.createElement('div'); gainEl.className = 'g-gain'; gainEl.setAttribute('role', 'status');
+    gainEl.setAttribute('aria-label', `${L('You get')}: ${got.map(([r, n]) => `${n} ${N(r, n)}`).join(', ')}`);
+    gainEl.innerHTML = `<b>${esc(L('You get'))}</b>${got.map(([r, n]) => `<span class="gn-c">${card(r, { w: 46, h: 64 })}<i>+${n}</i></span>`).join('')}`;
+    (el.board.parentNode || rootEl).appendChild(gainEl);
+    const mine = gainEl; gainEl.timer = setTimeout(() => { mine.remove(); if (gainEl === mine) gainEl = null; }, GAIN_SHOWN_MS); gainEl.timer.unref?.();
+  }
 
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastDice = null, tumbling = false;
@@ -684,11 +724,11 @@ export function mountGame(rootEl, { send: post, toast }) {
         const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
         const lab = { yes: L('Yes'), no: L('No'), ctr: L('Counter-offer'), wait: '\u2026' }[st];
         const can = st === 'yes' || st === 'ctr';
-        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${can ? `<span class="go">${L('Trade')}</span>` : ''}${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
       }).join('');
       const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
       f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
-        <div class="who-list">${rows}</div>${anyYes ? `<p class="dim">${L('Pick who to trade with.')}</p>` : ''}</div>`);
+        <div class="who-list">${rows}</div>${anyYes ? `<p class="lock">${L('Press “{what}” to make the deal.', { what: L('Trade') })}</p>` : ''}</div>`);
     }
     if (!incoming.length) heard.clear();
     const said = [];
@@ -835,7 +875,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
-    renderStatus(); armNudge(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
+    renderStatus(); armNudge(); renderGain(); renderPlayed(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
     board.render(V, ctx().hl);
     back();
   }

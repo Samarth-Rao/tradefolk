@@ -364,7 +364,12 @@ body.in-game{overflow:hidden}
 .offer-out .oh{display:flex;align-items:center;gap:8px}.offer-out .oh .row{flex:1;justify-content:flex-start;gap:8px}
 .offer-out .who-list .who{padding:4px 7px;gap:6px}
 .offer-out .who-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:4px;margin:6px 0}
-.offer-out .who.st-ctr{grid-column:1/-1}
+.offer-out .who.st-yes,.offer-out .who.st-ctr{grid-column:1/-1}
+/* A yes is not a deal yet: the button that makes it has to be seen. */
+.offer-out .who .go{padding:6px 18px;font-weight:700;color:#fff;background:#2f7d3b;border:2px solid #2a1a0c;border-radius:6px;animation:go 1.2s ease-in-out infinite}
+.offer-out .who:is(.st-yes,.st-ctr) .st{color:#2f6a30;font-weight:700}
+.offer-out .lock{margin:4px 0 0;font-weight:700}
+@keyframes go{50%{box-shadow:0 0 0 5px rgba(47,125,59,.35)}}
 .offer-out .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:inherit;text-align:left;background:#fcfaf1;border:1px solid #a8996f;border-radius:4px;padding:5px 8px;color:#2a1a0c;cursor:default}
 .offer-out .who .st{margin-left:auto;font-size:.85rem;color:#6d5d48}
 .offer-out .who .ctr{flex-basis:100%;display:flex;align-items:center;gap:4px}
@@ -495,8 +500,10 @@ body.in-game{overflow:hidden}
  .g-stat{right:auto;left:10px}.g-dice{right:auto;left:10px}
  .g-float{left:auto;right:4px;align-items:flex-end}
 }
+@media (min-width:760px) and (min-height:560px){.b-acts>[data-a=trade]{order:1}}
 @media (min-width:1101px){
- .b-acts{order:-1;margin-left:0}
+ .b-acts{display:contents} /* the buttons left of the hand, Trade right of it: under the menu it opens */
+ .b-acts>*{order:-1;flex:none}.b-acts>[data-a=trade]{order:1}.g-bar{gap:8px}
  .b-hand>:first-child{margin-left:auto}
 }
 
@@ -511,3 +518,19 @@ body.in-game{overflow:hidden}
 @keyframes nudge-bg{0%{opacity:0}7%,88%{opacity:1}to{opacity:0}}
 @keyframes nudge-in{from{transform:scale(.8)}}
 @media (prefers-reduced-motion:reduce){.g-nudge,.g-nudge-b{animation:none}}
+
+/* The cards you just got (game.js renderGain): over the board, clear of the trade offers below it, and under a played card when both show. Clicks go through it. */
+.g-gain{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;padding:10px 18px;pointer-events:none;color:#2e2820;background:var(--paper,#f4ecd8);border:3px solid #2e2820;border-radius:10px;box-shadow:0 8px 24px rgba(40,24,6,.5);animation:gain 3.5s ease both}
+.g-gain b{font-size:1.2rem;white-space:nowrap}.gn-c{position:relative;display:block;line-height:0}
+.gn-c i{position:absolute;right:-9px;bottom:-7px;min-width:28px;box-sizing:border-box;padding:0 5px;text-align:center;height:26px;line-height:26px;font-size:1.05rem;font-weight:700;font-style:normal;color:#fff;background:#2f7d3b;border:2px solid #2e2820;border-radius:15px}
+@keyframes gain{0%{opacity:0;transform:translate(-50%,30px) scale(.8)}8%{opacity:1;transform:translate(-50%,0) scale(1.06)}12%,86%{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,12px)}}
+:has(>.g-played)>.g-gain{top:calc(22% + 150px)}
+@media (max-width:480px){.g-gain{gap:9px;padding:8px 14px}.g-gain b{font-size:1rem}}
+@media (prefers-reduced-motion:reduce){.g-gain{animation:none}}
+
+/* A card someone else played (game.js renderPlayed): over the board, near the top. Clicks go through it. */
+.g-played{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:18px;width:max-content;max-width:min(520px,calc(100% - 24px));box-sizing:border-box;padding:14px 22px;pointer-events:none;color:#2e2820;background:var(--paper,#f4ecd8);border:3px solid #2e2820;border-top:10px solid var(--pc);border-radius:10px;box-shadow:0 10px 30px rgba(40,24,6,.55);animation:played 4.5s ease both}
+.g-played .ll{border:0;padding:0;margin:0;background:none;font-size:1.45rem;line-height:1.25;font-weight:bold}.g-played small{display:block;margin-top:4px;font-size:1rem}
+@keyframes played{0%{opacity:0;transform:translate(-50%,-26px) scale(.85)}7%{opacity:1;transform:translate(-50%,0) scale(1.05)}11%,90%{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-12px)}}
+@media (prefers-reduced-motion:reduce){.g-played{animation:none}}
+.lcard{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}.g-played .lcard .rc{display:none} /* the announcement has the card, large */

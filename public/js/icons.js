@@ -24,7 +24,7 @@ const ICONS = {
   city: P('M3 21V12l5-4 5 4v9zM13 21V6l4-3 4 3v15z', cc) + P('M16 10h2M16 14h2', 'none', 'stroke="#efe4cc"'),
   knight: P('M5 20v-8a7 7 0 0 1 14 0v8z', cc) + P('M8 12h8M12 12v4', 'none', 'stroke="#efe4cc"'),
   wall: R(2, 6, 20, 14, '#b7a58a', 1) + P('M2 11h20M2 15.5h20M8 11v4.5M15 6v5M8 6v0M12 15.5V20', 'none') + P('M2 6V3h4v3M10 6V3h4v3M18 6V3h4v3', '#b7a58a'),
-  trophy: P('M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2a4 4 0 0 0 4 4M17 5h4v2a4 4 0 0 1-4 4M12 14v4M8 21h8l-1-3H9z', GOLD),
+  trophy: P('M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2a4 4 0 0 0 4 4M17 5h4v2a4 4 0 0 1-4 4M10.6 13.9h2.8V18h-2.8zM8 21h8l-1-3H9z', GOLD),
   dice: R(2, 9, 12, 12, '#fff8e8', 2.5) + R(10, 2, 12, 12, '#fff8e8', 2.5).replace('fill="#fff8e8"', 'fill="#fff8e8" opacity=".95"') + C(5.5, 12.5, 1, O) + C(10.5, 17.5, 1, O) + C(13, 5, 1, O) + C(19, 11, 1, O) + C(16, 8, 1, O),
   hourglass: P('M6 3h12M6 21h12M7 3c0 6 5 6 5 9s-5 3-5 9M17 3c0 6-5 6-5 9s5 3 5 9', 'none') + P('M9 19h6l-3-4zM9.5 5.5h5', '#d9a441'),
   trade: P('M4 9a8 6 0 0 1 14-2M18 7l1-4M18 7l-4 1', 'none', 'stroke-width="2"') + P('M20 15a8 6 0 0 1-14 2M6 17l-1 4M6 17l4-1', 'none', 'stroke-width="2"'),

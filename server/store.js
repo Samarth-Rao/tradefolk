@@ -144,7 +144,7 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
     if (docs.rowCount || rooms.rowCount) write('rooms.json', '[' + rooms.rows.map((r) => r.body).join(',') + ']');
     for (const r of rooms.rows) sentRooms.set(r.id, r.body);
     if (seed != null && !fs.existsSync(full(SEED))) write(SEED, seed);
-    log(`store: loaded ${rooms.rowCount} rooms, ${docs.rowCount} files, ${lines.rowCount} ranked games`);
+    log(`store: loaded ${rooms.rowCount} rooms, ${docs.rowCount} files, ${lines.rowCount} game records`);
   }
   for (;;) { try { await load(); break; } catch (e) { log(`store: loading failed, trying again: ${e.message}`); await sleep(1000); } }
 
