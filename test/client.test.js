@@ -213,5 +213,22 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.deepEqual([...h.matchAll(/>(\d+)<\/span>/g)].map((m) => +m[1]), rolled);
   ok('every roll, to complain about');
 }
+{ // the card stolen from me is shown to me alone, until I roll again
+  const s = game(), thief = s.current, me = (thief + 1) % 3, other = (thief + 2) % 3;
+  s.stolen = [{ p: thief, victim: me, r: 'grain' }];
+  for (const [p, n] of [[me, 1], [other, 0], [thief, 0], [null, 0]]) assert.equal(viewFor(s, p).robbed.length, n);
+  assert.doesNotMatch(JSON.stringify(viewFor(s, other)), /"stolen"/);
+  const u = screen(s, me); u.update(); assert.match(u.html('.g-robbed'), /data-res="grain"[\s\S]*stole this from you/);
+  s.current = me; s.phase = 'roll'; s.pending = null; assert.ok(!applyAction(s, me, { type: 'roll' }).error); u.update(); assert.equal(u.html('.g-robbed'), '');
+  ok('a card stolen from me');
+}
+{ // more cards than a 7 lets a player keep
+  const s = game(), u = screen(s, 0), tag = u.root.querySelector('.g-bar').children[2], set = (p, n) => { for (const r in s.players[p].hand) s.players[p].hand[r] = 0; s.players[p].hand.wood = n; };
+  s.phase = 'main'; s.players.forEach((_, p) => set(p, 7)); u.update();
+  assert.doesNotMatch(u.html('.g-players'), /pcd risk/); assert.equal(tag.hidden, true);
+  set(1, 8); u.update(); assert.equal(u.html('.g-players').match(/pcd risk/g).length, 1); assert.equal(tag.hidden, true, 'not my problem');
+  set(0, 9); u.update(); assert.equal(u.html('.g-players').match(/pcd risk/g).length, 2); assert.equal(tag.hidden, false); assert.match(tag.innerHTML, /9 cards: a 7 takes 4/);
+  ok('hands over the limit');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

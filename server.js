@@ -196,7 +196,7 @@ setInterval(() => {
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, chat: room.chat, ranked: ranked.roomInfo(room) };
+  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room) };
 }
 // What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
 function frame(room) {
@@ -400,6 +400,10 @@ function serverAction(room, seat, a) {
     if (!s.isBot && rankedOn(room) && !hasLeft(room, a.seat)) return { error: 'that player is still here' };
     if (!s.isBot) ranked.onBotTakeover(room, a.seat);
     s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
+  }
+  if (t === 'host.bankCounts') { // exact bank numbers, for the whole table or for nobody: they give away what others hold
+    if (!host) return { error: 'host only' };
+    room.bankCounts = !!a.on; return { ok: true };
   }
   if (t === 'lobby.name') { if (badName(a.name)) return { error: NAME_REFUSED }; room.seats[seat].name = uniqueName(room, cleanName(a.name, room.seats[seat].name), seat); return { ok: true }; }
   if (t === 'lobby.color') {

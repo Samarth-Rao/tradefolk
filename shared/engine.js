@@ -430,6 +430,7 @@ function startRobber(s, opts = {}) {
 function doRoll(s, p, a) {
   const d = hookFirst(s, 'rollDice', p, a) || [d6(), d6()];
   s.dice = d;
+  if (s.stolen) s.stolen = s.stolen.filter((x) => x.victim !== p);
   (s.rolls ||= []).push([p, d[0] + d[1]]); // every roll of the game: the log drops its oldest lines
   const sum = d[0] + d[1];
   log(s, p, `${nm(s, p)} rolls ${sum}.`);
@@ -825,6 +826,7 @@ function stealFrom(s, p, victim) {
   const r = pool[Math.floor(Math.random() * pool.length)];
   vh[r]--; s.players[p].hand[r] = (s.players[p].hand[r] || 0) + 1;
   log(s, p, `${nm(s, p)} steals a card from ${nm(s, victim)}.`);
+  (s.stolen ||= []).push({ p, victim, r }); // told to the victim alone (viewFor), until they roll again
   return r;
 }
 
@@ -944,13 +946,13 @@ export function viewFor(s, p, opts) {
   const me = p != null && s.players[p] ? p : null;
   const trades = tradesFor(s, me), focus = focusTrade(s, me);
   const v = {
-    v: s.v, boardV: s.boardV, rolls: s.rolls || [], config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
+    v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ p, r }) => ({ p, r })), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
     bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,
     turnFlags: s.turnFlags, log: s.log.slice(-80), winner: s.winner, specialBuild: specialBuildOn(s), pairedOn: pairedOn(s), paired: s.pairedFrom != null ? { from: s.pairedFrom, to: s.current } : null,
     players: s.players.map((pl, i) => ({
-      name: pl.name, color: pl.color, isBot: pl.isBot, handCount: handSize(pl.hand), devCount: pl.dev.length,
+      name: pl.name, color: pl.color, isBot: pl.isBot, handCount: handSize(pl.hand), handLimit: handLimit(s, i), devCount: pl.dev.length,
       soldiers: pl.soldiers, vp: pl.vp, piecesLeft: R.piecesLeft(s, i), roadLen: pl.roadLen, islandVp: pl.islandVp,
       tags: hook(s, 'playerTags', i).flat().filter(Boolean),
       vpTotal: s.phase === 'over' ? totalVp(s, i) : undefined,

@@ -64,6 +64,10 @@ try {
     assert.equal((await act(room, { type: 'lobby.botLevel', seat: 2, level: 'easy' }))[1].error, 'already started', 'a ranked game keeps its bot levels');
     await sleep(1700);
     assert.equal((await act(room, { type: 'host.bot', seat: 1 }))[1].error, 'that player is still here', 'a connected player keeps their seat');
+    assert.equal((await state(room, bo.token)).room.bankCounts, false, 'exact bank counts are off at first');
+    assert.equal((await act(room, { type: 'host.bankCounts', on: true }, bo.token))[1].error, 'host only');
+    assert.equal((await act(room, { type: 'host.bankCounts', on: true }))[0], 200);
+    assert.equal((await state(room, bo.token)).room.bankCounts, true, 'the host turns them on for everyone');
     stream.abort();
     assert.ok(held.ok);
     await sleep(200);

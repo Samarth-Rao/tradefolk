@@ -27,10 +27,11 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   window.__hx = s; // handy for debugging in the console
   const gameId = 'practice:' + Date.now().toString(36); // keeps SamBot's per-game memory apart
   const chat = [];
+  let bankCounts = false;
   let dead = false, timer = null, thinking = false;
   // SamBot comes with the first game that needs it. If it can't be fetched, its level plays as the Classic hard bot.
   let samComing = isSam(level) && !samReady() ? import('/shared/bot.js').catch((e) => console.error('SamBot did not load', e)).then(() => { samComing = null; schedule(); }) : null;
-  const room = () => ({ id: 'PRACTICE', hostSeat: 0, config: s.config, started: true, chat,
+  const room = () => ({ id: 'PRACTICE', hostSeat: 0, config: s.config, started: true, bankCounts, chat,
     seats: s.players.map((p, i) => ({ seat: i, name: p.name, color: p.color, isBot: i > 0, connected: true })) });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* quota */ } };
   let clk = { key: null, start: Date.now() };
@@ -56,6 +57,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     if (moved) { save(); render(); schedule(); }
   }, 1000);
   const send = (a) => {
+    if (a.type === 'host.bankCounts') { bankCounts = !!a.on; render(); return; }
     if (a.type === 'chat') { chat.push({ seat: 0, name: s.players[0].name, text: String(a.text).slice(0, 300), ts: Date.now() }); render(); return; }
     if (a.type === 'lobby.reset') { localStorage.removeItem(KEY); location.href = '/practice'; return; }
     if (a.type.startsWith('host.') || a.type.startsWith('lobby.')) return;

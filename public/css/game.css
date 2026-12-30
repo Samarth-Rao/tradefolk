@@ -541,3 +541,17 @@ body.in-game{overflow:hidden}
 .rl-l{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;word-spacing:5px;font-variant-numeric:tabular-nums}
 .g-right .g-rolls{order:4}
 @media (min-width:1101px),(min-width:760px) and (min-height:560px){.g-right .g-rolls{order:1}}
+
+/* A card stolen from you (game.js renderRobbed), beside the round buttons on a narrow window, in their place's opposite corner on a wide one. */
+.g-robbed{position:absolute;top:8px;left:62px;z-index:5;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.rob{display:flex;align-items:center;gap:10px;max-width:250px;box-sizing:border-box;padding:5px 12px 5px 6px;font-weight:700;line-height:1.2;color:#2e2820;background:var(--paper,#f4ecd8);border:2px solid #2e2820;border-left:7px solid #b3261e;border-radius:8px;box-shadow:0 4px 12px rgba(40,24,6,.4);animation:rob .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes rob{from{opacity:0;transform:scale(1.5)}}
+@media (min-width:1101px),(min-width:760px) and (min-height:560px){.g-robbed{top:10px;left:10px}}
+@media (max-height:559px) and (max-width:1100px){.g-robbed{left:168px}}
+
+/* More cards than a 7 lets you keep: a red glow around that player's cards, and around your own with a note of what it would cost (game.js renderRisk). */
+.pcd.risk .rc,.b-hand.risk>.stk:not(.sep~.stk) .rc{box-shadow:0 0 0 2px #d3261a,0 0 12px 5px #ff3b2b;animation:risk 1.3s ease-in-out infinite}
+@keyframes risk{50%{box-shadow:0 0 0 2px #d3261a,0 0 4px 1px #ff3b2b88}}
+.hx-game .pcd.risk .rc-n{color:#fff;background:#c4241a}
+.b-risk{position:absolute;top:-23px;right:12px;z-index:3;padding:3px 11px;font-size:14px;font-weight:700;line-height:1.25;color:#fff;background:#b3261e;border:2px solid #2e2820;border-radius:14px;pointer-events:none}.b-risk[hidden]{display:none}
+@media (min-width:1101px){.b-risk{top:3px;right:106px}}
