@@ -45,7 +45,7 @@ for (const [k, v] of Object.entries(VARIANTS)) { check(v.label, `variant ${k}`);
 for (const [k, v] of Object.entries(DEV_TEXT)) check(v, `card ${k}`);
 
 // 2. String literals with 3+ words in UI, log and rule code.
-const FILES = ['public/js/game.js', 'public/js/app.js', 'public/js/modals.js', 'public/js/rulebook.js', 'public/js/panels.js', 'public/js/local.js', 'public/js/sandbox.js', 'public/js/maps.js', 'public/js/ranked.js',
+const FILES = ['public/js/game.js', 'public/js/app.js', 'public/js/modals.js', 'public/js/rulebook.js', 'public/js/panels.js', 'public/js/local.js', 'public/js/sandbox.js', 'public/js/winscreen.js', 'public/js/maps.js', 'public/js/ranked.js',
   'shared/engine.js', 'shared/names.js', 'shared/constants.js', ...MODULE_LIST.filter((i) => i.id !== 'seafarers').map((i) => `shared/mods/${i.id}.js`)];
 for (const f of FILES) {
   let src; try { src = readFileSync(new URL('../' + f, import.meta.url), 'utf8'); } catch { continue; }

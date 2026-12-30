@@ -142,7 +142,7 @@ function makeBot(opts, w) {
     slipT: opts.slipT ?? L.slipT ?? 0.02,
     trade: opts.trade !== false,
     maxOffers: trader ? 4 : persona.max_offers,
-    tradeCapVp: styles.includes('noleader') ? 7 : null,
+    tradeCapVp: styles.includes('noleader') ? 7 : (opts.tradecap ?? (w.players.some((p, q) => q !== w.you && p && p.isBot === false) ? 1 : 0)) ? (w.vpTarget || 10) - (opts.tradecap ?? 1) : null, // with people: no deal with somebody one point from winning. As strong as without (12/30, 9,099 games: 3,199 wins to 3,171), and what people expect
     me: w.you,
     lookahead: opts.lookahead ?? 3,
     depth: opts.depth ?? DEPTH,
@@ -558,13 +558,13 @@ function personaAdjust(bot, w, partner, after) {
 // People at the table: each offer holds them up to TRADE_ANSWER_MS + TRADE_GRACE_MS (now about 13 s),
 // and the bot's builds come after its offers, so a long offer run can meet the turn clock. With a person
 // present: at most HUMAN_TURN_OFFERS offers a turn of any kind, and no more than fit in OFFER_TIME_SHARE
-// of the main-phase timer (fast preset, 60 s: 2 offers; else 4, and 5 for the max bot, whose players expect to wait).
-const HUMAN_TURN_OFFERS = 5;
+// of the main-phase timer (fast preset, 60 s: 2 offers; else 3).
+const HUMAN_TURN_OFFERS = 3; // 5 is a little stronger (next.js, ROOT_HUMANOFFERS), but people find it a nuisance; bots among themselves keep the trained limit
 const OFFER_TIME_SHARE = 0.55;
 const OFFER_MS = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 // With bot.atOnce the table waits once for two offers, so the clock limits the waits, not the offers.
 const HUMAN_WAITS = { max: 3, top: 2 };
-const humanMost = (bot) => (bot.max || bot.playouts ? HUMAN_TURN_OFFERS : HUMAN_TURN_OFFERS - 1);
+const humanMost = () => HUMAN_TURN_OFFERS;
 function humanTurnOffers(w, bot) { // offers a turn; waits with bot.atOnce
   const most = bot.atOnce > 1 ? HUMAN_WAITS[bot.max || bot.playouts ? 'max' : 'top'] : humanMost(bot), share = bot.max || bot.playouts ? OFFER_TIME_SHARE : 0.5;
   const lim = w.phase === 'main' ? timeLimit(w, (w.config && w.config.timer) || 'normal') : null;
@@ -711,7 +711,7 @@ function bestOffer(bot, w, bestWithout) {
   // would take first, then, when none of them pays, the best for me alone; none made again the next turn.
   // At a table with people, each offer holds them up to about 13 s (10 s to answer, 3 s grace): a cap there too.
   const people = peopleAt(w);
-  const self = Math.min(bot.selfOffer || 0, people ? bot.humanOffers ?? 2 : Infinity), hist = self ? histFor(w) : null;
+  const self = Math.min(bot.selfOffer || 0, people ? Math.min(bot.humanOffers ?? 2, HUMAN_TURN_OFFERS) : Infinity), hist = self ? histFor(w) : null;
   // bot.atOnce: the limit is on waits (bot.waits), each for up to that many offers; with people, paceFull's.
   const waits = !(self && bot.atOnce) ? 0 : people && bot.atOnce > 1 ? humanTurnOffers(w, bot) : bot.waits || self;
   if (waits && !(people && bot.atOnce > 1) ? (mem.rounds || 0) >= waits : mem.made.size >= (self || bot.maxOffers)) return null;
@@ -1083,6 +1083,7 @@ function maxSettle(bot, w) {
   const follow = (x) => search(bot, x, bot.depth - 1);
   let best = { type: 'cancelTrade' }, bg = bot.persona.margin;
   for (const q of takers) {
+    if (refuses(bot, w, q)) continue;
     const terms = t.responses[q] === 'counter' ? t.counters[q] : t; // counters are stored in my terms
     if (!canPay(w.hand, terms.give) || bankBeats(w, terms.give, terms.get)) continue;
     if (bot.winNowV === 2 && handsWin(bot, ensureHas(w, q, terms.get), q, terms.get, terms.give)) continue;
@@ -1094,6 +1095,7 @@ function maxSettle(bot, w) {
 
 function maxAnswer(bot, w) {
   const t = w.trade, me = w.you;
+  if (refuses(bot, w, t.from)) return { type: 'respondTrade', accept: false };
   if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
     const g = tradeGain(bot, w, t.from, me, t.give, t.get, { rounds: bot.forecast, mix: bot.mix, seed: w.turn });
     if (g.gain > bot.persona.margin) return { type: 'respondTrade', accept: true };

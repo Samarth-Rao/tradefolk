@@ -14,6 +14,7 @@ import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
 import { createGuard, spareRooms } from './server/guard.js';
+import { noteGame, idleRoom } from './server/tally.js';
 import { createBots } from './server/bots.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
@@ -47,6 +48,7 @@ function rankedRatings(room) {
 }
 
 const DATA = path.join(DATA_DIR, 'rooms.json');
+const MAX_KEPT = Number(process.env.MAX_KEPT) || 300;        // rooms with a permanent link, of all rooms
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 1000;      // all rooms on this server
 const MAX_LOBBIES_PER_IP = 8;                                  // rooms one address has open and not yet started
 const streamsPerIp = makeCounter(12), streamsPerRoom = makeCounter(32);
@@ -124,11 +126,13 @@ function timeout(r) {
     if (r.seats[p]?.isBot && late < 30000) continue;
     if (r.seats[p] && !r.seats[p].isBot && missedTurn(r.seats[p], g, p, preset) && !rankedOn(r) && othersHere(r, p)) { takeOver(r, p); acted = true; continue; }
     const fb = fallbackAction(g, p);
-    if (fb && !ranked.apply(r, p, fb, gameLog.wrap(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
+    if (fb && !ranked.apply(r, p, fb, playIn(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
   if (acted) broadcast(r, true);
 }
 const gameLog = createGameLog({ file: path.join(DATA_DIR, 'ranked', 'moves.jsonl') }); // in ranked/ with the other records: the database and the backup keep it
+// A room's moves go through here: they are recorded, and a game that ends goes on the table's tally.
+const playIn = (room, apply, auto) => { const f = gameLog.wrap(room, apply, auto); return (...x) => { const r = f(...x); try { noteGame(room); } catch (e) { console.error('tally', e); } return r; }; };
 // Trade offers: silent players are declined after a few seconds; an offer nobody wants is withdrawn
 // after a short grace period (shared/trade-clock.js).
 const tradeClocks = new Map();
@@ -136,7 +140,7 @@ const tradeClock = (room) => { let c = tradeClocks.get(room.id); if (!c) tradeCl
 function tradeStep(r) {
   let acted = false;
   for (const [p, a] of tradeTick(tradeClock(r), r.game)) {
-    if (!ranked.apply(r, p, a, gameLog.wrap(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
+    if (!ranked.apply(r, p, a, playIn(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
   if (acted) broadcast(r, true);
 }
@@ -220,7 +224,7 @@ setInterval(() => {
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room) };
+  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room), kept: !!room.kept, ...(!room.game && room.tally ? { tally: room.tally } : {}) };
 }
 // What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
 function frame(room) {
@@ -316,7 +320,7 @@ function kickBots(room) {
         const r = botPlays(room, bs, p, a);
         // A bot's second offer comes in the same step: the others answer the first within a moment, so on the next step it would be too late.
         if (a?.type !== 'offerTrade' || !r || r.error) { bs.pending = false; if (r) broadcast(room, true); return; }
-        askBot(room, p, (b) => { bs.pending = false; if (b?.type === 'offerTrade') try { ranked.apply(room, p, b, gameLog.wrap(room, applyAction)); } catch (e) { console.error('second offer', e); } broadcast(room, true); }, () => { bs.pending = false; if (rooms.get(room.id) === room) broadcast(room, true); });
+        askBot(room, p, (b) => { bs.pending = false; if (b?.type === 'offerTrade') try { ranked.apply(room, p, b, playIn(room, applyAction)); } catch (e) { console.error('second offer', e); } broadcast(room, true); }, () => { bs.pending = false; if (rooms.get(room.id) === room) broadcast(room, true); });
       }, again);
     } catch (e) { bs.pending = false; bs.fails++; console.error('bot step', e); }
   }, 700);
@@ -332,11 +336,11 @@ function botPlays(room, bs, p, a) {
     if (a && a.type === 'wait') return; // waiting for answers to its offer: retry on the next tick
     if (a && a.type === 'cancelTrade' && holdCancel(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot, a.id ?? null, !!a.now)) return; // people can still answer
     if (a && a.type === 'confirmTrade' && holdConfirm(tradeClock(room), room.game, p, Date.now(), (i) => !!room.seats[i]?.isBot)) return; // someone is reading it or writing a counteroffer
-    let r = a ? ranked.apply(room, p, a, gameLog.wrap(room, applyAction)) : null;
+    let r = a ? ranked.apply(room, p, a, playIn(room, applyAction)) : null;
     if (!r || r.error) {
       if (r?.error) console.error('bot action failed:', r.error, JSON.stringify(a));
       const fb = fallbackAction(room.game, p);
-      if (fb) r = ranked.apply(room, p, fb, gameLog.wrap(room, applyAction));
+      if (fb) r = ranked.apply(room, p, fb, playIn(room, applyAction));
     }
     if (!r || r.error) { bs.fails++; if (bs.fails >= 20) bs.cooldown = Date.now() + 30000; }
     else bs.fails = 0;
@@ -387,11 +391,20 @@ try {
 }
 setInterval(() => {
   const n = Date.now();
-  for (const [id, r] of rooms) if (n - r.updated > (r.game ? 7 : 1) * 864e5) forgetRoom(id); // lobbies nobody started go after a day
-}, 36e5).unref();
+  for (const [id, r] of rooms) {
+    const todo = idleRoom(r, n - r.updated);
+    if (todo === 'forget') forgetRoom(id); else if (todo === 'fresh' && !here(r)) freshRoom(r);
+  }
+}, Number(process.env.SWEEP_MS) || 36e5).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (store) await store.close(); else { saveNow(); auth.flush(); } process.exit(0); });
 store?.onFlush(() => { save(); auth.flush(); });
 
+/** A permanent table after a night: everyone has gone home. Settings, password and tally stay; whoever comes first is the host. */
+function freshRoom(room) {
+  endGame(room); room.seats = []; room.chat = [];
+  clocks.delete(room.id); tradeClocks.delete(room.id); hostShown.delete(room.id); roomJson.delete(room); scheduleSave();
+}
+const endGame = (room) => { gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); };
 function forgetRoom(id) { const r = rooms.get(id); if (r) gameLog.finish(r); rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
 
 // ---- actions
@@ -413,7 +426,7 @@ function serverAction(room, seat, a) {
     if (!host) return { error: 'host only' };
     if (room.game && room.game.phase !== 'over') return { error: 'finish the current game first' };
     for (const st of room.seats) { delete st.missed; if (st.botFor) { st.isBot = false; delete st.botFor; } } // seats handed to bots go back to their people
-    gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); return { ok: true };
+    endGame(room); return { ok: true };
   }
   if (t === 'seat.back') { if (room.seats[seat].botFor) giveBack(room, seat); return { ok: true }; } // "I'm back"
   if (t === 'seat.away') { // stepping out: a bot plays until they are back
@@ -451,6 +464,11 @@ function serverAction(room, seat, a) {
     s.level = a.level; return { ok: true };
   }
   if (room.game) return { error: 'already started' };
+  if (t === 'lobby.keep') { // a permanent link: the room outlives its games
+    if (a.on && !room.kept && [...rooms.values()].filter((r) => r.kept).length >= MAX_KEPT) return { error: 'there are too many permanent tables right now' };
+    if (a.on) room.kept = true; else delete room.kept;
+    return { ok: true };
+  }
   if (t === 'lobby.ranked') { room.ranked = !!a.on; return { ok: true }; }
   if (t === 'lobby.config') {
     const c = a.config || {};
@@ -725,7 +743,7 @@ const server = http.createServer(async (req, res) => {
         if (badName(b.name)) return send(res, 400, { error: NAME_REFUSED }); // before the limit, so trying another name costs nothing
         if (!allow('createRoom', ip)) return tooMany(res, 'createRoom', ip, 'too many new rooms, wait a few minutes');
         const mine = lobbiesByIp.get(ip);
-        if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game) mine.delete(id); }
+        if (mine) for (const id of [...mine]) { const r = rooms.get(id); if (!r || r.game || r.kept) mine.delete(id); }
         if (mine && mine.size >= share(MAX_LOBBIES_PER_IP, ip)) return send(res, 429, { error: 'you have too many rooms waiting to start' });
         if (rooms.size >= MAX_ROOMS) for (const r of spareRooms(rooms, here).slice(0, 50)) forgetRoom(r.id);
         if (rooms.size >= MAX_ROOMS || !guard.newRoom()) return send(res, 503, { error: 'the server is full right now, try again later' });
@@ -822,7 +840,7 @@ const server = http.createServer(async (req, res) => {
         if (r === null) {
           if (!room.game) return send(res, 400, { error: 'game not started' });
           if (room.seats[seat].botFor) giveBack(room, seat); // a move of their own: they are back
-          try { r = ranked.apply(room, seat, a, gameLog.wrap(room, applyAction)); } catch (e) { console.error(e); r = { error: 'engine error' }; }
+          try { r = ranked.apply(room, seat, a, playIn(room, applyAction)); } catch (e) { console.error(e); r = { error: 'engine error' }; }
         }
         if (r && r.error) return send(res, 400, r);
         if (a.type === 'lobby.start') forgetLobby(ip, room.id);

@@ -11,6 +11,7 @@ export const TEXT = [
   ['note', NOTE],
   ['h3', 'Playing without an account'],
   ['p', 'When you join a room, the site stores the name you type, your colour, your moves and any chat messages, so everyone in the room can play and come back to the game. A room is deleted after a day if its game never started, and otherwise after 7 days without activity. If the host sets a room password, only a scrambled version of it (a hash) is stored.'],
+  ['p', 'If the host makes the link permanent, the room keeps its settings and the names and points of its last 50 games for up to 6 months after the last visit; the seats and the chat are cleared once nobody has been there for 12 hours. The host can turn this off at any time.'],
   ['p', 'The moves of each game are also kept without a time limit, to test the game and train its bots: the board, the cards and what each seat did. That record has no names of players, chat, room code or account, and only the day of the game, so it can\'t be traced back to you.'],
   ['p', 'Your browser also keeps a few things on your device: your name, a key for each seat you hold (it lets you rejoin), the key to your player profile (below), your settings and any practice game. Practice games run entirely in your browser and are never sent to the site.'],
   ['h3', 'Signing in'],

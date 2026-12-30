@@ -213,21 +213,21 @@ function serve(seed, { people = [1, 2, 3], think, mode, level = 10, opts = ON, t
 const never = () => 1e9, late = (q, id) => 2000 + ((q * 7 + id * 5) % 9) * 1000, backwards = (q, id) => 1500 + (id % 2) * 5000;
 const WAIT = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 {
-  for (const [mode, most, waits] of [[undefined, 4, 2], ['max', 5, 3]]) {
+  for (const [mode, most, waits] of [[undefined, 3, 2], ['max', 3, 2]]) {
     const r = serve(11, { think: never, mode });
     assert.deepEqual([r.offers, r.waits, r.open], [most, waits, 2], `${mode || 'level 10'}: offers and waits a turn`);
     assert.ok(r.longest <= WAIT + 4000, `one clock for both: ${r.longest} ms`);
     const f = serve(12, { think: never, mode, timer: 'fast' });
-    assert.deepEqual([f.offers, f.waits], [4, 2], 'fast timer: two waits');
+    assert.deepEqual([f.offers, f.waits], [3, 2], 'fast timer: two waits');
   }
   ok('nobody answers: the limits, and one clock for two offers');
 }
 {
   let pairs = 0;
   for (const [k, think] of [late, backwards].entries()) for (const mode of MODES) for (const people of [[2], [1, 2, 3]]) {
-    const r = serve(20 + k, { think, mode, people }), top = mode ? 5 : 4;
+    const r = serve(20 + k, { think, mode, people }), top = 3;
     pairs += r.pairs;
-    assert.ok(r.offers <= top && r.waits <= (mode ? 3 : 2) && r.open <= 2);
+    assert.ok(r.offers <= top && r.waits <= 3 && r.open <= 2);
     assert.ok(r.longest <= WAIT + 6000, `${r.longest} ms`);
     serve(30 + k, { think, mode, people, restart: 0.1 });
   }
@@ -235,10 +235,12 @@ const WAIT = TRADE_ANSWER_MS + TRADE_GRACE_MS;
   ok('people who answer late or in the other order, and restarts');
 }
 {
-  for (const level of [3, 9]) { const a = serve(40, { think: late, level, turns: 40 }); assert.equal(a.open, 1, 'levels 1 to 9: one at a time'); }
-  const off = serve(41, { think: late, opts: { b28: true } });
-  assert.equal(off.open, 1); assert.equal(off.offers, off.waits);
-  ok('levels 1 to 9, and level 10 without it: one at a time');
+  // As people meet them: no options given.
+  for (const [level, mode, open] of [[3, undefined, 1], [7, undefined, 2], [9, undefined, 2], [10, undefined, 2], [10, 'max', 2]]) {
+    const a = serve(40, { think: late, level, mode, turns: 60, opts: {} });
+    assert.equal(a.open, open, `level ${mode || level}: ${open} at a time`); assert.ok(a.offers <= 3, `level ${mode || level}: ${a.offers} offers in a turn`);
+  }
+  ok('levels 7 and up offer two at once to people, and nobody more than three a turn');
 }
 Math.random = realRandom; Date.now = realNow;
 console.log(`SAMBOT PAIRS OK (${n} checks)`);

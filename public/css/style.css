@@ -537,3 +537,14 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 .sandbox-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .sandbox-row small { display: block; }
+
+/* Games at this table */
+.tally .ty-w { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.tally summary { cursor: pointer; padding: 6px 0; border-top: 1px solid #a8996f66; }
+.ty-r { display: grid; grid-template-columns: minmax(80px, 140px) 32px 1fr; gap: 8px; align-items: center; padding: 4px 6px; }
+.ty-r.first { background: #ffd54a55; }
+.ty-r b { overflow-wrap: anywhere; }
+.ty-v { font-weight: 800; text-align: center; }
+.tally .ov-ps { display: flex; flex-wrap: wrap; gap: 4px; }
+.tally .ov-p { white-space: nowrap; padding: 0 7px; border: 1px solid #a8996f; border-radius: 9px; background: #fff8; font-size: 13px; line-height: 20px; }
+@media (max-width: 520px) { .ty-r { grid-template-columns: 1fr 32px; } .ty-r .ov-ps { grid-column: 1 / -1; } }

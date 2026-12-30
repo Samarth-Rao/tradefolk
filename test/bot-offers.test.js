@@ -87,7 +87,8 @@ function check(seen, where) {
       return false;
     }, 'server: the withdrawal');
     check(seen.map((v) => ({ trades: v.trades || [] })), 'server');
-    assert.ok(Date.now() - shownAt > TRADE_ANSWER_MS - 1000, 'server: both offers stayed for my full time to answer');
+    const broke = !Object.values(seen.at(-1).hand || {}).some((n) => n > 0); // no cards: declined for me at once
+    assert.ok(broke || Date.now() - shownAt > TRADE_ANSWER_MS - 1000, 'server: both offers stayed for my full time to answer');
     ok('server: two offers in one step; both stay while I can answer');
   } finally { proc.kill('SIGKILL'); }
 }

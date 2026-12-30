@@ -13,6 +13,7 @@ import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
 import { openRules, togglePoints, openMenu } from './modals.js';
 import { openChatRules, beforeChat } from './chat-rules.js';
+import { overHtml, confetti } from './winscreen.js';
 import { dieFace, eventFace } from './glyph.js';
 import { tradeWindow } from '/shared/trade-clock.js';
 
@@ -63,10 +64,10 @@ export function mountGame(rootEl, { send: post, toast }) {
   rootEl.classList.add('hx-game');
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
-  <footer class="g-bar"></footer>
+  <footer class="g-bar"></footer><div class="g-over"></div>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
   let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
@@ -389,7 +390,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   for (const t of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(t, touched, { passive: true });
 
   // ---------- a card someone else played, large, for a moment ----------
-  let playsWas = null, playEl = null;
+  let playsWas = null, playEl = null, overOff = false, cheered = false;
   function renderPlayed() {
     const now = V.log.map(logKey), was = playsWas; playsWas = now;
     if (!was || !was.length || !now.length || V.phase === 'over') return; // just opened: nothing is news
@@ -795,12 +796,15 @@ export function mountGame(rootEl, { send: post, toast }) {
         ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? `<p class="dim">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
     }
     if (said.length) el.say.textContent = said.join(' ');
+    let over = '';
     if (V.phase === 'over') {
       const res = P.room.ranked && P.room.ranked.result;
       const rkDelta = i => { const x = res && res[i]; if (!x) return ''; const d = x.after - x.before; return ` <a class="rk-d ${d >= 0 ? 'up' : 'down'}" href="/profile/${encodeURIComponent(x.pid)}" title="${L('Rating')}">${x.after} <small>${d >= 0 ? '+' : '−'}${Math.abs(d)}</small></a>`; };
-      const rank = V.players.map((p, i) => ({ i, vp: V.players[i].vpTotal ?? (i === me ? V.vpTotal : p.vp) })).sort((a, b) => (b.i === V.winner) - (a.i === V.winner) || b.vp - a.vp);
-      f.push(`<div class="over panel"><h2>${esc(L('{who} wins!', { who: nm(V.winner) }))}</h2>${rank.map(r => `<div class="row"><span class="b-dot" style="background:${esc(pcol(r.i))}"></span> ${esc(nm(r.i))} <b>${r.vp} ${esc(N('vp'))}</b>${rkDelta(r.i)}</div>`).join('')}${P.room.hostSeat === me ? `<p><button class="btn" data-a="rematch">${L('Rematch (back to the room)')}</button></p>` : `<p class="dim">${L('The host can start a rematch.')}</p>`}</div>`);
+      over = overHtml(V, me, { nm, pcol, icon, delta: rkDelta, host: P.room.hostSeat === me, off: overOff });
+      if (!cheered && me != null && V.winner === me && !reduced()) confetti(rootEl);
+      cheered = true;
     }
+    put(el.over, over); // above everything, the bar too
     // The clock's delay changes every update; the panel is rebuilt (and the delay recomputed) only when something else changed.
     const h = f.join('');
     if (el.float.__k !== h) { el.float.__k = h; put(el.float, h.replace(/\u0000clock(\d+)\u0000/g, (_, id) => delays[id] || '0s')); }
@@ -823,6 +827,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
+      case 'overhide': overOff = !overOff; return render();
       case 'chatfold': chatOpen = !chatOpen; return render();
       case 'tab': tab = d; return render(true);
       case 'rematch': return send({ type: 'lobby.reset' });

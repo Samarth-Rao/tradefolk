@@ -170,6 +170,9 @@ export const moduleGame = (w) => moduleIds(w).length > 0 || !!(w && w.sea);
 export function nextOptions(opts, w, temperature) {
   const next = nextParts(opts, w, temperature) || {}, old = opts.before ? BEFORE : null;
   const plain = !moduleGame(w), own = plain ? { rootm: ROOT_MIX, devbias: NEXT.devbias, resid: ROOT_RESID, residcap: ROOT_CAP } : MODULES;
+  const withPeople = w.players.some((p, q) => q !== w.you && p && p.isBot === false);
+  // Levels 1 to 6 make one offer a turn, so there is nothing to pair. Against one at a time, 7 to 9 are as strong (12/30, 812 games).
+  const pairs = withPeople && (!old || (opts.level || 0) >= 7);
   const isMax = opts.mode === 'max' || String(opts.style || '').split('+').includes('max');
   const r10 = !old && !isMax && !opts.b28; // round 10's parts: level 10 in its normal mode (max is measured apart; lab: b28 = level 10 without them)
   // Module games with any part of next on: the offer and endgame pieces by capability (modCaps).
@@ -208,7 +211,7 @@ export function nextOptions(opts, w, temperature) {
     humanOffers: opts.humanoffers ?? ROOT_HUMANOFFERS[isMax || opts.playouts ? 'max' : old ? 'low' : 'top'], // the cap on those offers when any other seat is a person (each holds the table up to ~13 s)
     humanSelfOnly: old ? 1 : ROOT_HUMANOFFERS.max, // how many of them may be offers a player like me would refuse
     pickAns: opts.pickans ?? (old ? 0 : ROOT_PICKANS), // default mode: how much more than its margin a trade must gain when I answer an offer
-    offerRank: opts.offerrank ?? (old ? old.offerrank : ROOT_OFFERRANK), // default-mode offers ordered by the chance of a taker times my gain (index.js bestOffer, pTake; 0 = off)
+    offerRank: opts.offerrank ?? (old && !(plain && pairs) ? old.offerrank : ROOT_OFFERRANK), // default-mode offers ordered by the chance of a taker times my gain (index.js bestOffer, pTake; 0 = off)
     offerRepeat: opts.offerrepeat ?? 0, // 1: an offer may be made again the next turn
     learn: plain ? opts.learn ?? (r10 ? ROOT_LEARN : 0) : 0, // these four: the base game only (lab: lrn, oor, lct, dscN)
     offerOrder: plain ? opts.offerorder ?? (r10 ? ROOT_OFFERORDER : 0) : 0,
@@ -218,8 +221,10 @@ export function nextOptions(opts, w, temperature) {
     roadThin: (plain ? opts.roadthin ?? (r10 ? ROOT_ROADTHIN : null) : null) || null, // Longest Road by a thin lead counts less (brain.js roadThin)
     winGaps: (plain ? opts.wingaps ?? (r10 ? ROOT_WINGAPS : null) : null) || null, // what the linear win model misses (kernel.js gapSum)
     roadLayer: plain ? !!(opts.roadlayer ?? (r10 && ROOT_ROADLAYER)) : false, // the forecast's settlements and roads take spots away (forecast.js settled, layRoad)
-    atOnce: plain && !old ? opts.atonce ?? (r10 ? ROOT_ATONCE : 0) : 0, // these two: the base game at level 10 only, levels 1 to 9 make one offer at a time (lab: atN, wtsN)
-    waits: plain && !old ? opts.waits ?? (r10 ? ROOT_WAITS : 0) : 0,
+    // Two offers at once, in the base game: level 10 always, levels 7 to 9 and the max bot when people are at the
+    // table, who then wait once instead of twice (lab: atN, wtsN).
+    atOnce: plain ? opts.atonce ?? (r10 || pairs ? ROOT_ATONCE : 0) : 0,
+    waits: plain ? opts.waits ?? (r10 || pairs ? ROOT_WAITS : 0) : 0,
     pHold: opts.phold ?? ROOT_PHOLD, // lab: a partner may hold the cards I ask for at this chance, not only by expected counts (index.js mayHold; 0 = off; lab: hpN, N percent)
     shipTerm: opts.shipterm ?? (!!ROOT_SHIPTERM && !old), // Seafaring: building a ship gets the road's root corrections (rootTerm; lab: shp)
     shipBias: opts.shipbias ?? (old ? 0 : ROOT_SHIPBIAS), // Seafaring: added to building a ship in the forecast move choice, and my best ship is always compared (lab: shbN)

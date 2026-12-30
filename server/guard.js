@@ -47,7 +47,7 @@ export function createGuard({ env = process.env, now = Date.now, log = console.e
 
 /** Rooms to forget when the server is full: nobody is there, and no two people share them. Oldest first. */
 export function spareRooms(rooms, here, now = Date.now()) {
-  return [...rooms.values()].filter((r) => !here(r) && (!r.game ? now - r.updated > 10 * 60e3
+  return [...rooms.values()].filter((r) => !here(r) && !r.kept && (!r.game ? now - r.updated > 10 * 60e3
     : r.game.phase === 'over' ? now - r.updated > 60 * 60e3
       : now - r.updated > 60 * 60e3 && r.seats.filter((s) => !s.isBot || s.botFor).length < 2)).sort((a, b) => a.updated - b.updated);
 }

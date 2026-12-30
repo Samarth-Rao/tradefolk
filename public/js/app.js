@@ -14,7 +14,7 @@ import './tooltip.js';
 // The engine, expansions, bots and game screen are only needed in a room, in practice and in the map
 // maker. They load on first use, so the home page, join form and leaderboard show without them
 // (index.html names their files; they are fetched when somebody reaches for a game).
-let normalizeConfig, defaultVpTarget, MODULE_LIST, decodeMap, mapStats, mountGame, startPractice, hasSavedPractice,
+let tallyHtml, normalizeConfig, defaultVpTarget, MODULE_LIST, decodeMap, mapStats, mountGame, startPractice, hasSavedPractice,
   BOT_PRESETS, DEFAULT_BOT, botLabel;
 let roomUi = null, roomUiReady = false;
 let fetching = false;
@@ -24,7 +24,8 @@ function fetchGame() { // all files at once, in place of one import level after 
 }
 for (const t of ['pointerover', 'touchstart', 'focusin']) addEventListener(t, (e) => { if (e.target.closest?.('.play-row, .sign-w.main, form')) fetchGame(); }, { passive: true });
 const loadRoomUi = () => (fetchGame(), roomUi ||= Promise.all([import('/shared/engine.js'), import('/shared/mods/index.js'), import('/shared/mapgen.js'),
-  import('./game.js'), import('./local.js'), import('/shared/bot-classic.js')]).then(([engine, mods, mapgen, game, local, bot]) => {
+  import('./game.js'), import('./local.js'), import('/shared/bot-classic.js'), import('./winscreen.js')]).then(([engine, mods, mapgen, game, local, bot, win]) => {
+  ({ tallyHtml } = win);
   ({ normalizeConfig, defaultVpTarget } = engine);
   ({ MODULE_LIST } = mods);
   ({ decodeMap, mapStats } = mapgen);
@@ -678,6 +679,18 @@ function keepFocus(box) {
   };
 }
 
+// ---- The table's tally, and its permanent link ----
+let tallyOpen = { id: null, games: new Set() };
+function tallyBoard(room) {
+  if (tallyOpen.id !== room.id) tallyOpen = { id: room.id, games: new Set() };
+  const box = h('div', { class: 'tally' }), { games } = tallyOpen;
+  box.innerHTML = tallyHtml(room.tally, games);
+  for (const d of box.querySelectorAll('details')) d.addEventListener('toggle', () => { if (d.open) games.add(+d.dataset.k); else games.delete(+d.dataset.k); });
+  return h('section', { class: 'panel col' }, h('h2', {}, L('Games at this table')), box);
+}
+const keepRow = (room) => h('label', { class: 'rk-switch' }, h('input', { type: 'checkbox', checked: !!room.kept, onchange: (e) => send({ type: 'lobby.keep', on: e.target.checked }) }),
+  h('span', {}, h('b', {}, L('Permanent link')), h('small', { class: 'hint' }, L('This link and code stay yours, so you can pin them for your group. The table empties overnight and keeps its settings and results. It closes after 6 months without a visit.'))));
+
 function renderLobby(p) {
   const box = $('#lobby');
   const back = keepFocus(box);
@@ -752,7 +765,7 @@ function renderLobby(p) {
     ...tiles(cfg, host, change),
     host || room.ranked ? h('label', { class: 'rk-switch' }, h('input', { type: 'checkbox', checked: !!room.ranked, disabled: !host, onchange: (e) => send({ type: 'lobby.ranked', on: e.target.checked }) }),
       h('span', {}, h('b', {}, L('Ranked')), h('small', { class: 'hint' }, L('Results change everyone\u2019s rating on the leaderboard.')))) : null,
-    moreBox(host ? passRow(room.locked) : null,
+    moreBox(host ? passRow(room.locked) : null, host ? keepRow(room) : null,
     mapRow(cfg, host, change),
     h('h3', {}, L('House rules')),
     h('div', { class: 'vrow' }, ...variantRows(cfg, host, change)),
@@ -785,7 +798,7 @@ function renderLobby(p) {
   // Nobody to talk to yet: no chat.
   const company = room.chat.length || room.seats.some((s) => !s.isBot && s.seat !== me);
   box.replaceChildren(h('div', { class: 'lobby-grid' }, h('section', { class: 'col' }, tableView(seats, host ? () => send({ type: 'lobby.addBot' }) : null, slab),
-    youOpen ? isMeEditable(mine) : null, company ? chat : null), settings));
+    youOpen ? isMeEditable(mine) : null, room.tally ? tallyBoard(room) : null, company ? chat : null), settings));
   log.scrollTop = log.scrollHeight;
   back();
 }
