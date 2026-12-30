@@ -494,6 +494,15 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
     return send(res, 404, { error: 'Not found' }), true;
   }
 
+  const botStrength = (level) => anchors[level] ?? null;
+  /** How strong the player in a seat is thought to be: a bot's calibrated rating, a person's own once they have played this format; otherwise null. */
+  function strength(room, i) {
+    const st = room.seats[i];
+    if (st.isBot && !st.botFor) return botStrength(st.level || 'normal');
+    const r = st.profileId ? ratingOf(formatOf(room.config, room.seats.length), st.profileId) : null;
+    return r?.games ? r.mu : null;
+  }
+
   /** What the room payload can show about ranked play. */
   function roomInfo(room) {
     if (!room.ranked) return null;
@@ -512,7 +521,7 @@ export function createRanked({ dir, totalVp, now = () => Date.now(), adminToken 
 
   replay();
   return {
-    createProfile, attachProfile, bySecret, lobbyCheck, onStart, apply, onBotTakeover, finish,
+    createProfile, attachProfile, bySecret, lobbyCheck, onStart, apply, onBotTakeover, finish, strength, botStrength,
     profileStats, leaderboard, formats, report, ban, unban, voidGame, unvoidGame, dismiss, setAnchors,
     http, roomInfo, isBanned, get adminToken() { return adminToken; }, get games() { return games; },
   };

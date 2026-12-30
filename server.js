@@ -25,7 +25,7 @@ const ENGINE = process.env.HEXSTEAD_ENGINE_DIR || './shared';
 const engineDir = path.resolve(ROOT, ENGINE);
 const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
 const { createRanked } = await import('./ranked/index.js');
-const { decisionKey, timeLimit, deadline } = await import(path.join(engineDir, 'timers.js'));
+const { decisionKey, timeLimit, AFK_MS, missedTurn } = await import(path.join(engineDir, 'timers.js'));
 const { tradeTick, holdCancel, holdConfirm } = await import(path.join(engineDir, 'trade-clock.js'));
 const botFile = ['bot-classic.js', 'bot.js'].map((f) => path.join(engineDir, f)).find((f) => fs.existsSync(f)); // without SamBot, which has a thread of its own (server/bots.js)
 const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT, isSam = () => false } = await import(botFile);
@@ -101,6 +101,7 @@ function addSeat(room, name, isBot, level = DEFAULT_BOT) {
   return room.seats.length - 1;
 }
 const clocks = new Map();
+const SAFETY_MS = Number(process.env.SAFETY_MS) || AFK_MS;
 function clockStart(room) {
   const key = decisionKey(room.game); let c = clocks.get(room.id);
   if (!c || c.key !== key) { c = { key, start: Date.now() }; clocks.set(room.id, c); }
@@ -114,13 +115,14 @@ function clock(room) { // what the screen counts down (nothing when timers are o
 // The game never waits forever. A person whose time ran out gets the default move (random or "do
 // nothing"); with timers off the same happens after AFK_MS. A bot that is stuck gets it 30 s later.
 function timeout(r) {
-  const g = r.game, lim = deadline(g, g.config?.timer ?? 'normal');
+  const g = r.game, preset = g.config?.timer ?? 'normal', lim = g.phase === 'over' ? null : timeLimit(g, preset) ?? SAFETY_MS;
   if (!lim) return;
   const late = Date.now() - (clockStart(r) + lim);
   if (late < 0) return;
   let acted = false;
   for (const p of whoMustAct(g)) {
     if (r.seats[p]?.isBot && late < 30000) continue;
+    if (r.seats[p] && !r.seats[p].isBot && missedTurn(r.seats[p], g, p, preset) && !rankedOn(r) && othersHere(r, p)) { takeOver(r, p); acted = true; continue; }
     const fb = fallbackAction(g, p);
     if (fb && !ranked.apply(r, p, fb, gameLog.wrap(r, applyAction, true), { auto: !r.seats[p]?.isBot }).error) acted = true;
   }
@@ -183,6 +185,28 @@ function hasLeft(room, i) {
   for (const c of streams.get(room.id) || []) if (c.seat === i) return false;
   return Date.now() - (lastSeen.get(room.seats[i]) ?? BOOT) >= HOST_AWAY_MS;
 }
+// ---- A bot plays for a person who keeps missing their turn (missedTurn) while someone else is still here, or when
+// they or the host ask for it. They get the seat back at once when they say so or make a move (giveBack). The bot is
+// clearly weaker than the table on average, so leaving is a loss, but the seat holds out. Ranked games leave it to the
+// host: it costs last place.
+const PERSON_STRENGTH = 1200, STAND_IN_GAP = 150;        // on the bots' scale (ranked/anchors.json): a person without a rating, and how far below the average the bot is
+function standInLevel(room) {
+  const known = room.seats.map((_, i) => ranked.strength(room, i) ?? PERSON_STRENGTH);
+  const most = known.reduce((t, x) => t + x, 0) / known.length - STAND_IN_GAP;
+  const sam = BOT_LEVELS.filter((l) => l.sam);
+  const levels = (sam.length ? sam : BOT_LEVELS).map((l) => [l.id, ranked.botStrength(l.id)]).filter(([, x]) => x != null).sort((a, b) => a[1] - b[1]);
+  return (levels.filter(([, x]) => x <= most).at(-1) || levels[0] || [DEFAULT_BOT])[0];
+}
+function takeOver(room, i) {
+  const s = room.seats[i]; ranked.onBotTakeover(room, i);
+  s.level = standInLevel(room); s.isBot = true; s.botFor = true; delete s.missed;
+}
+function giveBack(room, i) {
+  const s = room.seats[i]; s.isBot = false; delete s.botFor; delete s.missed;
+  clocks.delete(room.id); // their time starts now
+}
+// Someone else is at the table, waiting.
+const othersHere = (room, p) => [...(streams.get(room.id) || [])].some((c) => c.seat != null && c.seat !== p && !room.seats[c.seat]?.isBot);
 const rankedOn = (room) => !!room.rankedGame && !room.rankedGame.done && !!room.game && room.game.phase !== 'over';
 // Once a second, only for rooms someone is watching: tell them when the host changed.
 setInterval(() => {
@@ -196,7 +220,7 @@ setInterval(() => {
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room) };
+  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room) };
 }
 // What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
 function frame(room) {
@@ -388,8 +412,14 @@ function serverAction(room, seat, a) {
   if (t === 'lobby.reset') { // rematch: back to the lobby with the same seats
     if (!host) return { error: 'host only' };
     if (room.game && room.game.phase !== 'over') return { error: 'finish the current game first' };
-    for (const st of room.seats) if (st.botFor) { st.isBot = false; delete st.botFor; } // seats handed to bots go back to their people
+    for (const st of room.seats) { delete st.missed; if (st.botFor) { st.isBot = false; delete st.botFor; } } // seats handed to bots go back to their people
     gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); return { ok: true };
+  }
+  if (t === 'seat.back') { if (room.seats[seat].botFor) giveBack(room, seat); return { ok: true }; } // "I'm back"
+  if (t === 'seat.away') { // stepping out: a bot plays until they are back
+    if (!room.game) return { error: 'game not started' };
+    if (rankedOn(room)) return { error: 'not in a ranked game' };
+    if (!room.seats[seat].isBot) takeOver(room, seat); return { ok: true };
   }
   if (t === 'host.bot') {
     if (!host) return { error: 'host only' };
@@ -398,8 +428,8 @@ function serverAction(room, seat, a) {
     if (!s.isBot && !room.game) return { error: 'game not started' }; // a "bot" seat in the lobby would skip the ranked checks
     // It puts them last in the ratings, so in a ranked game only a player who is gone can be replaced.
     if (!s.isBot && rankedOn(room) && !hasLeft(room, a.seat)) return { error: 'that player is still here' };
-    if (!s.isBot) ranked.onBotTakeover(room, a.seat);
-    s.isBot = !s.isBot; if (s.isBot) { s.botFor = true; s.level = DEFAULT_BOT; } else delete s.botFor; return { ok: true };
+    if (s.isBot) giveBack(room, a.seat); else takeOver(room, a.seat);
+    return { ok: true };
   }
   if (t === 'host.bankCounts') { // exact bank numbers, for the whole table or for nobody: they give away what others hold
     if (!host) return { error: 'host only' };
@@ -787,9 +817,11 @@ const server = http.createServer(async (req, res) => {
         }
         if (a.type === 'chat' && !allow('chat', room.id + ':' + seat)) return tooMany(res, 'chat', room.id + ':' + seat, 'slow down a little');
         roomJson.delete(room); // even a refused action can change the room (a stale trade answer is reset)
+        delete room.seats[seat].missed;
         let r = serverAction(room, seat, a);
         if (r === null) {
           if (!room.game) return send(res, 400, { error: 'game not started' });
+          if (room.seats[seat].botFor) giveBack(room, seat); // a move of their own: they are back
           try { r = ranked.apply(room, seat, a, gameLog.wrap(room, applyAction)); } catch (e) { console.error(e); r = { error: 'engine error' }; }
         }
         if (r && r.error) return send(res, 400, r);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame, applyAction, whoMustAct, fallbackAction, defaultVpTarget, normalizeConfig, viewFor } from '../shared/engine.js';
 import { OFFER_CAP, OPEN_OFFER_CAP } from '../shared/constants.js';
 import { tradeTick, holdCancel, tradeWindow, holdConfirm, TRADE_ANSWER_MS, TRADE_GRACE_MS, TRADE_COUNTER_MS } from '../shared/trade-clock.js';
+import { missedTurn } from '../shared/timers.js';
 import { t } from '../shared/names.js';
 import { mulberry } from './helpers.js';
 
@@ -226,5 +227,14 @@ const act = (s, p, a) => { const r = applyAction(s, p, a); assert.ok(!r.error, `
   assert.equal(createGame({}, players(8), mulberry(1)).vpTarget, 8);
   assert.equal(createGame({ vpTarget: 12 }, players(8), mulberry(1)).vpTarget, 12, 'a chosen target wins');
   ok('7-8 player win targets');
+}
+{ // when a bot takes an idle player's seat
+  const seat = {}, s = { phase: 'roll', current: 1, turn: 5 };
+  assert.equal(missedTurn(seat, s, 0, 'normal'), false, 'not their turn'); assert.equal(missedTurn(seat, s, 1, 'normal'), false);
+  s.phase = 'main'; assert.equal(missedTurn(seat, s, 1, 'normal'), false, 'the roll and the rest of one turn count once');
+  s.turn = 9; assert.equal(missedTurn(seat, s, 1, 'normal'), true, 'the second turn in a row');
+  delete seat.missed; assert.equal(missedTurn(seat, s, 1, 'normal'), false, 'they did something in between');
+  assert.equal(missedTurn({}, s, 1, 'off'), true, 'timers off: one long wait is enough');
+  ok('two missed turns bring in a bot');
 }
 console.log(`trade OK (${n} checks)`);

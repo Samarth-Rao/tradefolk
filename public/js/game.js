@@ -61,12 +61,12 @@ const NUDGE_MS = 10e3, NUDGE_SHOWN_MS = 3e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
-  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
+  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
   let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
@@ -289,7 +289,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(N('harbormaster'))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
       return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" role="group" aria-label="${esc(aria)}">
         <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(N('vp'))}" aria-label="${esc(N('victoryPoint', 2))}: ${vp}">${uiIcon('trophy', 18)}<b>${vp}</b></span></div>
-        <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${host && i !== me && !(p.isBot && s.isBot) ? `<button class="ib" title="${s.isBot ? L('Give seat back') : L('Bot takes over')}" aria-label="${s.isBot ? L('Give seat back') : L('Bot takes over')}" data-a="bot" data-d="${i}">${uiIcon('robot', 14)}</button>` : ''}</div>
+        <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${s.botFor ? `<span class="tt bot" title="${esc(L('{who} is away. A bot plays until they are back.', { who: p.name }))}">${L('Bot playing')}</span>` : ''}</div>
         <div class="pc-st"><span class="pcd${overLimit(p) ? ' risk' : ''}" title="${esc(overLimit(p) ? riskText(p) : L('Cards in hand'))}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
     };
     const order = V.players.map((_, i) => i).filter(i => i !== me);
@@ -362,7 +362,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   let nudgeKey = null, nudged = null, nudgeAt = 0, nudgeTimer = null, nudgeEl = null;
   function hideNudge() { if (nudgeEl) { clearTimeout(nudgeEl.timer); nudgeEl.remove(); nudgeEl = null; } }
   function armNudge() { // after every change: a new moment of mine starts the wait
-    const mine = me != null && V.phase !== 'over' && !V.players[me]?.isBot && (myTurn() || !!(V.phase === 'discard' && V.pending?.need?.[me]) || builder() === me);
+    const mine = me != null && V.phase !== 'over' && !V.players[me]?.isBot && !P.room.seats?.[me]?.botFor && (myTurn() || !!(V.phase === 'discard' && V.pending?.need?.[me]) || builder() === me);
     const key = mine ? [V.turn, V.current, V.paired ? 'paired' : '', V.phase === 'discard' || V.phase === 'window' ? V.phase : ''].join(' ') : null;
     if (key === nudgeKey) return;
     nudgeKey = key; hideNudge(); clearTimeout(nudgeTimer);
@@ -657,6 +657,22 @@ export function mountGame(rootEl, { send: post, toast }) {
     if (dealt || tiles !== nT) { tiles = nT; fitHand(); }
   }
 
+  // ---------- letting a bot play for me, or (the host) for someone else: in the gear menu ----------
+  // In a ranked game it costs last place, so there only the host can, and only for someone who is gone.
+  function botItems(b) {
+    const seats = P.room.seats || [], on = me != null && V.phase !== 'over' && P.room.id !== 'PRACTICE', rk = !!P.room.ranked;
+    const others = on && P.room.hostSeat === me ? seats.filter(s => s.seat !== me && !s.isBot && (!rk || s.left)) : [];
+    return [...(on && !rk && !seats[me]?.isBot ? [{ label: L('Let a bot play for me'), onClick: () => send({ type: 'seat.away' }) }] : []),
+      ...(others.length ? [{ label: L('Let a bot play for someone else'), onClick: () => setTimeout(() => openMenu(b, others.map(s => ({ label: s.name, onClick: () => send({ type: 'host.bot', seat: s.seat }) }))), 0) }] : [])];
+  }
+
+  // ---------- a bot has my seat: I was away ----------
+  function renderAway() {
+    const on = me != null && !!P.room.seats?.[me]?.botFor && V.phase !== 'over';
+    el.away.hidden = !on;
+    put(el.away, on ? `<div><b>${L('A bot is playing for you.')}</b><button class="btn pri" data-a="back">${L('I\u2019m back')}</button></div>` : '');
+  }
+
   // ---------- the cards stolen from me: they stay in a corner of the board until I roll again ----------
   function renderRobbed() {
     put(el.robbed, (V.robbed || []).slice(-3).map(({ p, r }) => `<div class="rob">${card(r, { w: 34, h: 48 })}<span>${esc(L('{who} stole this from you.', { who: nm(p) }))}</span></div>`).join(''));
@@ -791,10 +807,10 @@ export function mountGame(rootEl, { send: post, toast }) {
     const a = b.dataset.a, d = b.dataset.d, keep = render, tid = b.dataset.id != null ? +b.dataset.id : undefined;
     switch (a) {
       case 'drawer': return setDrawer(!drawerOpen());
-      case 'bot': return send({ type: 'host.bot', seat: +d });
+      case 'back': return send({ type: 'seat.back' });
       case 'gear': {
         const on = !!P.room.bankCounts, host = me != null && P.room.hostSeat === me;
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...botItems(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
@@ -897,7 +913,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
-    renderStatus(); armNudge(); renderRisk(); renderRobbed(); renderRolls(); renderGain(); renderPlayed(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
+    renderStatus(); armNudge(); renderAway(); renderRisk(); renderRobbed(); renderRolls(); renderGain(); renderPlayed(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
     board.render(V, ctx().hl);
     back();
   }

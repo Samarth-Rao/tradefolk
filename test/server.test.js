@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createGame, normalizeConfig } from '../shared/engine.js';
+import { createGame, normalizeConfig, whoMustAct, fallbackAction } from '../shared/engine.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let n = 0;
@@ -23,7 +23,7 @@ finished.phase = 'over'; finished.winner = 0;
 fs.writeFileSync(path.join(data, 'rooms.json'), JSON.stringify([
   saved('DONE', ['H', 'G'], { game: finished, ranked: true, rankedGame: { id: 'g1', format: 'base/2', done: true }, rankedResult: [{ pid: 'x', place: 1 }, null] }),
 ]));
-const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500', ADSENSE_ID: 'ca-pub-1234567890123456' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500', SAFETY_MS: '4000', ADSENSE_ID: 'ca-pub-1234567890123456' }, stdio: ['ignore', 'pipe', 'pipe'] });
 // Two people already signed in (the server keeps only a hash of the session cookie).
 const session = (sid) => crypto.createHash('sha256').update(sid).digest('base64url');
 const account = (id) => ({ id, provider: 'discord', sub: id, name: id, created: Date.now(), seen: Date.now() });
@@ -96,6 +96,32 @@ try {
     assert.equal((await join({}, 'eve'))[1].token, eve.token, 'a seat a bot is playing is still theirs');
     assert.equal((await state(room)).room.seats[1].isBot, true, 'and stays with the bot until the host gives it back');
     ok('seats are taken back by account');
+  }
+
+  // ---------------------------------------------------------------- a bot plays for whoever is gone or idle
+  {
+    const [, room] = await post('/api/rooms', { name: 'Stay' }, '192.0.2.22');
+    const [, gone] = await post(`/api/rooms/${room.roomId}/join`, { name: 'Gone' }, '192.0.2.23');
+    const [, idle] = await post(`/api/rooms/${room.roomId}/join`, { name: 'Idle' }, '192.0.2.24');
+    await act(room, { type: 'lobby.config', config: { timer: 'off' } });
+    const ends = [room, idle].map(() => new AbortController());
+    const held = await Promise.all([room, idle].map((x, i) => fetch(`${B}/api/rooms/${room.roomId}/stream?token=${x.token}`, { signal: ends[i].signal })));
+    await act(room, { type: 'lobby.start' });
+    const see = async (token = room.token) => { const { view, room: r } = await state(room, token); return { view, seats: r.seats }; };
+    const move = async (i, token) => { const { view } = await see(token); view.players[i].hand = view.hand; const a = fallbackAction(view, i); return a && act(room, a, token); };
+    // The host plays on; the others never move.
+    for (const end = Date.now() + 25000; Date.now() < end; await sleep(50)) { const x = await see(); if (x.seats[1].botFor && x.seats[2].botFor) break; if (whoMustAct(x.view).includes(0)) await move(0, room.token); }
+    let { seats } = await see();
+    assert.deepEqual(seats.map((x) => !!x.botFor), [false, true, true], 'those who missed their turn, not the one who plays');
+    assert.equal(seats[1].level, 'sam3', 'weaker than three people are on average');
+    assert.equal((await act(room, { type: 'seat.back' }, idle.token))[0], 200);
+    ({ seats } = await see());
+    assert.deepEqual([seats[2].isBot, seats[2].botFor], [false, undefined], 'back at once, without the host');
+    assert.equal((await act(room, { type: 'seat.away' }, idle.token))[0], 200);
+    assert.equal((await see()).seats[2].botFor, true, 'stepping out');
+    assert.ok(held.every((x) => x.ok)); // (kept: a stream nobody holds is closed)
+    ends.forEach((x) => x.abort());
+    ok('a weaker bot plays for whoever is away, until they are back');
   }
 
   // ---------------------------------------------------------------- the chat goes out when it has grown

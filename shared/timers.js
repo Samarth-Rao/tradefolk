@@ -22,3 +22,10 @@ export function timeLimit(s, preset = 'normal') {
   if (!k || !s || s.phase === 'over') return null;
   return Math.round((BASE[s.phase] ?? 45) * k * 1000);
 }
+/** Notes that player p's time ran out. True when a bot should take their seat (seat.missed is cleared by anything they do):
+ *  the second turn of theirs in a row it happens on, or the first with timers off, where it takes AFK_MS. */
+export function missedTurn(seat, s, p, preset = 'normal') {
+  if (p !== s.current) return false; // a discard or an answer in someone else's turn
+  if (!(seat.missed ||= []).includes(s.turn)) seat.missed.push(s.turn);
+  return seat.missed.length >= (timeLimit(s, preset) ? 2 : 1);
+}
