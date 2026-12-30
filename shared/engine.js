@@ -192,6 +192,11 @@ export function createGame(config, players, rng = Math.random) {
 
 function freshFlags() { return { devPlayed: 0, shipMoved: false, offers: 0 }; }
 function log(s, p, text) { s.log.push({ turn: s.turn, p, text }); if (s.log.length > LOG_CAP) s.log.splice(0, s.log.length - LOG_CAP); }
+/** The line of a played card, put before what the card did: after `last`, the newest line from before it was played. */
+function logPlayed(s, p, last, text) {
+  s.log.splice(last ? s.log.indexOf(last) + 1 : 0, 0, { turn: s.turn, p, text }); // -1 (dropped at the cap): it goes first
+  if (s.log.length > LOG_CAP) s.log.splice(0, s.log.length - LOG_CAP);
+}
 const nm = (s, p) => s.players[p].name;
 const fmt = (h) => Object.keys(h).filter((r) => h[r]).map((r) => `${h[r]} ${N(r, h[r])}`).join(', ') || 'nothing';
 
@@ -880,6 +885,7 @@ function playDev(s, p, a) {
   if (s.turnFlags.devPlayed >= 1) return err(t('Only one {devCard} per turn'));
   const idx = pl.dev.findIndex((c) => c.type === a.card && c.turn < s.turn);
   if (idx < 0) return err('You have no playable card of that kind (new cards wait a turn)');
+  const last = s.log.at(-1);
   switch (a.card) {
     case 'soldier':
       pl.soldiers++;
@@ -906,7 +912,7 @@ function playDev(s, p, a) {
   }
   pl.dev.splice(idx, 1);
   s.turnFlags.devPlayed++;
-  log(s, p, `${nm(s, p)} plays ${N(a.card)}.`);
+  logPlayed(s, p, last, `${nm(s, p)} plays ${N(a.card)}.`);
   return OK;
 }
 
@@ -917,7 +923,7 @@ const ctx = {
   pushPhase, popPhase, startRobber, goldPhase, stealFrom, drawDev, recompute, produce,
   built: (s, p, kind, at) => hook(s, 'built', p, kind, at, false), // for modules that upgrade a building themselves
   canBuildNow, finishTurn, nextTurn, placeSettlement, placeEdge, revealAround, kindInfo, costOf,
-  handLimit, publicVp, totalVp, fullRates, islandOfVertex, devEnabled, pips,
+  logPlayed, handLimit, publicVp, totalVp, fullRates, islandOfVertex, devEnabled, pips,
   freeRoads: (s, p, n) => { if (canRoute(s, p)) pushPhase(s, 'roadBuilding', { left: n }); },
   discardPhase: (s, need) => { if (Object.keys(need).length) pushPhase(s, 'discard', { need }); },
   mod: (s, id) => s.mod[id],

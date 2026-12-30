@@ -328,7 +328,7 @@ function playCard(s, ctx, p, a) {
   if (id === 'crane') return ctx.err(ctx.t('Use it when you improve {a:city}'));
   if (s.phase !== 'main' || s.current !== p) return ctx.err('Play cards on your own turn');
   const opp = (i) => Number.isInteger(i) && i !== p && s.players[i];
-  const log = () => ctx.log(s, p, `${ctx.nm(s, p)} plays ${cname(ctx, id)}.`);
+  const last = s.log.at(-1), log = () => ctx.logPlayed(s, p, last, `${ctx.nm(s, p)} plays ${cname(ctx, id)}.`);
   switch (id) {
     case 'engineer': {
       const b = s.buildings[a.at];

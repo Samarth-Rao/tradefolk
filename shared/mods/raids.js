@@ -381,7 +381,7 @@ export default {
     'raids.play': (s, ctx, p, a) => {
       const m = st(s);
       if (s.current !== p || s.phase !== 'main') return ctx.err('Play cards on your own turn');
-      const i = m.hands[p].findIndex((c) => c.type === a.card);
+      const i = m.hands[p].findIndex((c) => c.type === a.card), last = s.log.at(-1);
       if (i < 0) return ctx.err('You have no card of that kind');
       const H = s.board.hexes;
       if (a.card === 'knighthood' || a.card === 'swiftKnight') {
@@ -409,7 +409,7 @@ export default {
         dst.slice(0, place).forEach((h) => addBarb(s, ctx, h));
       }
       m.hands[p].splice(i, 1); m.discard.push(a.card);
-      ctx.log(s, p, `${ctx.nm(s, p)} plays ${N(a.card)}.`);
+      ctx.logPlayed(s, p, last, `${ctx.nm(s, p)} plays ${N(a.card)}.`);
       return ctx.OK;
     },
     'raids.steal': (s, ctx, p, a) => {
