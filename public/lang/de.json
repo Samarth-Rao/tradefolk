@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} versetzt den Räuber",
  "Pick whom to rob": "Wähle, wen du beraubst",
  "{who} is choosing whom to rob": "{who} wählt, wen es trifft",
+ "Your paired turn": "Dein Doppelzug",
+ "A normal turn, not a paired one.": "Ein normaler Zug, kein Doppelzug.",
  "Paired turn (with {who})": "Doppelzug (mit {who})",
  "Paired turn: {who}": "Doppelzug: {who}",
  "Your turn": "Du bist am Zug",

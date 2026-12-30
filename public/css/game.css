@@ -517,6 +517,7 @@ body.in-game{overflow:hidden}
 .g-nudge b{font-size:clamp(2.2rem,8vw,3.6rem);line-height:1.1}.g-nudge span{font-size:1.25rem;font-weight:bold}.g-nudge small{font-size:1rem}
 @keyframes nudge-bg{0%{opacity:0}7%,88%{opacity:1}to{opacity:0}}
 @keyframes nudge-in{from{transform:scale(.8)}}
+.g-nudge.paired .g-nudge-b{color:#fff;background:linear-gradient(#3f86bd,#28618f)} /* blue: not to be taken for a normal turn */
 @media (prefers-reduced-motion:reduce){.g-nudge,.g-nudge-b{animation:none}}
 
 /* The cards you just got (game.js renderGain): over the board, clear of the trade offers below it, and under a played card when both show. Clicks go through it. */

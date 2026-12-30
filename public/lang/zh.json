@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who}正在移动强盗",
  "Pick whom to rob": "选择抢谁",
  "{who} is choosing whom to rob": "{who}正在选择抢谁",
+ "Your paired turn": "你的搭档回合",
+ "A normal turn, not a paired one.": "这是普通回合，不是搭档回合。",
  "Paired turn (with {who})": "搭档回合（与{who}）",
  "Paired turn: {who}": "搭档回合：{who}",
  "Your turn": "轮到你了",

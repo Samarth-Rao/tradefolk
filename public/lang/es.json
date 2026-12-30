@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} está moviendo el ladrón",
  "Pick whom to rob": "Elige a quién robar",
  "{who} is choosing whom to rob": "{who} está eligiendo a quién robar",
+ "Your paired turn": "Tu turno emparejado",
+ "A normal turn, not a paired one.": "Un turno normal, no emparejado.",
  "Paired turn (with {who})": "Turno emparejado (con {who})",
  "Paired turn: {who}": "Turno emparejado: {who}",
  "Your turn": "Tu turno",

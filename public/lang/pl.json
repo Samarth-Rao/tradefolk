@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} przenosi złodzieja",
  "Pick whom to rob": "Wybierz, kogo okraść",
  "{who} is choosing whom to rob": "{who} wybiera, kogo okraść",
+ "Your paired turn": "Twoja tura w parze",
+ "A normal turn, not a paired one.": "Zwykła tura, nie w parze.",
  "Paired turn (with {who})": "Tura w parze (z graczem {who})",
  "Paired turn: {who}": "Tura w parze: {who}",
  "Your turn": "Twoja tura",

@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who}が盗賊を動かしています",
  "Pick whom to rob": "奪う相手を選ぶ",
  "{who} is choosing whom to rob": "{who}が奪う相手を選んでいます",
+ "Your paired turn": "あなたのペア手番",
+ "A normal turn, not a paired one.": "通常の手番です（ペア手番ではありません）。",
  "Paired turn (with {who})": "ペア手番（相手: {who}）",
  "Paired turn: {who}": "ペア手番: {who}",
  "Your turn": "あなたの手番",

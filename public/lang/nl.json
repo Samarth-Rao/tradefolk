@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} verplaatst de rover",
  "Pick whom to rob": "Kies wie je berooft",
  "{who} is choosing whom to rob": "{who} kiest wie beroofd wordt",
+ "Your paired turn": "Jouw dubbele beurt",
+ "A normal turn, not a paired one.": "Een gewone beurt, geen dubbele.",
  "Paired turn (with {who})": "Dubbele beurt (met {who})",
  "Paired turn: {who}": "Dubbele beurt: {who}",
  "Your turn": "Jouw beurt",

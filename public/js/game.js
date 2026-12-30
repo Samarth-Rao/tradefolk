@@ -368,9 +368,9 @@ export function mountGame(rootEl, { send: post, toast }) {
     nudgeTimer.unref?.(); // Node (the tests) need not wait for it
   }
   function showNudge() {
-    const more = V.paired ? `<span>${esc(waitText(true))}</span><small>${esc(L('Paired turn: {bank} and {harbor} trades only.'))}</small>` : V.phase === 'main' ? '' : `<span>${esc(waitText(true))}</span>`;
-    nudgeEl = document.createElement('div'); nudgeEl.className = 'g-nudge'; nudgeEl.setAttribute('aria-hidden', 'true'); // the status line says it to screen readers
-    nudgeEl.innerHTML = `<div class="g-nudge-b"><b>${esc(L('Your turn'))}</b>${more}</div>`;
+    const more = V.paired ? `<span>${esc(waitText(true))}</span><small>${esc(L('Paired turn: {bank} and {harbor} trades only.'))}</small>` : `${V.phase === 'main' ? '' : `<span>${esc(waitText(true))}</span>`}${V.pairedOn && V.phase !== 'discard' && V.phase !== 'window' ? `<small>${esc(L('A normal turn, not a paired one.'))}</small>` : ''}`;
+    nudgeEl = document.createElement('div'); nudgeEl.className = V.paired ? 'g-nudge paired' : 'g-nudge'; nudgeEl.setAttribute('aria-hidden', 'true'); // the status line says it to screen readers
+    nudgeEl.innerHTML = `<div class="g-nudge-b"><b>${esc(V.paired ? L('Your paired turn') : L('Your turn'))}</b>${more}</div>`;
     nudgeEl.addEventListener('click', e => { e.stopPropagation(); hideNudge(); });
     rootEl.appendChild(nudgeEl);
     nudgeEl.timer = setTimeout(hideNudge, NUDGE_SHOWN_MS); nudgeEl.timer.unref?.();

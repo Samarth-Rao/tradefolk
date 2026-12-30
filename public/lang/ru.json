@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} перемещает разбойника",
  "Pick whom to rob": "Выбери, кого ограбить",
  "{who} is choosing whom to rob": "{who} выбирает, кого ограбить",
+ "Your paired turn": "Ваш парный ход",
+ "A normal turn, not a paired one.": "Обычный ход, не парный.",
  "Paired turn (with {who})": "Парный ход (с игроком {who})",
  "Paired turn: {who}": "Парный ход: {who}",
  "Your turn": "Твой ход",

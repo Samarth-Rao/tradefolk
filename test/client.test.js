@@ -160,7 +160,7 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   const run = (s, me) => {
     let shown = null, times = 0;
     const u = screen(s, me), add = u.root.appendChild;
-    u.root.appendChild = (e) => { if (e.className === 'g-nudge') { shown = e; times++; e.remove = () => { shown = null; }; } return add.call(u.root, e); };
+    u.root.appendChild = (e) => { if (/^g-nudge/.test(e.className)) { shown = e; times++; e.remove = () => { shown = null; }; } return add.call(u.root, e); };
     return { ...u, get shown() { return shown; }, get times() { return times; }, wait: (sec) => { for (let i = 0; i < sec * 2; i++) mock.timers.tick(500); } };
   };
   const s = game(); s.turn = 5;
@@ -177,8 +177,8 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   u = run(s, (s.current + 1) % 3); u.wait(30); assert.equal(u.times, 0, 'not for the others');
   document.hidden = true; u = run(s); u.wait(30); assert.equal(u.times, 0); document.hidden = false; u.wait(1); assert.equal(u.times, 1, 'it waits until the page is in view');
   const from = s.current; s.phase = 'main'; s.pairedFrom = from; s.current = (from + 1) % 3;
-  u = run(s); u.wait(11); assert.match(u.shown.innerHTML, /Paired turn/); u.wait(4);
-  s.pairedFrom = null; s.turn++; u.update(); u.wait(11); assert.equal(u.times, 2, 'my own turn after it is told again');
+  u = run(s); u.wait(11); assert.match(u.shown.innerHTML, /<b>Your paired turn<\/b>/); assert.match(u.shown.className, /paired/); u.wait(4);
+  s.pairedFrom = null; s.turn++; u.update(); u.wait(11); assert.equal(u.times, 2, 'my own turn after it is told again'); assert.match(u.shown.innerHTML, /<b>Your turn<\/b>/); assert.equal(u.shown.className, 'g-nudge');
   mock.timers.reset();
   ok('your turn, large, after 10 idle seconds');
 }

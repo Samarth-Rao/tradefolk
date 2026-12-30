@@ -137,6 +137,8 @@
  "{who} is moving the {robber}": "{who} déplace le voleur",
  "Pick whom to rob": "Choisis qui voler",
  "{who} is choosing whom to rob": "{who} choisit qui voler",
+ "Your paired turn": "Ton tour jumelé",
+ "A normal turn, not a paired one.": "Un tour normal, pas un tour jumelé.",
  "Paired turn (with {who})": "Tour jumelé (avec {who})",
  "Paired turn: {who}": "Tour jumelé : {who}",
  "Your turn": "À toi de jouer",
