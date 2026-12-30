@@ -563,4 +563,7 @@ body.in-game{overflow:hidden}
 .g-away b{font-size:1.6rem}.g-away .btn{font-size:1.25rem;padding:10px 34px}
 
 /* Points only I know about, from my victory point cards: apart from the ones everyone sees. */
-.vpb i{margin-left:2px;padding:0 5px;font-style:normal;font-weight:800;font-size:.85em;line-height:1.35;color:#fff;background:#6b3fa0;border-radius:8px}
+.vpb{position:relative}
+.vpb i{position:absolute;top:-13px;right:-9px;padding:0 5px;font-style:normal;font-weight:800;font-size:13px;line-height:17px;color:#fff;background:#6b3fa0;border:1px solid #2e2820;border-radius:9px} /* on the badge's corner: the card is no wider for it */
+/* A laptop's width: narrower buttons, so five resources and an action card fit beside them. */
+@media (min-width:1101px) and (max-width:1439px){.b-acts .tile{width:74px;min-width:74px}.b-acts .tile .tl{max-width:70px}.b-risk{right:96px}}
