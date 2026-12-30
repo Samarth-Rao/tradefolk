@@ -560,9 +560,14 @@ export function mountGame(rootEl, { send: post, toast }) {
   let tiles = 0;
   function fitHand() {
     const h = el.hand; if (!h) return;
-    h.style.setProperty('--hz', 1);
+    h.style.setProperty('--hz', 1); h.style.setProperty('--ov', '0px');
     const w = h.scrollWidth, c = h.clientWidth;
-    if (c && w > c) h.style.setProperty('--hz', Math.max(0.7, Math.floor(98 * (c - 18) / (w - 18)) / 100));
+    if (c && w > c) {
+      const z = Math.max(0.7, Math.floor(98 * (c - 18) / (w - 18)) / 100), n = h.children.length - 1;
+      h.style.setProperty('--hz', z);
+      const over = h.scrollWidth - h.clientWidth; // still too wide: the cards overlap, so that none is out of sight
+      if (over > 0 && n > 0) h.style.setProperty('--ov', `${Math.min(46, Math.ceil((over + 4) / n / z))}px`);
+    }
     handMore();
   }
   const handMore = () => el.hand.classList.toggle('more', el.hand.scrollLeft + el.hand.clientWidth < el.hand.scrollWidth - 6);
@@ -589,7 +594,10 @@ export function mountGame(rootEl, { send: post, toast }) {
       const can = playable && myTurn() && g.ok > 0 && !(tf.devPlayed >= 1) && (main || V.phase === 'roll') && !pk;
       const w = `style="width:${56 + 6 * (Math.min(g.n, 10) - 1)}px"`, f = fan(k, g.n, { label: N(k) });
       if (!playable) return `<div class="stk" ${w} title="${esc(L('{victoryPoint} card: hidden until you win'))}">${f}</div>`;
-      return `<button class="stk ac ${can ? 'can' : ''}" ${w} data-a="play" data-d="${k}" ${can ? '' : 'disabled'} title="${esc(N(k) + ': ' + L(DEV_TEXT[k] || ''))}">${f}</button>`;
+      // A card that can't be played now looks it, and says why when clicked.
+      const why = can ? '' : !myTurn() ? L('You can play this on your own turn.') : tf.devPlayed >= 1 ? L('Only one {devCard} per turn')
+        : !g.ok ? L('You bought this card this turn. You can play it from your next turn on.') : L('Finish what you are doing first.');
+      return `<button class="stk ac ${can ? 'can' : 'no'}" ${w} data-a="${can ? 'play' : 'cantplay'}" data-d="${k}" ${can ? '' : `aria-disabled="true" data-why="${esc(why)}"`} title="${esc(N(k) + ': ' + (why || L(DEV_TEXT[k] || '')))}">${f}</button>`;
     });
     const bn = canBuildNow();
     // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
@@ -827,6 +835,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'edge': { const at = esel; esel = null; if (at != null) (V.phase === 'setup' ? placeFirst : buildFree)(d, at); return keep(); }
       case 'cancel': cancelAll(); return keep();
       case 'buydev': return send({ type: 'buyDev' });
+      case 'cantplay': return toast(b.dataset.why);
       case 'play':
         if (d === 'yearOfPlenty' || d === 'monopoly') { mode = { kind: d === 'yearOfPlenty' ? 'yop' : 'monopoly' }; pick = { key: '', sel: {} }; return keep(); }
         return send({ type: 'playDev', card: d });

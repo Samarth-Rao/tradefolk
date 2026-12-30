@@ -237,5 +237,15 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.match(plain(screen(s, 0)), new RegExp(`<b>${seen}</b><i>\\+1</i>`)); assert.doesNotMatch(plain(screen(s, 1)), /<i>\+/);
   ok('hidden points');
 }
+{ // an action card that can't be played now says why
+  const s = game(), me = s.current; s.phase = 'main'; s.turn = 5; s.players[me].dev = [{ type: 'yearOfPlenty', turn: 5 }];
+  const hand = (u) => u.root.querySelector('.g-bar').children[0].innerHTML || u.root.querySelector('.g-bar').children[0].children.map((c) => c.outerHTML || '').join('');
+  const why = (p = me) => /data-a="cantplay"[^>]*data-why="([^"]*)"/.exec(hand(screen(s, p)))?.[1];
+  assert.match(why(), /bought this card this turn/); s.players[me].dev[0].turn = 2; assert.equal(why(), undefined, 'playable');
+  s.turnFlags.devPlayed = 1; assert.match(why(), /Only one/); s.turnFlags.devPlayed = 0;
+  s.phase = 'robber'; s.pending = { reason: 'seven' }; assert.match(why(), /Finish/);
+  s.phase = 'main'; s.pending = null; s.current = (me + 1) % 3; assert.match(why(me), /your own turn/);
+  ok('why a card cannot be played');
+}
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

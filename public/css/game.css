@@ -567,3 +567,8 @@ body.in-game{overflow:hidden}
 .vpb i{position:absolute;top:-13px;right:-9px;padding:0 5px;font-style:normal;font-weight:800;font-size:13px;line-height:17px;color:#fff;background:#6b3fa0;border:1px solid #2e2820;border-radius:9px} /* on the badge's corner: the card is no wider for it */
 /* A laptop's width: narrower buttons, so five resources and an action card fit beside them. */
 @media (min-width:1101px) and (max-width:1439px){.b-acts .tile{width:74px;min-width:74px}.b-acts .tile .tl{max-width:70px}.b-risk{right:96px}}
+
+.stk.ac.no{cursor:not-allowed}.stk.ac.no .rc{filter:grayscale(.85) brightness(.8);opacity:.6} /* can't be played now: a click says why */
+
+.b-hand>*+*{margin-left:calc(-1*var(--ov,0px))}.b-hand>.stk{position:relative}.b-hand>.stk:is(:hover,:focus-visible){z-index:30!important} /* overlap when even small cards don't fit (fitHand); the left one on top, so every count shows */
+.b-hand>:nth-child(1){z-index:19}.b-hand>:nth-child(2){z-index:18}.b-hand>:nth-child(3){z-index:17}.b-hand>:nth-child(4){z-index:16}.b-hand>:nth-child(5){z-index:15}.b-hand>:nth-child(6){z-index:14}.b-hand>:nth-child(7){z-index:13}.b-hand>:nth-child(8){z-index:12}.b-hand>:nth-child(9){z-index:11}.b-hand>:nth-child(10){z-index:10}.b-hand>:nth-child(11){z-index:9}.b-hand>:nth-child(12){z-index:8}.b-hand>:nth-child(13){z-index:7}.b-hand>:nth-child(14){z-index:6}.b-hand>:nth-child(15){z-index:5}.b-hand>:nth-child(16){z-index:4}
