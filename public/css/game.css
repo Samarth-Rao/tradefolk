@@ -572,3 +572,10 @@ body.in-game{overflow:hidden}
 
 .b-hand>*+*{margin-left:calc(-1*var(--ov,0px))}.b-hand>.stk{position:relative}.b-hand>.stk:is(:hover,:focus-visible){z-index:30!important} /* overlap when even small cards don't fit (fitHand); the left one on top, so every count shows */
 .b-hand>:nth-child(1){z-index:19}.b-hand>:nth-child(2){z-index:18}.b-hand>:nth-child(3){z-index:17}.b-hand>:nth-child(4){z-index:16}.b-hand>:nth-child(5){z-index:15}.b-hand>:nth-child(6){z-index:14}.b-hand>:nth-child(7){z-index:13}.b-hand>:nth-child(8){z-index:12}.b-hand>:nth-child(9){z-index:11}.b-hand>:nth-child(10){z-index:10}.b-hand>:nth-child(11){z-index:9}.b-hand>:nth-child(12){z-index:8}.b-hand>:nth-child(13){z-index:7}.b-hand>:nth-child(14){z-index:6}.b-hand>:nth-child(15){z-index:5}.b-hand>:nth-child(16){z-index:4}
+
+/* The sandbox's tools: small, so the board stays in view; a click on the title folds them away. */
+.g-sandbox{position:fixed;top:10px;right:64px;z-index:20;width:236px;max-height:62vh;overflow:auto;padding:5px 8px;font-size:12px}.g-sandbox summary{cursor:pointer;font-weight:800;font-size:14px}.g-sandbox:not([open]){width:auto}
+.sb-g{margin-top:5px}.sb-r{display:flex;flex-wrap:wrap;gap:3px;margin-top:2px}.sb-b>.sb-r{margin-top:7px}
+.g-sandbox .btn.small{font-size:12px;line-height:1.2;padding:3px 6px;min-height:0;min-width:0;border-width:1px}.g-sandbox .btn.on{background:#e39a2d;color:#2e2820}
+@media (max-width:759px){.g-sandbox{top:58px;right:8px}}
+@media (pointer:coarse){.g-sandbox .btn.small{padding:8px 9px}}

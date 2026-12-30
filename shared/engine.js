@@ -428,7 +428,8 @@ function startRobber(s, opts = {}) {
 }
 
 function doRoll(s, p, a) {
-  const d = hookFirst(s, 'rollDice', p, a) || [d6(), d6()];
+  const d = hookFirst(s, 'rollDice', p, a) || s.nextDice || [d6(), d6()];
+  delete s.nextDice; // only the sandbox sets it (public/js/local.js)
   s.dice = d;
   if (s.stolen) s.stolen = s.stolen.filter((x) => x.victim !== p);
   (s.rolls ||= []).push([p, d[0] + d[1]]); // every roll of the game: the log drops its oldest lines

@@ -534,3 +534,6 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 #in-vp, .avatar { font-family: var(--font-number); }
 @media (max-width: 480px) { header.sign .brand { font-size: 1.8rem; letter-spacing: .02em; } }
 .home-foot, .home-foot p, .home-foot small { color: #221a0e; opacity: 1; }
+
+.sandbox-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.sandbox-row small { display: block; }

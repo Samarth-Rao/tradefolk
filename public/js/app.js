@@ -332,7 +332,9 @@ function practiceView(cfg0, botsVal, levelVal) {
     const game = $('#game'); game.hidden = false;
     practice = startPractice(game, { name: savedName() || 'Player', toast, level: st.level, ...opts });
   };
-  if (!cfg0 && new URLSearchParams(location.search).has('resume') && hasSavedPractice()) return launch({ resume: true });
+  const query = new URLSearchParams(location.search);
+  if (!cfg0 && query.has('sandbox')) return launch({ sandbox: true, resume: true, bots: 3, config: normalizeConfig(cfg) });
+  if (!cfg0 && query.has('resume') && hasSavedPractice()) return launch({ resume: true });
   const rerender = () => { const back = keepFocus(home); practiceView(cfg, st.bots, st.level); back(); };
   const seg = (opts, cur, pick, lab) => h('div', { class: 'seg', role: 'radiogroup', 'aria-label': lab }, opts.map(([v, l]) => h('button', { class: 'seg-b' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), onclick: () => pick(v) }, l)));
   const start = () => launch({ bots: +st.bots, config: normalizeConfig(cfg) });
@@ -605,6 +607,9 @@ function tiles(cfg, enabled, change) {
 }
 // The rarely changed settings stay folded away.
 const moreBox = (...kids) => h('details', { class: 'more-box', open: moreOpen, ontoggle: (e) => { moreOpen = e.target.open; } }, h('summary', { class: 'btn', id: 'more-sum' }, L('More options')), ...kids);
+// Far down on purpose: few want it. A new tab, so the table that is being set up stays open.
+const sandboxRow = () => h('div', { class: 'sandbox-row' }, h('div', {}, h('b', {}, L('Sandbox')), h('small', { class: 'hint' }, L('Try things out alone: take any card and pick the next roll. Nothing counts.'))),
+  h('a', { class: 'btn small', href: '/practice?sandbox', target: '_blank', rel: 'noopener' }, L('Play')));
 // The table seen from above: players along both long sides (seat 1 above, 2 below, 3 above ...), the slab between them.
 function tableView(seats, addBot, slab) {
   const spots = Array.from({ length: 8 }, (_, i) => seats[i] || (i === seats.length && addBot
@@ -752,7 +757,8 @@ function renderLobby(p) {
     h('h3', {}, L('House rules')),
     h('div', { class: 'vrow' }, ...variantRows(cfg, host, change)),
     vpField(cfg, host, change, n),
-    timerField(cfg, host, change)));
+    timerField(cfg, host, change),
+    sandboxRow()));
 
   const chatDraftInput = h('input', {
     id: 'in-chat', maxLength: 300, 'aria-label': L('Chat message'), placeholder: L('Message'), autocomplete: 'off', value: chatDraft,
