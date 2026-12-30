@@ -779,7 +779,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'bot': return send({ type: 'host.bot', seat: +d });
       case 'gear': {
         const on = localStorage.getItem('hx_bankCounts') === '1';
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, { label: on ? L('Hide {bank} counts') : L('Show {bank} counts'), onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, { label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(only for you)')}`, onClick: () => { localStorage.setItem('hx_bankCounts', on ? '0' : '1'); render(); } }, { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
