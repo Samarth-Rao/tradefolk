@@ -452,7 +452,7 @@ export function mapsView({ root = document.querySelector('#home'), start = null,
       el('button', { type: 'button', title: L('Zoom out'), 'aria-label': L('Zoom out'), onclick: () => board && board.zoomBy(1 / 0.75) }, '\u2212'))),
     el('div', { class: 'mp-rollrow' }, roll, el('div', { class: 'mp-row1 mp-noprint' }, el('span', { class: 'mp-lab' }, L('Players')), playSeg)),
     onUse ? el('div', { class: 'mp-acts mp-noprint' }, el('button', { type: 'button', class: 'plank painted', onclick: () => onUse(code) }, L('Use this map')), moreBtn)
-      : el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn(L('Practice'), () => go('/practice?map=' + code)), btn(L('Print'), () => print()), btn(L('Copy link'), () => copy(`${location.origin}/map-generator?code=${encodeURIComponent(code)}`)), moreBtn));
+      : el('div', { class: 'mp-acts mp-noprint' }, onlineBtn, nameIn, btn(L('Print'), () => print()), btn(L('Copy link'), () => copy(`${location.origin}/map-generator?code=${encodeURIComponent(code)}`)), moreBtn));
   mp.append(main, side);
   const about = lang() === 'en' && !onUse ? el('section', { class: 'panel legal mp-about mp-noprint' }, SITE.mapAbout.map(([h, p]) => [el('h2', {}, h), el('p', {}, p)]), el('p', { class: 'mp-hint' }, SITE.disclaimer.replace(/\{game\}/g, N('game')))) : null;
   root.replaceChildren(...[onUse ? null : el('div', { class: 'mp-head mp-noprint' }, btn(L('Back'), () => go('/')), el('h1', { class: 'mp-title' }, L('Map generator'))), mp, about, selStyle].filter(Boolean));

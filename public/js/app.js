@@ -198,26 +198,30 @@ function homeView() {
     codeErr.textContent = L('A room code has 4 letters.');
     (tiles.find((t) => !t.value) || tiles[0]).focus();
   }
-  // A signpost. "Play a game" opens a slip that asks for the name and who to play with.
+  // A signpost. "Play a game" opens a table: bots and friends are added there. Without a saved name a slip asks for it first.
   // Other pages are real links, so they open in a new tab too and search engines find them.
   const to = (href) => ({ href, onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(href); } });
   const sign = (cls, label, sub, on) => h('div', { class: 'sign-w ' + cls },
     h(typeof on === 'string' ? 'a' : 'button', { class: 'plank post-sign' + (cls === 'main' ? ' painted' : ''), ...(typeof on === 'string' ? to(on) : { type: 'button', onclick: on }) }, h('span', { class: 'nail' }), h('span', {}, label, sub ? h('small', {}, sub) : null)));
   const link = (icon, label, href) => h('a', to(href), iconEl(icon, 22), label);
-  const friends = () => { const n = nameIn.value.trim(); if (n) return createGame(n); createGame(''); };
-  const playSlip = h('form', { class: 'post-slip play-slip', id: 'play-slip', hidden: true, onsubmit: (e) => { e.preventDefault(); friends(); } },
+  let opening = false; // a second click while the table is being made must not make another
+  const open = async () => { if (opening) return; opening = true; try { await createGame(nameIn.value); } finally { opening = false; } };
+  const playSlip = h('form', { class: 'post-slip play-slip', id: 'play-slip', hidden: true, onsubmit: (e) => { e.preventDefault(); open(); } },
     h('label', { class: 'slip-l', for: 'in-name' }, L('Your name')), nameIn, nameErr,
-    h('div', { class: 'play-row' }, h('button', { class: 'btn primary', type: 'submit' }, L('Play with friends')), h('a', { class: 'btn', ...to('/practice') }, L('Practice against bots'))));
+    h('div', { class: 'play-row' }, h('button', { class: 'btn primary', type: 'submit' }, L('Play'))));
   const play = sign('main', L('Play a game'), null, () => {
+    if (playSlip.hidden && nameIn.value.trim()) return open();
     playSlip.hidden = !playSlip.hidden; play.firstChild.setAttribute('aria-expanded', String(!playSlip.hidden));
     if (!playSlip.hidden && !nameIn.value.trim()) nameIn.focus();
   });
   play.firstChild.setAttribute('aria-expanded', 'false'); play.firstChild.setAttribute('aria-controls', 'play-slip');
+  let saved = false; // a game against bots in this browser, from the practice page
+  try { const s = JSON.parse(localStorage.getItem('hx_practice')); saved = !!(s && s.phase !== 'over'); } catch { /* none */ }
   const hero = h('div', { class: 'home-board', 'aria-hidden': 'true' });
   home.replaceChildren(h('div', { class: 'home-grid' },
     h('div', { class: 'home-post' },
       h('h1', { class: 'sr' }, N('game')),
-      play, playSlip,
+      play, playSlip, saved ? h('a', { class: 'btn home-resume', ...to('/practice?resume') }, L('Resume saved game')) : null,
       sign('s3', L('Generate a map'), null, '/map-generator')),
     hero,
     h('div', { class: 'home-more' },
@@ -328,6 +332,7 @@ function practiceView(cfg0, botsVal, levelVal) {
     const game = $('#game'); game.hidden = false;
     practice = startPractice(game, { name: savedName() || 'Player', toast, level: st.level, ...opts });
   };
+  if (!cfg0 && new URLSearchParams(location.search).has('resume') && hasSavedPractice()) return launch({ resume: true });
   const rerender = () => { const back = keepFocus(home); practiceView(cfg, st.bots, st.level); back(); };
   const seg = (opts, cur, pick, lab) => h('div', { class: 'seg', role: 'radiogroup', 'aria-label': lab }, opts.map(([v, l]) => h('button', { class: 'seg-b' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), onclick: () => pick(v) }, l)));
   const start = () => launch({ bots: +st.bots, config: normalizeConfig(cfg) });
@@ -603,7 +608,7 @@ const moreBox = (...kids) => h('details', { class: 'more-box', open: moreOpen, o
 // The table seen from above: players along both long sides (seat 1 above, 2 below, 3 above ...), the slab between them.
 function tableView(seats, addBot, slab) {
   const spots = Array.from({ length: 8 }, (_, i) => seats[i] || (i === seats.length && addBot
-    ? h('li', { class: 'spot' }, h('button', { class: 'seat-add', onclick: addBot }, iconEl('robot', 20), L('Add a bot'))) : h('li', { class: 'spot free', 'aria-hidden': 'true' })));
+    ? h('li', { class: 'spot' }, h('button', { class: 'seat-add', onclick: addBot }, h('span', { class: 'seat-plus', 'aria-hidden': 'true' }, '+'), L('Add a bot'))) : h('li', { class: 'spot free', 'aria-hidden': 'true' })));
   const side = (odd) => h('ul', { class: 'side' }, spots.filter((_, i) => i % 2 === odd));
   return h('div', { class: 'table-top' }, side(0), h('div', { class: 'slab' }, slab), side(1));
 }
@@ -636,8 +641,10 @@ function vpField(cfg, enabled, change, players = 4) {
     : L('First to {n} wins with these settings.', { n: def }) + (players >= 7 && def !== defaultVpTarget(normalizeConfig(cfg), 6) ? ' ' + L('That is {n} fewer, as there are {players} players.', { n: defaultVpTarget(normalizeConfig(cfg), 6) - def, players }) : '')));
 }
 
+// Phones open their share sheet; a computer copies the link.
+const sharesLinks = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
 function copyLink(link) {
-  if (navigator.share) { navigator.share({ title: N('game'), url: link }).catch(() => {}); return; }
+  if (sharesLinks()) { navigator.share({ title: N('game'), url: link }).catch(() => {}); return; }
   const ok = () => toast('Link copied. Paste it in your chat.');
   if (navigator.clipboard) navigator.clipboard.writeText(link).then(ok, () => toast(link));
   else toast(link);
@@ -705,7 +712,7 @@ function renderLobby(p) {
       h('h1', {}, L('Invite friends')),
       h('div', { class: 'inv-row' },
         h('span', { class: 'burn', role: 'img', 'aria-label': L('Room code {code}', { code: room.id }) }, [...room.id].map((c) => h('i', { 'aria-hidden': 'true' }, c))),
-        h('button', { class: 'btn', title: link, onclick: () => copyLink(link) }, navigator.share ? L('Share link') : L('Copy link'))),
+        h('button', { class: 'btn', title: link, onclick: () => copyLink(link) }, sharesLinks() ? L('Share link') : L('Copy link'))),
       room.locked ? h('small', { class: 'locked' }, iconEl('lock', 16), L('New players need the password.')) : null),
     mapOnTable(cfg),
     h('div', { class: 'slab-r' }, host

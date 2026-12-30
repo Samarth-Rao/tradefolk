@@ -535,7 +535,7 @@ function sendRobots(res) {
 function sendLlms(res) {
   const own = publicUrl(), game = N('game');
   res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': DAY });
-  res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n- [Play](${own}/): make a room and share its link, or practice against bots\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
+  res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n- [Play](${own}/): open a table, add bots or share its link with friends\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
 }
 function sendSitemap(res) {
   res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': DAY });

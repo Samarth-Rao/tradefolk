@@ -1,4 +1,4 @@
-// The site's languages. Text is written in English in the code as L('Play with friends'); each language has a
+// The site's languages. Text is written in English in the code as L('Play a game'); each language has a
 // file, public/lang/<code>.json, from the English text to its own. Anything missing shows in English.
 // test/lang.test.js checks every file. Game log lines stay English (SamBot reads them).
 import { t } from '/shared/names.js';

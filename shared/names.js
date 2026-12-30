@@ -18,7 +18,7 @@ export const SITE = {
   tagline: 'A free online alternative to Settlers of Catan, with every expansion, for 2 to 8 players.',
   homeTitle: '{game}: a free Settlers of Catan alternative',
   // Title and description of each page, as search results show them.
-  homeDesc: 'Play a free Settlers of Catan alternative in your browser. Invite friends with a link or practice against bots. Every expansion, 2 to 8 players, no download or account.',
+  homeDesc: 'Play a free Settlers of Catan alternative in your browser. Invite friends with a link, add bots, or both. Every expansion, 2 to 8 players, no download or account.',
   pages: {
     rules: ['Rules for the base game and every expansion', 'How to play {game}: setup, building costs, trading, the robber, tables of 5 to 8 players, and the rules of every expansion.'],
     practice: ['Practice against bots', 'Play a hex trading and building game against 1 to 7 bots, free in your browser. Choose their strength, the expansions and the house rules.'],
