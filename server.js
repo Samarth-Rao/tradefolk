@@ -567,9 +567,9 @@ function sendPage(req, res, pn) {
     robots: home || known ? 'index, follow' : 'noindex', // tables, players and addresses that don't exist stay out of search results
   };
   const first = seg === 'rules' && known ? RULES_HTML : home || known
-    ? `<noscript><h1>${escHtml(home ? SITE.tagline : known[0])}</h1><p>${escHtml(vals.desc)}</p>${seg === 'map-generator' ? SITE.mapAbout.map(([h, p]) => `<h2>${escHtml(h)}</h2><p>${escHtml(p)}</p>`).join('') : ''}<p>The game needs JavaScript.</p>${pageLinks()}<p>${escHtml(fill(SITE.disclaimer))}</p></noscript>` : '';
+    ? `<noscript><h1>${escHtml(home ? SITE.tagline : known[0])}</h1><p>${escHtml(vals.desc)}</p>${(home ? SITE.homeAbout : seg === 'map-generator' ? SITE.mapAbout : []).map(([h, p, a]) => `<h2>${escHtml(h)}</h2><p>${escHtml(fill(p))}${a ? ` <a href="${escHtml(a[1])}">${escHtml(a[0])}</a>` : ''}</p>`).join('')}<p>The game needs JavaScript.</p>${pageLinks()}<p>${escHtml(fill(SITE.disclaimer))}</p></noscript>` : '';
   const data = seg === 'map-generator' && known && origin ? jsonLd({ '@context': 'https://schema.org', '@type': 'WebApplication', name: `${game} map generator`, url: vals.url, description: known[1], image: origin + '/icons/preview.jpg',
-    applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : home && origin ? jsonLd({ '@context': 'https://schema.org', '@type': ['VideoGame', 'WebApplication'], name: game, url: origin + '/', description: SITE.homeDesc, image: origin + '/icons/preview.jpg',
+    applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : home && origin ? jsonLd({ '@context': 'https://schema.org', '@type': ['VideoGame', 'WebApplication'], name: game, url: origin + '/', sameAs: ['https://github.com/Samarth-Rao/tradefolk'], description: SITE.homeDesc, image: origin + '/icons/preview.jpg',
     applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', gamePlatform: 'Web browser', playMode: ['MultiPlayer', 'SinglePlayer'], genre: ['Board game', 'Strategy'],
     numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 8 }, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } }) : '';
   const v = version();
@@ -591,7 +591,7 @@ function sendRobots(res) {
 function sendLlms(res) {
   const own = publicUrl(), game = N('game');
   res.writeHead(200, { 'content-type': MIME['.txt'], 'cache-control': DAY });
-  res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n- [Play](${own}/): open a table, add bots or share its link with friends\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
+  res.end(`# ${game}\n\n> ${SITE.homeDesc}\n\n${SITE.homeAbout.map(([h, p]) => `${h}: ${p.replace(/\{game\}/g, game)}`).join('\n\n')}\n\n- [Play](${own}/): open a table, add bots or share its link with friends\n- [Map generator](${own}/map-generator): ${SITE.pages['map-generator'][1]}\\n- [Rules](${own}/rules): ${SITE.pages.rules[1].replace(/\{game\}/g, game)}\n\n${SITE.disclaimer.replace(/\{game\}/g, game)}\n`);
 }
 function sendSitemap(res) {
   res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': DAY });

@@ -221,7 +221,7 @@ function homeView() {
   const hero = h('div', { class: 'home-board', 'aria-hidden': 'true' });
   home.replaceChildren(h('div', { class: 'home-grid' },
     h('div', { class: 'home-post' },
-      h('h1', { class: 'sr' }, N('game')),
+      h('h1', { class: 'sr' }, `${N('game')}: ${L(SITE.tagline)}`),
       play, playSlip, saved ? h('a', { class: 'btn home-resume', ...to('/practice?resume') }, L('Resume saved game')) : null,
       sign('s3', L('Generate a map'), null, '/map-generator')),
     hero,
@@ -231,6 +231,8 @@ function homeView() {
         h('div', { class: 'code-row' }, h('div', { class: 'code-tiles', role: 'group', 'aria-labelledby': 'code-l' }, ...tiles), h('button', { class: 'btn', type: 'button', onclick: joinCode }, L('Join'))),
         codeErr),
       h('nav', { class: 'post-links', 'aria-label': L('More') }, link('book', L('Rules'), '/rules'), link('crown', L('Leaderboard'), '/leaderboard')))),
+  lang() === 'en' ? h('section', { class: 'home-about', 'aria-label': 'About ' + N('game') }, ...SITE.homeAbout.map(([head, text, [label, href]]) => h('div', {}, h('h2', {}, head), h('p', {}, text.replace(/\{game\}/g, N('game'))),
+    h('a', href.startsWith('/') ? to(href) : { href, target: '_blank', rel: 'noopener' }, label)))) : null,
   h('footer', { class: 'home-foot' }, h('p', {}, L(SITE.disclaimer, { game: N('game') })),
     h('a', { class: 'btn small', ...to('/privacy') }, L('Privacy')), h('button', { class: 'btn small', type: 'button', onclick: openChatRules }, L('Chat rules'))));
   drawHeroBoard(hero);

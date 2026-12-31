@@ -1,5 +1,7 @@
 # Tradefolk
 
+**Play it now at [tradefolk.io](https://www.tradefolk.io)**: free, in your browser, no account. Its bot is open source too: [SamBot](https://github.com/Samarth-Rao/sambot).
+
 A free, unofficial alternative to The Settlers of Catan (now CATAN) and its expansions, played in the browser by 2-8 players. Every expansion is built in and free. You run the server, send a link to your group chat, and everyone plays from the link (phones work too). No accounts or installs for your friends.
 
 ## Run it

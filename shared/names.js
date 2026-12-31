@@ -16,9 +16,9 @@ export const SITE = {
   // What the game is, for people and search engines. Naming the board game it follows is fine (it says what
   // this is an alternative to); keep the disclaimer with it and never use that name as this game's own.
   tagline: 'A free online alternative to Settlers of Catan, with every expansion, for 2 to 8 players.',
-  homeTitle: '{game}: a free Settlers of Catan alternative',
+  homeTitle: '{game}: free Catan alternative online, all expansions free',
   // Title and description of each page, as search results show them.
-  homeDesc: 'Play a free Settlers of Catan alternative in your browser. Invite friends with a link, add bots, or both. Every expansion, 2 to 8 players, no download or account.',
+  homeDesc: 'Play a free alternative to Settlers of Catan online, with friends or bots. All expansions are free and the bot is open source. No download or account.',
   pages: {
     rules: ['Rules for the base game and every expansion', 'How to play {game}: setup, building costs, trading, the robber, tables of 5 to 8 players, and the rules of every expansion.'],
     practice: ['Practice against bots', 'Play a hex trading and building game against 1 to 7 bots, free in your browser. Choose their strength, the expansions and the house rules.'],
@@ -26,6 +26,13 @@ export const SITE = {
     leaderboard: ['Leaderboard', 'The best ranked players on {game}, for each kind of game.'],
     privacy: ['Privacy', 'What {game} stores about you, for how long, and how to delete it.'],
   },
+  // Under the home page (English), for people and search engines that want to know what this is: heading, text, link.
+  homeAbout: [
+    ['A free Catan alternative with every expansion', '{game} is a hex board game of settling, harvesting and trading that you play in the browser. All expansions are free for everyone: there is nothing to buy or unlock. If you know Seafarers, Cities & Knights, Traders & Barbarians or Explorers & Pirates, you will know how they play here. Some can be combined.', ['Read the rules of every expansion', '/rules']],
+    ['A strong, open-source bot', 'SamBot plans ahead, counts cards and makes trade offers like a person would. In a 400-game test it won 70% of four-player games against three AlphaBeta bots from Catanatron, a well-known open-source Catan project; an even share is 25%. Pick a level from beginner to expert, or read its code.', ['SamBot on GitHub', 'https://github.com/Samarth-Rao/sambot']],
+    ['Play with friends online', 'Press "Play a game" and send the link to your friends. 2 to 8 people can play, on a computer or a phone, with no download and no account. Bots can fill the empty seats.', ['Or practice against bots', '/practice']],
+    ['Make a board for your own table', 'The map generator makes balanced boards for 3 to 8 players that you can change, print or play online.', ['Open the map generator', '/map-generator']],
+  ],
   // Under the map generator (English), for people who came for a map and not for the game.
   mapAbout: [
     ['A new board in one click', 'Press "Roll a new map" for a random board. Use it to set up the game on your own table: print it, download the picture, or send the link to your group. It is free and needs no account.'],

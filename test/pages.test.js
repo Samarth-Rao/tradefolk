@@ -33,6 +33,8 @@ try {
   assert.deepEqual([titles.size, descs.size], [paths.length, paths.length], 'every page has its own title and description');
   const data = JSON.parse(tag((await get('/'))[1], /<script type="application\/ld\+json">([^]*?)<\/script>/));
   assert.equal(data.url, 'https://game.example/');
+  const front = (await get('/'))[1];
+  for (const [head, , [, href]] of SITE.homeAbout) assert.ok(front.includes(`<h2>${head}</h2>`) && front.includes(`href="${href}"`), `the home page says it as text: ${head}`);
   const rules = (await get('/rules'))[1];
   assert.ok(rules.includes('id="knights"') && rules.includes('1 Lumber, 1 Brick') && !rules.includes('<svg'), 'the rules are there as text');
   for (const p of ['/r/ABCD', '/profile/abc']) { const [code, html] = await get(p); assert.equal(code, 200); assert.match(html, /name="robots" content="noindex"/); }

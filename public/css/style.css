@@ -462,6 +462,8 @@ a.rk-badge { color: inherit; text-decoration: none; cursor: pointer; }
 .legal h3 { margin: 1.3em 0 .3em; font-size: 1.15rem; }
 .legal p { margin: 0 0 .7em; }
 /* The bottom of the home page: one thin line. */
+.home-about { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px 40px; margin-top: 28px; padding: 22px 26px; background: var(--paper); border: 1px solid #b89f6c; border-radius: 6px; color: #221a0e; }
+.home-about h2 { margin: 0 0 6px; font-size: 1.2rem; } .home-about p { margin: 0 0 6px; line-height: 1.45; } .home-about a { color: #234b63; font-weight: 700; }
 .home-foot { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
 .home-foot p { margin: 0 8px 0 0; font-size: .75rem; line-height: 1.3; color: #4a3d2c; }
 .home-foot .btn { flex: none; }
