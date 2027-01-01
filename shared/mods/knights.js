@@ -989,6 +989,21 @@ function botPrompt(v, p) {
   return null;
 }
 
+const TRACK_CARD = { science: 'paper', trade: 'cloth', politics: 'coin' };
+/** One or two cards short of an improvement, the highest track first: a bank trade for one of them, if I have enough to spare for all. */
+function buyCommodity(v, p) {
+  const imp = v.mod[ID].imp[p], hand = v.hand;
+  for (const t of Object.keys(TRACK_CARD).filter((x) => imp[x] < 5).sort((a, b) => imp[b] - imp[a])) {
+    const c = TRACK_CARD[t], need = imp[t] + 1 - (hand[c] || 0);
+    if (need < 1 || need > 2 || !(v.bank[c] >= need)) continue;
+    const keep = (r) => (!RES.includes(r) ? 0 : r === 'stone' || r === 'grain' ? 2 : 1); // toward the next city, or a road
+    const lots = (r) => Math.max(0, Math.floor(((hand[r] || 0) - keep(r)) / v.rates[r]));
+    const from = COMMODITIES.concat(RES).filter((r) => r !== c && lots(r) > 0).sort((a, b) => hand[b] - v.rates[b] - (hand[a] - v.rates[a]));
+    if (from.reduce((n, r) => n + lots(r), 0) >= need) return { type: 'bankTrade', give: { [from[0]]: v.rates[from[0]] }, get: { [c]: 1 } };
+  }
+  return null;
+}
+
 function botMain(v, p, h) {
   const m = v.mod[ID], hand = v.hand, mine = v.phase === 'main' && v.current === p, acts = v.ui.actions || [];
   const L = (type) => acts.filter((d) => d.action.type === type && d.enabled !== false);
@@ -1042,6 +1057,7 @@ function botMain(v, p, h) {
   if (act && m.barb >= 4 && my < total) return { ...act.action, at: act.picks[0].options[0] };
   // city improvements (commodities have no other use)
   const imps = L('knights.improve').filter((d) => afford(hand, d.cost));
+  if (v.buyCommodities && mine && cities.length && !imps.length) { const a = buyCommodity(v, p); if (a) return a; }
   if (imps.length) {
     const d = imps.sort((x, y) => (y.action.crane ? 1 : 0) - (x.action.crane ? 1 : 0) || lvlOf(m, p, x) - lvlOf(m, p, y))[0];
     const best = imps.filter((x) => !x.action.crane).sort((x, y) => lvlOf(m, p, y) - lvlOf(m, p, x))[0] || d;

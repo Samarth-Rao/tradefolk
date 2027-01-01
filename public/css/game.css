@@ -564,6 +564,7 @@ body.in-game{overflow:hidden}
 .hx-game .pcd.risk .rc-n{color:#fff;background:#c4241a}
 .b-risk{position:absolute;top:-23px;right:12px;z-index:3;padding:3px 11px;font-size:14px;font-weight:700;line-height:1.25;color:#fff;background:#b3261e;border:2px solid #2e2820;border-radius:14px;pointer-events:none}.b-risk[hidden]{display:none}
 @media (min-width:1101px){.b-risk{top:-16px;right:106px}} /* across the bar's upper edge: clear of the cards and their counts */
+@media (max-width:600px),(max-width:759px) and (min-height:560px){.b-risk{right:auto;left:8px}} /* phone: the turn and the clock stand on the right */
 
 /* A bot plays for someone who is away: a tag by their name, and for them a large way back (game.js renderAway). */
 .hx-game .tt.bot{background:#2e2820;color:#fff}
@@ -580,6 +581,9 @@ body.in-game{overflow:hidden}
 .stk.ac.no{cursor:not-allowed}.stk.ac.no .rc{filter:grayscale(.85) brightness(.8);opacity:.6} /* can't be played now: a click says why */
 
 .b-hand>*+*{margin-left:calc(-1*var(--ov,0px))}.b-hand>.stk{position:relative}.b-hand>.stk:is(:hover,:focus-visible){z-index:30!important} /* overlap when even small cards don't fit (fitHand); the left one on top, so every count shows */
+.b-hand>.sep{margin-left:0} /* it takes no overlap: the card after it would be pulled twice as far */
+.b-hand.two{flex-wrap:wrap;gap:4px;padding:6px 4px 0}.b-hand.two>:first-child{margin-left:0}.b-hand.two>.stk{width:56px !important}
+.b-hand.two .fc1{left:0 !important}.b-hand.two .fc1:not(:last-child){display:none}
 .b-hand>:nth-child(1){z-index:19}.b-hand>:nth-child(2){z-index:18}.b-hand>:nth-child(3){z-index:17}.b-hand>:nth-child(4){z-index:16}.b-hand>:nth-child(5){z-index:15}.b-hand>:nth-child(6){z-index:14}.b-hand>:nth-child(7){z-index:13}.b-hand>:nth-child(8){z-index:12}.b-hand>:nth-child(9){z-index:11}.b-hand>:nth-child(10){z-index:10}.b-hand>:nth-child(11){z-index:9}.b-hand>:nth-child(12){z-index:8}.b-hand>:nth-child(13){z-index:7}.b-hand>:nth-child(14){z-index:6}.b-hand>:nth-child(15){z-index:5}.b-hand>:nth-child(16){z-index:4}
 
 /* The sandbox's tools: small, so the board stays in view; a click on the title folds them away. */
@@ -607,6 +611,9 @@ body.in-game{overflow:hidden}
 /* The expansions' section: always in view, over the log. Bars between the sections are dragged to share out the room (game.js PANES). */
 .g-exp{order:0;flex:0 0 auto}.g-exp[hidden],.g-hdl{display:none}
 .g-exp .hx-pn{margin:0 0 4px;padding:5px 9px}.g-exp .hx-pn:last-child{margin:0}.g-exp .hx-pn h4{margin:0 0 2px;font-size:13px}.g-exp .hx-track{margin:0 2px 2px}.g-exp .hx-rows{display:flex;flex-wrap:wrap;gap:0 18px}.g-exp .hx-row{flex:1 1 auto;padding:0;line-height:1.35}.g-exp .has-chart h4{display:none}.g-exp .hx-track .end div{display:none} /* the tracks are named in their rows */
+.g-exp:has(>.hx-pn~.hx-pn) .hx-pn{padding:2px 8px;margin-bottom:3px}.g-exp:has(>.hx-pn~.hx-pn) .hx-pn:last-child{margin:0}.g-exp:has(>.hx-pn~.hx-pn) .hx-row{line-height:1.2} /* two expansions share the section: tighter rows */
+.g-exp:has(>.hx-pn~.hx-pn) .hx-mr{height:23px}
+.g-right.tight .g-bank .bk-rows{flex-direction:row;gap:0}.g-right.tight .g-bank .bk-row{flex:var(--cols) 1 0}.g-right.tight .g-bank .bk-row+.bk-row{flex-grow:3}
 .g-right.has-exp.has-exp.has-exp.has-exp .g-tabbody{min-height:120px}
 .sized{overflow-y:auto;scrollbar-width:thin}
 @media (min-width:1101px),(min-width:760px) and (min-height:560px){

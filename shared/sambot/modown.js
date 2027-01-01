@@ -24,6 +24,8 @@
 //        Lab only, not measured: in smoke games SamBot then recruited and activated far less than the
 //        module bot (0.5 recruits a game vs 3.7, even at weight 6) and lost more cities; the term
 //        needs calibrating (e.g. fitted on game outcomes) before it can replace the module bot.
+//   kcb  Knights: bank trades for the one or two commodities the next improvement lacks (before, no bot ever
+//        bought any, and winners have about twice the improvements of losers).
 //   wgr  Wagons: roads valued by the wagon trips they shorten (wagonsAdj; wgwN weight N/2).
 //   wg   Wagons: SamBot steers its wagon by path cost (see wgMove) instead of the module bot's straight line.
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth
@@ -54,7 +56,7 @@ export function mxOptions(opts, view, temperature = 0) {
 // +0.2, spices +1.8 (500 each), land ho -4.2 ±4.8. On land ho (1,000 each): exg +3.7 ±3.1, exh +3.8 ±2.3,
 // exs -4.0 ±3.1 (-3.1 ±3.1 when kept to the nearest spots' turn count), so exs stays off.
 // Knights: kna+knp, 2,200 games: 35.0% vs 28.7%, +6.3 ±2.2.
-const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp']]];
+const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb']]];
 
 // ---------------------------------------------------------------- explorers
 export function mxPrepare(w, view, on) {
@@ -149,6 +151,7 @@ export function mxMoves(w, root = true) {
 const STRIP = { exg: ['explorers.buy'], knk: ['knights.recruit', 'knights.activate', 'knights.promote'] };
 export function mxStrip(view, on) {
   if (!on) return view;
+  if (on.has('kcb') && view.mod && view.mod.knights) view = { ...view, buyCommodities: true }; // read by the module bot (mods/knights.js)
   const drop = new Set([...on].flatMap((k) => STRIP[k] || []));
   if (!drop.size) return view;
   const acts = (view.ui && view.ui.actions) || [];

@@ -14,7 +14,7 @@ function offers(people, modules, mode) {
     for (let k = 0; s.phase !== 'over' && s.turn < 60 && k < 2500; k++) {
       const p = whoMustAct(s)[0], v = viewFor(s, p); v.gameId = 'g' + g + people;
       let a = p === 0 ? samAction(v, p, { level: 10, mode }) : null;
-      if (a?.type === 'offerTrade') { const q = viewFor(s, p); q.gameId = v.gameId + 'x'; out.push(samTakeChance(q, p, a)); }
+      if (a?.type === 'offerTrade') { const q = viewFor(s, p); q.gameId = v.gameId; out.push(samTakeChance(q, p, a)); }
       if (!a || a.type === 'wait') a = fallbackAction(s, p);
       if (applyAction(s, p, a).error) applyAction(s, p, fallbackAction(s, p));
     }
@@ -26,7 +26,7 @@ try {
     const among = offers(false, modules, mode), people = offers(true, modules, mode);
     assert.ok(among.some((p) => p < 0.05), 'bots among themselves also try long shots');
     assert.ok(people.length, 'it still makes offers to people');
-    assert.ok(people.every((p) => p >= 0.03), `no hopeless offer to people: ${people.filter((p) => p < 0.03)}`);
+    assert.ok(people.every((p) => p >= 0.045), `no hopeless offer to people: ${people.filter((p) => p < 0.045)}`);
     console.log(`  ok ${mode || 'level 10'}: ${among.length} offers among bots, ${people.length} with people`);
   }
 } finally { Math.random = real; }

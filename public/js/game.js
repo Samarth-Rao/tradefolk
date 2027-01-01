@@ -400,12 +400,15 @@ export function mountGame(rootEl, { send: post, toast }) {
     sizePanes();
     const r = el.right, body = el.body, was = r.classList.contains('compact');
     r.classList.remove('compact'); // sizePanes has put the players as chosen, or as they come
+    r.classList.remove('tight');
     requestAnimationFrame(() => {
       if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (panes.pl == null && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
       const over = () => body.offsetParent && r.scrollHeight > r.clientHeight + 1;
       // Two expansions share their section: the players make room for it before it shrinks to a slot.
       const slot = panes.pl == null && panes.exp == null && el.exp.children.length > 1 && el.exp.clientHeight < 0.6 * el.exp.scrollHeight && wide();
       if (over() || slot) el.players.classList.add('two');
+      if (slot && panes.bk == null) el.bank.style.zoom = BANK_MIN; // and the bank gives up size, and its second row
+      r.classList.toggle('tight', slot);
       if (over() && panes.pl == null) layPlayers(0); // and then to a line each: nothing may be pushed out of the column
       if (over()) { el.rolls.classList.remove('tall'); el.rolls.style.height = ''; } // sizes chosen in a taller window, or before the chat was open
       if (over()) el.bank.style.zoom = BANK_MIN;
@@ -691,19 +694,30 @@ export function mountGame(rootEl, { send: post, toast }) {
     for (const [r, n] of Object.entries(ck || {})) for (let x = 0; x < n; x++) h += `<span class="${x < (hd[r] || 0) ? '' : 'miss'}">${card(r, { w: 34, h: 48 })}</span>`;
     return h;
   }
-  // Cards shrink (down to 70%) until the whole hand shows beside the action tiles.
+  // Cards shrink (down to 70%) until the whole hand shows beside the action tiles, then overlap, each keeping STRIP px that
+  // can be clicked. A hand too big for that goes in two rows of small cards, and where those don't fit either, it scrolls.
+  const STRIP = 24;
   let tiles = 0;
   function fitHand() {
     const h = el.hand; if (!h) return;
-    h.style.setProperty('--hz', 1); h.style.setProperty('--ov', '0px');
+    h.classList.remove('two'); h.style.setProperty('--hz', 1); h.style.setProperty('--ov', '0px');
     const w = h.scrollWidth, c = h.clientWidth;
     if (c && w > c) {
-      const z = Math.max(0.7, Math.floor(98 * (c - 18) / (w - 18)) / 100), n = h.children.length - 1;
+      const z = Math.max(0.7, Math.floor(98 * (c - 18) / (w - 18)) / 100), n = h.querySelectorAll(':scope>:not(.sep)').length - 1;
       h.style.setProperty('--hz', z);
-      const over = h.scrollWidth - h.clientWidth; // still too wide: the cards overlap, so that none is out of sight
-      if (over > 0 && n > 0) h.style.setProperty('--ov', `${Math.min(46, Math.ceil((over + 4) / n / z))}px`);
+      const over = h.scrollWidth - h.clientWidth; // still too wide: the cards overlap
+      if (over > 0 && n > 0) {
+        const ov = Math.ceil((over + 4) / n / z), most = Math.floor(56 + 14 - STRIP / z); // a card is 56 wide, the gap 14
+        if (ov <= most || !twoRows(h)) { h.style.setProperty('--hz', z); h.style.setProperty('--ov', `${Math.min(most, ov)}px`); }
+      }
     }
     handMore();
+  }
+  function twoRows(h) {
+    h.classList.add('two'); h.style.setProperty('--hz', 0.52);
+    const fits = h.scrollWidth <= h.clientWidth + 1 && h.offsetHeight <= 100; // the bar is 110 high where it has one row
+    if (!fits) h.classList.remove('two');
+    return fits;
   }
   const handMore = () => el.hand.classList.toggle('more', el.hand.scrollLeft + el.hand.clientWidth < el.hand.scrollWidth - 6);
   function renderBar() {
@@ -712,6 +726,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       put(el.bar, '<div class="b-hand"></div>\n      <div class="b-acts "></div><div class="b-risk" role="status" hidden></div>');
       [el.hand, el.acts, el.risk] = el.bar.children;
       el.hand.addEventListener('scroll', handMore, { passive: true });
+      el.hand.addEventListener('wheel', e => { const h = el.hand; if (h.scrollWidth > h.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { h.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     }
     const hd = hand(), tf = V.turnFlags || {}, m = V.config.modules;
     const groups = {};
