@@ -190,6 +190,7 @@ export const NAMES = {
   sand: ['Sand', 'Sand'],
   marble: ['Marble', 'Marble'],
   glass: ['Glass', 'Glass'],
+  delivery: ['Delivery', 'Deliveries'],
   baggage: 'Baggage Train',
   swiftJourney: 'Swift Journey',
   // Event cards (replace the dice)

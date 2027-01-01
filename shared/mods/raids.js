@@ -26,6 +26,8 @@ const d6 = () => 1 + Math.floor(Math.random() * 6);
 
 // ---------------------------------------------------------------- geometry
 const sideways = (s, ctx, v) => { const hs = s.board.vertices[v].hexes.filter((h) => ctx.R.isLandHex(s.board.hexes[h])); return hs.length > 0 && hs.every((h) => s.board.hexes[h].conquered); };
+/** Points of p's buildings that count nothing while every land hex around them is conquered. */
+const lost = (s, ctx, p) => Object.keys(s.buildings).reduce((a, v) => a + (s.buildings[v].p === p && sideways(s, ctx, v) ? ctx.kindInfo(s, s.buildings[v].kind).vp : 0), 0);
 const castleEdges = (s) => { const set = new Set(); for (const h of st(s).castles) for (const e of s.board.hexes[h].sides) set.add(e); return set; };
 const landEdge = (s, ctx, e) => s.board.edges[e].hexes.some((h) => ctx.R.isLandHex(s.board.hexes[h]));
 function edgeDist(s, ctx, from, max) {
@@ -335,7 +337,7 @@ export default {
   },
   recompute(s, ctx) { if (s.phase === 'raids.steal' && !victims(s, ctx, s.current).length) ctx.popPhase(s); },
   phases: {
-    'raids.steal': { who: (s) => [s.current], fallback: (s, ctx) => ({ type: 'raids.steal', victim: victims(s, ctx, s.current)[0] }) },
+    'raids.steal': { who: (s) => [s.current], fallback: (s, ctx) => { const v = victims(s, ctx, s.current); return { type: 'raids.steal', victim: v[Math.floor(Math.random() * v.length)] }; } },
   },
   turnStart(s, ctx) {
     // Stalemate guard: conquered hexes can leave nobody a legal way to score. After 25 full rounds with no new
@@ -350,12 +352,8 @@ export default {
     ctx.log(s, w, `Stalemate: ${ctx.nm(s, w)} wins with the most ${N('vp')} (${tv[w]}).`);
   },
 
-  vpDetail: (s, ctx, p) => [['prisoner', st(s).prisoners[p], Math.floor(st(s).prisoners[p] / 2)]],
-  vp(s, ctx, p) {
-    let v = Math.floor(st(s).prisoners[p] / 2);
-    for (const k in s.buildings) if (s.buildings[k].p === p && sideways(s, ctx, k)) v -= ctx.kindInfo(s, s.buildings[k].kind).vp;
-    return v;
-  },
+  vpDetail: (s, ctx, p) => [['prisoner', st(s).prisoners[p], Math.floor(st(s).prisoners[p] / 2)], ['barbarians', 1, -lost(s, ctx, p)]],
+  vp: (s, ctx, p) => Math.floor(st(s).prisoners[p] / 2) - lost(s, ctx, p),
   bankRates(s, ctx, p, rates) {
     const live = {};
     for (const k in s.buildings) if (!sideways(s, ctx, k)) live[k] = s.buildings[k];
@@ -460,14 +458,15 @@ export default {
   },
 
   ui(s, ctx, p) {
-    const m = st(s), acts = [], me = s.players[p].hand;
+    const m = st(s), acts = [], off = [], me = s.players[p].hand;
     if (s.phase === 'raids.steal' && s.current === p) {
-      return { actions: [], prompt: { text: t('Take a card from a player'), actions: [{ label: t('Take a card'), action: { type: 'raids.steal' }, picks: [{ key: 'victim', kind: 'player', label: t('From'), options: victims(s, ctx, p) }] }] } };
+      return { actions: [], prompt: { text: t('Take a card from a player'), late: 'random', actions: [{ label: t('Take a card'), action: { type: 'raids.steal' }, picks: [{ key: 'victim', kind: 'player', label: t('From'), options: victims(s, ctx, p) }] }] } };
     }
     const mine = s.current === p && s.phase === 'main';
     if (ctx.canBuildNow(s, p)) {
       const cost = ctx.costOf(s, p, 'devCard');
-      acts.push({ label: t('Buy {a:devCard}'), cost, enabled: (m.deck.length + m.discard.length) > 0 && !m.hands[p].length && ctx.R.canAfford(me, cost), action: { type: 'raids.buy' }, hint: `${m.deck.length} left` });
+      acts.push({ label: t('Buy {a:devCard}'), cost, enabled: (m.deck.length + m.discard.length) > 0 && !m.hands[p].length && ctx.R.canAfford(me, cost), action: { type: 'raids.buy' },
+        hint: m.hands[p].length ? 'Play your card first' : !(m.deck.length + m.discard.length) ? t('No {devCard+s} left') : ctx.R.canAfford(me, cost) ? `${m.deck.length} left` : undefined });
     }
     if (mine) {
       const H = s.board.hexes;
@@ -486,7 +485,7 @@ export default {
         }
         acts.push(d);
       }
-      const castle = castleEdges(s);
+      const castle = castleEdges(s), before = acts.length;
       for (const e of Object.keys(m.knights).map(Number)) {
         const k = m.knights[e];
         if (k.p !== p || k.moved === s.turn) continue;
@@ -495,15 +494,17 @@ export default {
         acts.push({ label: t('Move {raidKnight}'), hint: t('Up to 3 paths; 4-5 paths cost 1 {grain}'), enabled: opts.length > 0, action: { type: 'raids.move', from: e }, group: 'knights',
           picks: [{ key: 'to', kind: 'edge', label: t('Move the {raidKnight} to'), options: opts }] });
       }
+      if (acts.length === before) off.push({ label: t('Move {raidKnight}'), action: { type: 'raids.move' }, hint: knightsOf(m, p) ? t('That {raidKnight} already moved') : t('None of your {raidKnight+s} is on the board. {knighthood} and {swiftKnight} place one.') });
       const rates = ctx.fullRates(s, p), sellable = RES.filter((r) => (me[r] || 0) >= rates[r]);
       if (sellable.length) acts.push({ label: t('Trade cards for 1 {goldCoin}'), hint: 'Same type, at your bank rate', enabled: true, action: { type: 'raids.sell' }, group: 'gold',
         picks: [{ key: 'res', kind: 'choice', label: 'Resource', options: sellable.map((r) => ({ value: r, label: `${rates[r]} ${N(r)}` })) }] });
+      else off.push({ label: t('Trade cards for 1 {goldCoin}'), action: { type: 'raids.sell' }, hint: `You need ${Math.min(...RES.map((r) => rates[r]))} of one resource` });
       if (m.gold[p] >= 2) {
         acts.push({ label: t('Trade 2 {goldCoin+s} for 1 resource'), enabled: (s.turnFlags.raidGold || 0) < 2, hint: `${2 - (s.turnFlags.raidGold || 0)} left this turn`, action: { type: 'raids.gold' }, group: 'gold',
           picks: [{ key: 'res', kind: 'choice', label: 'Resource', options: RES.filter((r) => s.bank[r] > 0).map((r) => ({ value: r, label: N(r) })) }] });
-      }
+      } else off.push({ label: t('Trade 2 {goldCoin+s} for 1 resource'), action: { type: 'raids.gold' }, hint: t('You need 2 {goldCoin+s}') });
     }
-    return { actions: acts, prompt: null };
+    return { actions: acts, prompt: null, off };
   },
   view(s, ctx, p) {
     const m = st(s);
@@ -530,7 +531,7 @@ export default {
     const risk = m.order.filter((h) => !s.board.hexes[h].conquered && m.barb[h] > 0).map((h) => ({ label: `${s.board.hexes[h].number} hex`, value: `${m.barb[h]} / ${m.thresh}`, hint: N('barbarian', 2) }));
     return [
       { title: N('raids'), rows: [{ label: N('barbarian', 2), value: m.supply, hint: 'left in the supply' }, { label: 'Deck', value: m.deck.length }, ...risk] },
-      ...(p != null && m.hands[p].length ? [{ title: N('devCard', 2), cards: CARDS.map((c) => ({ name: N(c), text: t(TEXT[c]), count: m.hands[p].filter((x) => x.type === c).length })).filter((c) => c.count) }] : []),
+      ...(p != null && m.hands[p].length ? [{ title: N('devCard', 2), cards: CARDS.map((c) => ({ type: c, name: N(c), text: t(TEXT[c]), count: m.hands[p].filter((x) => x.type === c).length })).filter((c) => c.count) }] : []),
     ];
   },
 

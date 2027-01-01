@@ -334,7 +334,7 @@ function publicVp(s, p) {
 function vpParts(s, p, hidden = true) {
   const out = [], kinds = {}, add = (k, n, vp) => { if (vp) out.push({ k, n, vp }); };
   for (const v in s.buildings) if (s.buildings[v].p === p) kinds[s.buildings[v].kind] = (kinds[s.buildings[v].kind] || 0) + 1;
-  for (const k in kinds) add(k, kinds[k], kinds[k] * kindInfo(s, k).vp);
+  for (const k in kinds) add(kindInfo(s, k).name || k, kinds[k], kinds[k] * kindInfo(s, k).vp);
   for (const k in s.awards) if (s.awards[k] === p) add(k, 1, 2);
   const cards = hidden ? s.players[p].dev.filter((c) => c.type === 'victoryPoint').length + hookSum(s, 'hiddenVp', p) : 0;
   add('victoryPoint', cards, cards);
@@ -1039,7 +1039,7 @@ export function viewFor(s, p, opts) {
     })),
     ending: s.phase === 'over' ? { turns: s.vpTurns || [], before: s.lastParts || null } : undefined,
     mod: {}, pieces: hook(s, 'pieces').flat().filter(Boolean), panels: hook(s, 'panels', me).flat().filter(Boolean),
-    ui: { actions: [], prompt: null },
+    ui: { actions: [], prompt: null, off: [] },
   };
   for (const m of active(s)) {
     if (typeof m.view === 'function') v.mod[m.id] = m.view(s, ctx, me);
@@ -1052,6 +1052,7 @@ export function viewFor(s, p, opts) {
         }
         v.ui.actions.push(d);
       }
+      if (u.off) v.ui.off.push(...u.off);
       if (u.prompt && !v.ui.prompt) v.ui.prompt = u.prompt;
     }
   }

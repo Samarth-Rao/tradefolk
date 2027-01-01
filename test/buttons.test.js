@@ -1,7 +1,7 @@
 // Every button the page lights up must work: bots play whole games, and now and then every button anyone is offered is pressed on a
 // copy of the game, with a random pick for each choice. The engine may not refuse it, lose cards over it, or get stuck.
 import assert from 'node:assert/strict';
-import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '../shared/engine.js';
+import { createGame, applyAction, viewFor, whoMustAct, fallbackAction, totalVp } from '../shared/engine.js';
 import { pickOptions, nextPick } from '../shared/picks.js';
 import { botAction, resetBot } from '../shared/bot-classic.js';
 import { MODULE_LIST } from '../shared/mods/index.js';
@@ -26,7 +26,8 @@ export function press(d, v, p) {
   }
   return { ...d.action, ...got };
 }
-const configs = { base: {}, ...Object.fromEntries(MODULE_LIST.filter((m) => !m.disabled).map((m) => [m.id, { [m.id]: true }])) };
+const configs = { base: {}, ...Object.fromEntries(MODULE_LIST.filter((m) => !m.disabled).map((m) => [m.id, { [m.id]: true }])),
+  explorersFull: { explorers: true, exScenario: 'full' }, knightsRivers: { knights: true, rivers: true }, fishingEvents: { fishing: true, events: true }, islandEvents: { seafarers: true, events: true } };
 let pressed = 0;
 try {
   for (const [name, modules] of Object.entries(configs)) for (let g = 0; g < (name === 'knights' ? 6 : 2); g++) {
@@ -35,6 +36,10 @@ try {
     for (let k = 0; s.phase !== 'over' && k < 4000; k++) {
       if (k % 3 === 0) for (let p = 0; p < 4; p++) {
         const v = viewFor(s, p);
+        // What can't be had now says why, and is not offered at the same time; and the sources of the points add up.
+        const lit = new Set(v.ui.actions.filter((d) => d.enabled !== false).map((d) => `${d.action.type} ${d.label}`));
+        for (const d of v.ui.off) assert.ok(d.hint && !lit.has(`${d.action.type} ${d.label}`), `${name}: ${d.hint ? 'grey and lit at once' : 'grey without a reason'}: ${JSON.stringify(d)}`);
+        v.players.forEach((x, i) => assert.equal(x.vpParts.reduce((n, y) => n + y.vp, 0), i === p ? totalVp(s, i) : x.vp, `${name}: the points don't add up, or show a hidden card: ${JSON.stringify(x.vpParts)}`));
         for (const d of [...v.ui.actions, ...(v.ui.prompt?.actions || [])]) {
           if (d.enabled === false) { assert.ok(d.hint, `${name}: a grey button without a reason: ${JSON.stringify(d.action)}`); continue; }
           const a = press(d, v, p), c = structuredClone(s), r = applyAction(c, p, a); pressed++;

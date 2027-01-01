@@ -66,14 +66,17 @@ Keep module state in `s.mod[id]` (create in `init`). Core fields you may read/wr
 ## UI is generic — describe it, the client draws it
 - `ui(s, ctx, p)` → `{ actions: [Desc], prompt: { text, actions: [Desc] } | null }` for viewer p.
   `prompt` = a decision p must make right now (your phases). `actions` = buttons in your panel (only currently legal ones).
-  `Desc = { label, action: {type, ...}, enabled?, cost?: {res: n}, hint?, group?, picks?: [Pick] }`
+  `Desc = { label, action: {type, ...}, enabled?, cost?: {res: n}, tokens?: {icon: n}, text?, hint?, group?, picks?: [Pick] }` (text: what it does; hint: why not)
+  `ui()` may also return `off: [Desc]`: what can't be had now, each with its `hint`. The page shows them grey; bots only read `actions`.
+  A prompt that must be answered has `late: 'random'|'vote'|'end'`: what happens when the time runs out.
   `Pick = { key, kind: 'vertex'|'edge'|'hex'|'player'|'choice'|'cards', label, options?: [ids] | [{value, label}],
   count?, from?: 'hand'|'bank', types?: [...] }`. The client asks each pick in order (board click for vertex/edge/hex,
   buttons for player/choice, a card picker for cards) and sets `action[key]` (cards → `{type: n}`).
 - `pieces(s, ctx)` → `[{ at: {v}|{e}|{h}, kind, p?, label?, title?, dim? }]` drawn on the board. Kinds with art: knight
   (label 1/2/3, dim = inactive), wall, metropolis, merchant, fish, boot, bridge, camel, barbarian, castle, wagon, settler,
   crew, spice, lair, coin, flag, ship2 (movable ship).
-- `panels(s, ctx, p)` → `[{ title, rows?: [{label, value, hint?}], bars?: [{label, value, max}], cards?: [{name, text, count}] }]`.
+- `panels(s, ctx, p)` → `[{ title, rows?: [{label, value, hint?}], bars?: [{label, value, max}], cards?: [{name, text, count, type?, why?}],
+  race?: [{label, steps: [one per player], lead}] }]`. A card with a `type` is drawn with its picture; `why`: why it can't be played now.
 - `playerTags(s, ctx, i)` → `[{icon, value, hint}]` under each player. `view(s, ctx, p)` → extra data at `view.mod[id]`
   (never leak other players' secrets).
 

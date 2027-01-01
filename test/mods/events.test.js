@@ -21,4 +21,13 @@ import { mulberry } from '../helpers.js';
   assert.ok(!s.noRoads[0] && R.legalRoads(s, 0).length > 0, 'roads allowed again');
   assert.ok(applyAction(s, 0, { type: 'playDev', card: 'roadBuilding' }).ok, 'Road Building after repair');
 }
+// Plentiful Year with one card left in the bank: the first player takes it, the others get nothing, and nobody is waited for.
+{
+  const s = createGame({ modules: { events: true } }, Array.from({ length: 3 }, (_, i) => ({ name: 'P' + i, color: 'c' + i, isBot: true })), mulberry(5));
+  for (let g = 0; s.phase === 'setup' && g < 200; g++) { const p = whoMustAct(s)[0]; applyAction(s, p, fallbackAction(s, p)); }
+  for (const r of s.res) s.bank[r] = r === 'wool' ? 1 : 0;
+  s.phase = 'events.choose'; s.pending = { ev: 'plentifulYear', need: { 0: { kind: 'bank' }, 1: { kind: 'bank' }, 2: { kind: 'bank' } } }; s.stack = [{ phase: 'main', pending: null }];
+  assert.ok(applyAction(s, 0, { type: 'events.resolve', cards: { wool: 1 } }).ok);
+  assert.equal(s.phase, 'main', 'an empty bank holds nobody up');
+}
 console.log('events OK');

@@ -427,6 +427,8 @@ body.in-game{overflow:hidden}
 .b-hand.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000)}
 /* old rolls and the status never block a spot on the board under them */
 .g-dice:not(.can),.g-stat{pointer-events:none}
+/* a map with many islands reaches into the corner where the last roll lies */
+.g-dice.sm:not(.can):not(.tumble) .die{width:46px;height:46px;padding:4px;border-radius:10px;border-width:2px}.g-dice.sm:not(.can):not(.tumble) .die::before{border-radius:10px;inset:-2px}
 
 /* Half-screen windows and tablets: the side panel stays beside the board but narrower, and the bar runs under both.
    Narrower or lower than this, the panel is a drawer (the max-width:759px rules above). */
@@ -635,3 +637,7 @@ body.in-game{overflow:hidden}
 .rc.deck{display:block;border-radius:8px;box-sizing:border-box}.rc.deck i{position:absolute;left:0;right:0;top:9px;display:flex;justify-content:center}.rc.deck .rc-n{font-size:13px}
 .pcard .pl{font-weight:700}
 .pcard.ac.no .rc.deck{filter:brightness(.72) saturate(.75);opacity:.85}
+/* A ship a line (Exploration's movement), what a forced choice does on a timeout, and why an entry of a menu is grey. */
+.pr-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0;border-top:1px solid #0002}.pr-row i{font-style:normal;font-size:13px;opacity:.8}.pr-row span{display:flex;flex-wrap:wrap;gap:4px}.pr-row .btn{font-size:13px;padding:2px 9px;min-height:32px}
+.pr-late{display:block;margin-top:3px;font-size:12.5px;opacity:.8}
+.pop .po .po-why{opacity:1;font-weight:700}.pop .pt{align-items:center;font-size:14px}

@@ -59,7 +59,7 @@ export const TEXTS = ['{n} left', 'Draws {a:progressCard} when the event die sho
   '{what}: give 1 resource to {who}', '{what}: take 1 resource', '{what}: steal 1 random card', '{what}: give 1 resource to a player with fewer {vp}', '{what}: pick one of your {road+s} to damage', 'Until {newYear}',
   'At most {n} tokens', '{oldBoot}: needs +1 {vp}', '{n} {goldCoin} for a resource', '{n} for a resource, {n2} times a turn', '{n} hex', 'Hex {n}',
   'Move {wagon} (+{n})', '{wagon} to trade hex (+{n})', 'Roll {nums}', 'Upgrade {baggage} (card {n})', '{n} movement, {n2} {goldCoin} per delivery', '{n} {goldCoin} for a card', '{wagon} carrying {what}', '{baggage} {n}; nothing delivered', 'Gives {list}', '{goldCoin} left',
-  'Sail {ship} {n} ({n2}) [{list}]', 'Turn {ship} {n}', '{settler+s} / {crew+s} in port',
+  'Sail {ship} {n} ({n2}) [{list}]', 'Turn {ship} {n}', 'Sail ({n})', '{settler+s} / {crew+s} in port',
   'Steal a card', 'Move {wagon}', '{wagon} to trade hex', 'Play {card}',
   'Load {settler}', 'Load {crew}', 'Unload {settler}', 'Unload {crew}', 'none', 'running', 'left in the supply', 'Active {knight} total against all {city} on the board',
   'Vote on where the next {camel} goes. Each {wool} or {grain} you bid is one vote and is discarded.', 'Vote on where the next {camel} goes (you are the active player). Each {wool} or {grain} you bid is one vote and is discarded.'];

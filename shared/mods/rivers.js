@@ -181,6 +181,8 @@ export default {
     return v;
   },
 
+  vpDetail(s, ctx, p) { const v = this.vp(s, ctx, p); return v > 0 ? [['richest', 1, v]] : v < 0 ? [['poorest', 1, v]] : []; },
+
   canBuildAny(s, ctx, p) { return ctx.R.canAfford(s.players[p].hand, BRIDGE_COST) && bridgeSites(s, ctx, p).length > 0; },
 
   actions: {
@@ -222,24 +224,24 @@ export default {
   },
 
   ui(s, ctx, p) {
-    const out = { actions: [], prompt: null };
+    const out = { actions: [], prompt: null, off: [] };
     const m = st(s), hand = s.players[p].hand;
     const sites = bridgeSites(s, ctx, p);
     if (ctx.canBuildNow(s, p) && sites.length) {
       out.actions.push({ label: ctx.N('bridge'), cost: BRIDGE_COST, enabled: ctx.R.canAfford(hand, BRIDGE_COST), group: ID,
         action: { type: 'rivers.bridge' }, picks: [{ key: 'edge', kind: 'edge', label: ctx.t('Where to build the {bridge}'), options: sites }] });
-    }
+    } else if (ctx.canBuildNow(s, p)) out.off.push({ label: ctx.N('bridge'), cost: BRIDGE_COST, action: { type: 'rivers.bridge' }, hint: s.noRoads?.[p] ? ctx.t('Repair your damaged {road} first') : Object.values(m.bridges).filter((x) => x === p).length >= MAX_BRIDGES ? `You can have ${MAX_BRIDGES} at most.` : 'no legal spot' });
     if (s.phase === 'main' && s.current === p) {
       const avail = RES.filter((r) => s.bank[r] > 0);
       if (m.gold[p] >= GOLD_PER_RESOURCE && goldLeft(s, p) > 0 && avail.length) {
         out.actions.push({ label: ctx.t(`${GOLD_PER_RESOURCE} {goldCoin} for a resource`), hint: `${goldLeft(s, p)} left this turn`, group: ID,
           action: { type: 'rivers.exchange' }, picks: [{ key: 'res', kind: 'choice', label: 'Resource', options: avail.map((r) => ({ value: r, label: ctx.N(r) })) }] });
-      }
+      } else out.off.push({ label: ctx.t(`${GOLD_PER_RESOURCE} {goldCoin} for a resource`), action: { type: 'rivers.exchange' }, hint: m.gold[p] < GOLD_PER_RESOURCE ? `You need ${GOLD_PER_RESOURCE} ${ctx.N('goldCoin', 2)}` : goldLeft(s, p) <= 0 ? `Only ${EXCHANGES_PER_TURN} times per turn` : 'None left' });
       const rates = ctx.R.bankRates(s, p), pay = RES.filter((r) => hand[r] >= rates[r]);
       if (pay.length && m.supply > 0) {
         out.actions.push({ label: ctx.t('Buy {goldCoin}'), group: ID, action: { type: 'rivers.buyGold' },
           picks: [{ key: 'res', kind: 'choice', label: 'Pay with', options: pay.map((r) => ({ value: r, label: `${rates[r]} ${ctx.N(r)}` })) }] });
-      }
+      } else out.off.push({ label: ctx.t('Buy {goldCoin}'), action: { type: 'rivers.buyGold' }, hint: m.supply > 0 ? `You need ${Math.min(...RES.map((r) => rates[r]))} of one resource` : ctx.t('No {goldCoin} left') });
     }
     return out;
   },

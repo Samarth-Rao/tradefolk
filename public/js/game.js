@@ -8,7 +8,7 @@ import { legalSettlements, legalRoads, legalShips, legalCities, movableShips, le
 import { RES, DEV_TEXT, VARIANTS, OPEN_OFFER_CAP } from '/shared/constants.js';
 import { N as EN, t } from '/shared/names.js';
 import { L } from './i18n.js';
-import { N, say, low, logParts, goodsOf, part, term } from './say.js';
+import { N, say, rule, low, logParts, goodsOf, part, term } from './say.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
 import { openRules, openIntro, togglePoints, openMenu, openText } from './modals.js';
@@ -166,6 +166,9 @@ export function mountGame(rootEl, { send: post, toast }) {
         return { hl, on: c => { if (c.type === (kindType(mode.kind) === 'edges' ? 'edge' : 'vertex') && ids.includes(c.id)) { send({ type: 'build', kind: mode.kind, at: c.id }); mode = null; render(); } } };
       }
     }
+    // The movement phase of Exploration: a click on one of my ships is its "Sail" button.
+    const sail = V.ui?.prompt && myTurn() && !pk ? (V.ui.prompt.actions || []).filter(d => d.row && d.picks) : [];
+    if (sail.length) { hl.edges = [...new Set(sail.map(d => d.row.at))]; return { hl, on: c => { const d = c.type === 'edge' && sail.find(x => x.row.at === c.id); if (d) startDesc(d); } }; }
     return { hl };
   }
   function onBoard(c) { const x = ctx(); x.on && x.on(c); }
@@ -259,7 +262,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   // Your own refusals in the log ("can't ...") also pop up as a toast.
   function toastNew() {
     const keys = V.log.map(logKey);
-    if (seenKeys) V.log.slice(seenKeys.length - overlap(seenKeys, keys)).forEach(l => { if (l.p === me && /can't|cannot|illegal|not enough/i.test(l.text)) toast(l.text); });
+    if (seenKeys) V.log.slice(seenKeys.length - overlap(seenKeys, keys)).forEach(l => { if (l.p === me && /can't|cannot|illegal|not enough|must leave/i.test(l.text)) toast(l.text); });
     seenKeys = keys;
   }
 
@@ -399,7 +402,14 @@ export function mountGame(rootEl, { send: post, toast }) {
     r.classList.remove('compact'); // sizePanes has put the players as chosen, or as they come
     requestAnimationFrame(() => {
       if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (panes.pl == null && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
-      if (body.offsetParent && r.scrollHeight > r.clientHeight + 1) el.players.classList.add('two');
+      const over = () => body.offsetParent && r.scrollHeight > r.clientHeight + 1;
+      // Two expansions share their section: the players make room for it before it shrinks to a slot.
+      const slot = panes.pl == null && panes.exp == null && el.exp.children.length > 1 && el.exp.clientHeight < 0.6 * el.exp.scrollHeight && wide();
+      if (over() || slot) el.players.classList.add('two');
+      if (over() && panes.pl == null) layPlayers(0); // and then to a line each: nothing may be pushed out of the column
+      if (over()) { el.rolls.classList.remove('tall'); el.rolls.style.height = ''; } // sizes chosen in a taller window, or before the chat was open
+      if (over()) el.bank.style.zoom = BANK_MIN;
+      if (over() && panes.chat > 0) el.msgs.style.height = `${Math.max(24, high(el.msgs) - (r.scrollHeight - r.clientHeight))}px`;
       if (r.classList.contains('compact') !== was && logPinned) body.scrollTop = body.scrollHeight;
     });
   }
@@ -549,7 +559,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   let diceAttr = null;
   function renderDice() {
     const d = V.dice, can = me != null && V.phase === 'roll' && myTurn();
-    el.dice.classList.toggle('setup', V.phase === 'setup');
+    el.dice.classList.toggle('setup', V.phase === 'setup'); el.dice.classList.toggle('sm', V.board.hexes.length > 45);
     const attr = can ? 'can' : d ? L('Last roll: {n}', { n: d[0] + d[1] }) : L('Not rolled yet');
     if (attr !== diceAttr) {
       diceAttr = attr;
@@ -646,7 +656,12 @@ export function mountGame(rootEl, { send: post, toast }) {
       else if (mode && canBuildNow()) h = `<b>${mode.kind === 'move' ? (mode.from == null ? esc(L('Pick {a:ship} to move')) : L('Pick where it goes')) : esc({ road: L('Place {a:road}'), ship: L('Place {a:ship}'), settlement: L('Place {a:settlement}'), city: L('Place {a:city}') }[mode.kind])}</b> <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
       else if (V.ui && V.ui.prompt) {
         const up = V.ui.prompt;
-        h = `<b>${esc(say(up.text || ''))}</b> ${(up.actions || []).map(d => descBtn(d, 'pri')).join(' ')}`;
+        const acts = up.actions || [], rows = new Map();
+        for (const d of acts) if (d.row) rows.set(d.row.n, [...(rows.get(d.row.n) || []), d]);
+        const ships = [...rows.values()].map(ds => `<div class="pr-row"><b>${esc(N('ship'))} ${ds[0].row.n}</b>${ds[0].row.cargo.length ? `<i>${esc(ds[0].row.cargo.map(k => N(k)).join(', '))}</i>` : ''}<span>${ds.map(d => descBtn({ ...d, label: d.short }, d.picks ? 'small pri' : 'small')).join('')}</span></div>`).join('');
+        const late = { random: L('If your time runs out, this is done at random.'), vote: L('If your time runs out, you vote for a random spot and bid nothing.'), end: L('If your time runs out, your {ship+s} stay where they are.') }[up.late];
+        const forced = up.late && up.late !== 'end' ? L('You have to choose.') : '';
+        h = `<b>${esc(say(up.text || ''))}</b> ${ships}${acts.filter(d => !d.row).map(d => descBtn(d, 'pri')).join(' ')}${up.late ? `<small class="pr-late">${esc([forced, V.config.timer === 'off' ? '' : late].filter(Boolean).join(' '))}</small>` : ''}`;
       }
     }
     if (!picking) pick = { key: '', sel: {} };
@@ -723,18 +738,19 @@ export function mountGame(rootEl, { send: post, toast }) {
     // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
     const tile = (a, d, ic, label, { on = true, badge = null, act = false, pri = false, cost = null, why = '', short = '', info = '' } = {}) =>
       `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d !== '' ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc((on ? label : (why ? label + ': ' + why : label)) + (info ? '\n' + info : ''))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${L('{n} left', { n: badge })}">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
-    const why = (k, ck, spots = true) => !bn ? L('not now') : !canAfford(hd, ck) ? L('missing resources') : spots && legalFor(k).length === 0 ? L('no legal spot') : '';
+    const later = V.phase !== 'window' && !myTurn() ? L('not your turn') : L('not now');
+    const why = (k, ck, spots = true) => !bn ? later : !canAfford(hd, ck) ? L('missing resources') : spots && legalFor(k).length === 0 ? L('no legal spot') : '';
     // Piece icons are the board pieces, in this player's colour.
     const PIECE_ICONS = new Set(['road', 'ship', 'settlement', 'city', 'knight', 'wall']);
     const mine = (k) => PIECE_ICONS.has(k) ? `<span class="tpc" style="color:${esc(pcol(me))}">${uiIcon(k, 34)}</span>` : uiIcon(k, 34);
-    const kinds = ['road', ...(m.seafarers ? ['ship'] : []), 'settlement', 'city'];
+    const kinds = ['road', ...(m.seafarers ? ['ship'] : []), 'settlement', ...(m.explorers ? [] : ['city'])]; // Exploration has no cities
     const bb = kinds.map(k => {
       const ck = costOf(k), w = why(k, ck);
-      return tile('build', k, mine(k), N(k), { on: !w, act: mode?.kind === k, badge: pl[k], cost: ck, why: w });
+      return tile('build', k, mine(k), N(k), { on: !w, act: mode?.kind === k, badge: pl[k], cost: ck, why: w, info: k === 'ship' ? rule('{A:ship} is {a:road} for water.') : '' });
     });
     const mv = m.seafarers && bn && !tf.shipMoved && movableShips(V, me).length > 0;
     const dc = costOf('devCard');
-    const dw = !bn ? L('not now') : !canAfford(hd, dc) ? L('missing resources') : V.deckCount <= 0 ? L('no cards left') : '';
+    const dw = !bn ? later : !canAfford(hd, dc) ? L('missing resources') : V.deckCount <= 0 ? L('no cards left') : '';
     const endOk = main && myTurn();
     const nn = (k, f) => { let v; try { v = N(k); } catch (e) { } return v && v !== k ? v : f; };
     const G = n => gicon(n, { size: 34 }), U = n => mine(n);
@@ -745,13 +761,16 @@ export function mountGame(rootEl, { send: post, toast }) {
       'rivers.buyGold': ['gold', nn('goldCoin', 'Gold'), () => G('coins')], 'rivers.exchange': ['gold'], 'raids.sell': ['gold'], 'raids.gold': ['gold'], 'wagons.goldRes': ['gold'], 'explorers.buy': ['gold'], 'explorers.sell': ['gold'],
       'raids.buy': ['acard', nn('devCardShort', 'Action card'), () => uiIcon('devCard', 34)], 'wagons.buy': ['acard'],
       'wagons.move': ['wagon', nn('wagon', 'Wagon'), () => G('wagon')], 'wagons.upgrade': ['upgrade', L('Upgrade'), () => G('tools')], 'wagons.drive': ['drive', L('Drive off'), () => G('barbarian')],
-      'explorers.buildShip': ['eship', nn('ship', 'Ship'), () => U('ship')], 'explorers.buildSettler': ['settler', nn('settler', 'Settler'), () => U('settlement')], 'explorers.buildCrew': ['crew', nn('crew', 'Crew'), () => U('soldier')], 'explorers.harbor': ['harbor', nn('harbor', 'Harbor'), () => U('anchor')],
-      'events.repair': ['repair', L('Repair'), () => U('road')],
+      'explorers.buildShip': ['eship', nn('ship', 'Ship'), () => U('ship')], 'explorers.buildSettler': ['settler', nn('settler', 'Settler'), () => U('settler')], 'explorers.buildCrew': ['crew', nn('crew', 'Crew'), () => U('crew')], 'explorers.harbor': ['harbor', nn('harbor', 'Harbor'), () => U('anchor')],
+      'events.repair': ['repair', L('Repair'), () => U('road')], 'fishing.use': ['fish', nn('fish', 'Fish'), () => G('fish')], 'fishing.boot': ['fish'],
     };
     // Name and icon per tile key, whichever action type of the group shows up first.
     const meta = {}, tg = {}, cardDescs = [];
     for (const e of Object.values(TILE)) if (e.length > 1) meta[e[0]] = e;
-    for (const d of (V.ui && V.ui.actions) || []) {
+    // Many of my pieces with the same button (Raids: each knight moves): one button, and the piece is picked on the board.
+    const acts = (V.ui?.actions || []).filter(d => d.action?.type !== 'raids.move'), movers = (V.ui?.actions || []).filter(d => d.action?.type === 'raids.move' && d.enabled !== false);
+    if (movers.length) acts.push({ ...movers[0], action: { type: 'raids.move' }, picks: [{ key: 'from', kind: 'edge', label: 'Pick one of your {raidKnight+s}', options: movers.map(d => d.action.from) }, { ...movers[0].picks[0], by: { key: 'from', of: Object.fromEntries(movers.map(d => [d.action.from, d.picks[0].options])) } }] });
+    for (const d of [...acts, ...(V.ui?.off || []).map(x => ({ ...x, enabled: false }))]) { // off: what can't be had now, with the reason
       const ty = d.action && d.action.type || '';
       if (d.group === 'cards' || /\.play$/.test(ty)) { cardDescs.push(d); continue; }
       const m = TILE[ty] || [ty];
@@ -760,26 +779,32 @@ export function mountGame(rootEl, { send: post, toast }) {
     // What an expansion sells keeps its tile all the time, greyed while it can't be had, like the roads and houses.
     const STAND = { knights: [['knight', { wool: 1, stone: 1 }], ['wall', { brick: 2 }], ['improve']], rivers: [['bridge', { brick: 2, wood: 1 }], ['gold']],
       explorers: [['eship', { wood: 1, wool: 1 }], ['settler', costOf('settlement')], ['crew', { stone: 1, wool: 1 }], ['harbor', { grain: 2, stone: 2 }], ['gold']],
-      wagons: [['acard'], ['upgrade'], ['gold']], raids: [['acard', dc], ['gold']] };
+      wagons: [['acard', dc], ['wagon'], ['upgrade', V.mod?.wagons?.next], ['drive'], ['gold']], raids: [['acard', dc], ['knight'], ['gold']], fishing: [['fish']], events: [['repair', { wood: 1, brick: 1 }]] };
     const stand = Object.keys(STAND).filter(k => m[k]).flatMap(k => STAND[k]), shown = {};
     for (const [k, cost] of stand) shown[k] ||= tg[k] || { k, list: [], cost };
     Object.assign(shown, tg);
-    const INFO = { knight: m.knights ? L('Active {knight+s} defend against the {barbarians}, and can move, push others out or chase the {robber}.') : '', wall: L('Hold 2 more cards before a 7 makes you discard. One per {city}.'), improve: L('Each level draws {progressCard+s} more often. Level 3 adds an ability, level 4 the {metropolis}: +2 {vp}.') }; // one line on what it does, under the name
+    // The sentences of the rulebook, where it has one.
+    const INFO = { bridge: rule(t('It counts as {a:road} for every rule, including {longestRoad}.')), repair: rule('Pay on your turn to fix one damaged {road}.'), fish: rule('{fish} cannot be traded. No change is given when you spend them.'),
+      gold: m.wagons ? rule('Pay 2 {goldCoin} for any 1 resource card. Up to 2 times a turn.') : L('Turn cards into {goldCoin}, and {goldCoin} into cards.'),
+      acard: m.wagons ? L('You can play it from your next turn on, one card a turn.') : m.raids ? L('Play it at once: an unplayed card is lost when your turn ends.') : '',
+      wagon: rule('Reach a trade hex with an empty {wagon} to load a good from its stack. Carry it to the hex that takes it.'), upgrade: m.wagons ? rule('Your {baggage} starts at card 1. Upgrade one card at a time. Card 5 gives +1 {vp}.') : '', drive: L('Roll a die to move {a:barbarian} next to your {wagon} somewhere else.'),
+      eship: rule('Build next to your {harborSettlement}. A route holds at most 2 {ship+s}.'), settler: rule('Ship one to new land. It becomes a free {settlement} where the {ship} points.'), crew: rule('{crew+s} capture {pirateLair+s} and settle {spiceVillage+s}.'), harbor: rule('Ships load and unload here.'),
+      knight: m.raids ? rule('Each {raidKnight} moves once per turn, up to 3 paths.') : m.knights ? L('Active {knight+s} defend against the {barbarians}, and can move, push others out or chase the {robber}.') : '', wall: L('Hold 2 more cards before a 7 makes you discard. One per {city}.'), improve: L('Each level draws {progressCard+s} more often. Level 3 adds an ability, level 4 the {metropolis}: +2 {vp}.') }; // one line on what it does, under the name
     const mini = d => [].concat(d.text || []).map(say).join(' ');
     const picks = g => !!pk && g.list.some(d => d.action.type === pk.d.action.type && d.label === pk.d.label); // its spot is being picked
     const dok = d => d.enabled !== false && (!d.cost || canAfford(hd, d.cost));
     const modList = Object.values(shown).map(g => {
       const m = meta[g.k] || [g.k, say(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
       const okL = g.list.filter(dok), bad = g.list.find(d => !dok(d));
-      const why = okL.length ? '' : (bad && bad.hint ? say(bad.hint) : L('not now'));
+      const why = okL.length ? '' : V.phase !== 'window' && !myTurn() ? L('not your turn') : g.list.length > 1 && !g.list.some(d => /^knights/.test(d.action.type)) ? g.list.map(d => `\n${say(d.label)}: ${d.hint ? say(d.hint) : L('not now')}`).join('') : (bad && bad.hint ? say(bad.hint) : L('not now'));
       const ic = m[2]();
       if (!g.list.length) return tile('desc', '', ic, m[1], { on: false, cost: g.cost, info: INFO[g.k], why: V.phase !== 'window' && !myTurn() ? L('not your turn') : g.cost && !canAfford(hd, g.cost) ? L('missing resources') : L('not now') });
       if (g.list.length === 1) {
         const d = g.list[0];
-        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), act: picks(g), cost: d.cost, info: INFO[g.k] || mini(d), why });
+        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), act: picks(g), cost: d.cost, info: /^(knight|wall|improve)$/.test(g.k) ? INFO[g.k] || mini(d) : [mini(d), INFO[g.k]].filter(Boolean).join('\n'), why });
       }
       const open = popK === g.k;
-      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}${d.text ? `<small>${esc(mini(d))}</small>` : ''}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
+      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}${d.text ? `<small>${esc(mini(d))}</small>` : ''}${!dok(d) && d.hint && !/^knights/.test(d.action.type) ? `<small class="po-why">${esc(say(d.hint))}</small>` : ''}</span>${d.tokens ? `<span class="pcost pt">${Object.entries(d.tokens).map(([k, n]) => `<b>${n}</b>${uiIcon(k, 20)}`).join('')}</span>` : ''}${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
       return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open || picks(g), info: INFO[g.k], why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
     });
     const nT = modList.length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
@@ -787,23 +812,27 @@ export function mountGame(rootEl, { send: post, toast }) {
     const DECKS = { science: 'science', trade: 'tradeTrack', politics: 'politics' };
     const held = (V.panels || []).flatMap(x => x.cards || []);
     const progCard = (c, d) => {
-      const name = say(d ? d.label : c.name), text = say((c ? c.text : d.hint) || ''), ok = !!d && dok(d) && !pk;
-      const why = ok ? '' : d && pk ? L('Finish what you are doing first.') : myTurn() ? L('Nothing to use it on right now.') : L('You can play this on your own turn.');
-      const face = c?.deck ? `<span class="rc deck" style="width:56px;height:80px;background:${TRACK_COLOR[c.deck]}"><i>${uiIcon(DECKS[c.deck], 32)}</i>${c.count > 1 ? `<b class="rc-n">${c.count}</b>` : ''}</span>` : card(null, { w: 56, h: 80, back: 'action', count: c?.count > 1 ? c.count : undefined });
-      return `<button class="stk pcard ac ${ok ? 'can' : 'no'}" style="width:56px" data-a="${ok ? 'desc' : 'cantplay'}" ${ok ? `data-d="${regDesc(d)}"` : `aria-disabled="true" data-why="${esc(`${name}: ${text} ${why}`)}"`} title="${esc(`${name}: ${text}${why ? `\n${why}` : ''}`)}" aria-label="${esc(name)}">${face}<span class="pl">${esc(name)}</span></button>`;
+      if (c?.type === 'victoryPoint') return `<div class="stk" style="width:56px" title="${esc(L('{victoryPoint} card: hidden until you win'))}">${card(c.type, { w: 56, h: 80, count: c.count > 1 ? c.count : undefined, label: N(c.type) })}</div>`;
+      const name = say(c ? c.name : d.label), text = say((c ? c.text : d.hint) || ''), ok = !!d && dok(d) && !pk;
+      const why = ok ? '' : d && pk ? L('Finish what you are doing first.') : c?.why ? say(c.why) : myTurn() ? L('Nothing to use it on right now.') : L('You can play this on your own turn.');
+      const face = c?.deck ? `<span class="rc deck" style="width:56px;height:80px;background:${TRACK_COLOR[c.deck]}"><i>${uiIcon(DECKS[c.deck], 32)}</i>${c.count > 1 ? `<b class="rc-n">${c.count}</b>` : ''}</span>` : c?.type ? card(c.type, { w: 56, h: 80, label: name, count: c.count > 1 ? c.count : undefined }) : card(null, { w: 56, h: 80, back: 'action', count: c?.count > 1 ? c.count : undefined });
+      return `<button class="stk pcard ac ${ok ? 'can' : 'no'}" style="width:56px" data-a="${ok ? 'desc' : 'cantplay'}" ${ok ? `data-d="${regDesc(d)}"` : `aria-disabled="true" data-why="${esc(`${name}: ${text} ${why}`)}"`} title="${esc(`${name}: ${text}${why ? `\n${why}` : ''}`)}" aria-label="${esc(name)}">${face}${c?.type ? '' : `<span class="pl">${esc(name)}</span>`}</button>`;
     };
-    const progList = [...held.map(c => progCard(c, cardDescs.find(d => d.label === c.name))), ...cardDescs.filter(d => !held.some(c => c.name === d.label)).map(d => progCard(null, d))];
+    const same = (c, d) => (c.type ? d.action.card === c.type : d.label === c.name);
+    const progList = [...held.map(c => progCard(c, cardDescs.find(d => same(c, d)))), ...cardDescs.filter(d => !held.some(c => same(c, d))).map(d => progCard(null, d))];
     // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
     const dealt = putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
     const trade = tile('trade', '', uiIcon('trade', 34), L('Trade'), { on: V.phase !== 'over', act: tradeOpen });
     const dev = V.devEnabled ? tile('buydev', '', uiIcon('devCard', 34), N('devCard'), { on: !dw, badge: V.deckCount, cost: dc, why: dw, short: N('devCardShort') }) : '';
-    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: L('no {ship} can move') }) : '';
+    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: V.phase !== 'window' && !myTurn() ? L('not your turn') : tf.shipMoved ? L('already moved one this turn') : L('no {ship} can move'), info: rule('Once per turn, move one {ship} to another legal edge.') }) : '';
     const end = tile('end', '', chev, L('End turn'), { on: endOk, pri: endOk, why: L('not your turn') });
     const cls = `b-acts ${nT > 9 ? 'sm' : ''}`;
     if (el.acts.className !== cls) el.acts.className = cls;
     putList(el.acts, [...modList, trade, dev, ...bb, move, end].filter(Boolean), `${modList.join('')}${trade}\n      ${dev}\n      ${bb.join('')}${move}\n      ${end}`);
     renderRisk();
     if (dealt || tiles !== nT) { tiles = nT; fitHand(); }
+    const menu = el.bar.querySelector('.pop'), at = menu?.getBoundingClientRect?.(); // over the first or last button: not past the window's edge
+    if (at) menu.style.marginLeft = `${Math.max(0, 6 - at.left) - Math.max(0, at.right - rootEl.getBoundingClientRect().right + 6)}px`;
   }
 
   // ---------- letting a bot play for me, or (the host) for someone else: in the gear menu ----------
@@ -879,7 +908,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   // ---------- side tabs ----------
   let chatShown = null;
   function renderSide(force) {
-    const exp = (V.panels || []).filter(x => !x.cards || me == null).map(renderPanel).join('');
+    const exp = (V.panels || []).filter(x => !x.cards || me == null).map(x => renderPanel(x, V.players)).join('');
     let changed = put(el.exp, exp);
     if (el.exp.hidden !== !exp) { el.exp.hidden = !exp; el.right.classList.toggle('has-exp', !!exp); changed = true; }
     const chat = P.room.chat || [], opened = chatOpen && chatShown === false;

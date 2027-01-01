@@ -71,6 +71,7 @@ ICONS.knight = BOARD(modPiece('knight', 'currentColor'), 62, 1.5);
 ICONS.wall = BOARD(modPiece('wall', 'currentColor'), 38, -1.5);
 ICONS.metropolis = BOARD(metropolisCity('currentColor'), 50, 2);
 for (const [k, scale, dy] of [['wagon', 50, 1], ['camel', 54, 1], ['boot', 58, 1]]) ICONS[k] = BOARD(modPiece(k, '#a9733a'), scale, dy);
+for (const k of ['settler', 'crew']) ICONS[k] = BOARD(modPiece(k, 'currentColor'), 62, 1.5);
 ICONS.goldCoin = BOARD(modPiece('coin'), 66, 0); // the expansions' gold, not the blue coin commodity
 ICONS.road = `<g transform="translate(12 12) rotate(-32)"><rect x="-10.5" y="-3" width="21" height="6" rx="1.2" fill="currentColor"/>` +
   `<rect x="-10" y="-2.6" width="20" height="1.8" rx=".6" fill="color-mix(in srgb, currentColor 76%, #fff)"/>` +

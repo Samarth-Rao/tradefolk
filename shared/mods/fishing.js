@@ -9,6 +9,7 @@ const GROUND_NUMBERS = [4, 5, 6, 8, 9, 10, 5, 9, 4, 10, 6, 8];
 const MAX_FISH = 7; // tokens, not fish; the boot does not count
 // Fish spends: act -> cost in fish.
 const SPEND = { robber: 2, steal: 3, bank: 4, road: 5, dev: 7 };
+const WHAT = { robber: 'Takes it off the board until the next 7.', steal: 'Take 1 random card from a player who has cards.', bank: 'Take 1 resource of your choice.', road: 'Build 1 {road} for free.', dev: 'Draw 1 {devCard} for free.' };
 // Token bag: [count of 1-fish, 2-fish, 3-fish tokens].
 const BAG = (n) => (n <= 4 ? [11, 10, 8] : n <= 6 ? [15, 15, 13] : [19, 20, 18]);
 const groundCount = (n) => (n <= 4 ? 6 : n <= 6 ? 8 : 10);
@@ -123,11 +124,11 @@ export default {
           { g: 'mod:fish', name: 'Carrying', text: [`You hold at most ${MAX_FISH} tokens.`, 'At the limit, the new token is lost. Once per turn you may swap your lowest token for a fresh draw, then stop drawing.', 'When the bag runs out, used tokens are shuffled back in.', '{fish} cannot be traded. No change is given when you spend them.'] },
         ] },
         { title: 'Spend {fish}', g: 'mod:fish', intro: 'On your turn, as often as you can pay.', items: [
-          { g: 'piece:robber', name: 'Remove the {robber}', tag: cost('robber'), text: 'Takes it off the board until the next 7.' },
-          { g: 'card:back', name: 'Steal a card', tag: cost('steal'), text: 'Take 1 random card from a player who has cards.' },
-          { g: 'ui:bank', name: 'Take from the {bank}', tag: cost('bank'), text: 'Take 1 resource of your choice.' },
-          { g: 'road', name: 'Free {road}', tag: cost('road'), text: 'Build 1 {road} for free.' },
-          { g: 'card:action', name: 'Draw {a:devCard}', tag: cost('dev'), text: 'Draw 1 {devCard} for free.' },
+          { g: 'piece:robber', name: 'Remove the {robber}', tag: cost('robber'), text: WHAT.robber },
+          { g: 'card:back', name: 'Steal a card', tag: cost('steal'), text: WHAT.steal },
+          { g: 'ui:bank', name: 'Take from the {bank}', tag: cost('bank'), text: WHAT.bank },
+          { g: 'road', name: 'Free {road}', tag: cost('road'), text: WHAT.road },
+          { g: 'card:action', name: 'Draw {a:devCard}', tag: cost('dev'), text: WHAT.dev },
         ] },
         { title: 'Setup', g: 'tile:lake', items: [
           { g: 'tile:lake', name: 'Board', text: ['Each {desert} becomes {a:lake}. One on the coast swaps places with an inland tile.', `{fishingGround+s}: ${groundCount(n)} at this table, spread around the coast.`] },
@@ -244,26 +245,29 @@ export default {
   },
 
   ui(s, ctx, p) {
-    const out = { actions: [], prompt: null };
+    const out = { actions: [], prompt: null, off: [] };
     if (s.phase !== 'main' || s.current !== p) return out;
     const m = st(s), have = fishOf(s, p);
-    const d = (act, label, picks) => {
-      const cost = SPEND[act];
-      if (have < cost || !payment(m.held[p], cost)) return;
-      out.actions.push({ label, hint: `${cost} ${ctx.N('fish', cost)}`, group: ID, action: { type: 'fishing.use', act }, ...(picks ? { picks } : {}) });
+    const d = (act, label, picks, no) => { // no: why not, when it is not for want of fish
+      const cost = SPEND[act], tokens = { fish: cost }, text = WHAT[act] && ctx.t(WHAT[act]);
+      if (have < cost || !payment(m.held[p], cost)) no = `You need ${cost} ${ctx.N('fish', cost)}`;
+      if (no) return out.off.push({ label, hint: no, tokens, text, action: { type: 'fishing.use', act } });
+      out.actions.push({ label, hint: `${cost} ${ctx.N('fish', cost)}`, tokens, text, group: ID, action: { type: 'fishing.use', act }, ...(picks ? { picks } : {}) });
     };
     if (m.boot === p) {
       const mine = ctx.publicVp(s, p) + 1; // standing without the boot
       const to = s.players.map((_, i) => i).filter((i) => i !== p && ctx.publicVp(s, i) >= mine);
-      if (to.length) out.actions.push({ label: ctx.t('Pass the {oldBoot}'), group: ID, action: { type: 'fishing.boot' }, picks: [{ key: 'player', kind: 'player', label: 'Give to', options: to }] });
+      const text = ctx.t('On your turn, give it to a player with the same or more {vp} than you.');
+      if (!to.length) out.off.push({ label: ctx.t('Pass the {oldBoot}'), text, hint: ctx.t('Nobody else has as many {vp} as you'), action: { type: 'fishing.boot' } });
+      else out.actions.push({ label: ctx.t('Pass the {oldBoot}'), text, group: ID, action: { type: 'fishing.boot' }, picks: [{ key: 'player', kind: 'player', label: 'Give to', options: to }] });
     }
-    if (s.robber != null) d('robber', ctx.t('Remove the {robber}'));
+    d('robber', ctx.t('Remove the {robber}'), null, s.robber == null && ctx.t('The {robber} is already off the board'));
     const victims = s.players.map((_, i) => i).filter((i) => i !== p && anyCards(s, i));
-    if (victims.length) d('steal', 'Steal a card', [{ key: 'player', kind: 'player', label: 'Steal from', options: victims }]);
+    d('steal', 'Steal a card', [{ key: 'player', kind: 'player', label: 'Steal from', options: victims }], !victims.length && 'Nobody else has cards');
     const avail = RES.filter((r) => s.bank[r] > 0);
-    if (avail.length) d('bank', ctx.t('Take from the {bank}'), [{ key: 'res', kind: 'choice', label: 'Resource', options: avail.map((r) => ({ value: r, label: ctx.N(r) })) }]);
-    if (ctx.R.legalRoads(s, p).length) d('road', ctx.t('Free {road}'));
-    if (ctx.devEnabled(s) && s.devDeck.length) d('dev', ctx.t('Draw {a:devCard}'));
+    d('bank', ctx.t('Take from the {bank}'), [{ key: 'res', kind: 'choice', label: 'Resource', options: avail.map((r) => ({ value: r, label: ctx.N(r) })) }], !avail.length && 'None left');
+    d('road', ctx.t('Free {road}'), null, !ctx.R.legalRoads(s, p).length && ctx.t('Nowhere to build {a:road}'));
+    if (ctx.devEnabled(s)) d('dev', ctx.t('Draw {a:devCard}'), null, !s.devDeck.length && ctx.t('No {devCard+s} left'));
     return out;
   },
 

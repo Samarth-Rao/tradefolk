@@ -239,7 +239,7 @@ export default {
   phases: {
     'caravans.vote': {
       who: (s) => voters(s),
-      fallback: (s, ctx, p) => (s.pending.opts.length ? { type: 'caravans.bid', e: s.pending.opts[0], wool: 0, grain: 0 } : null),
+      fallback: (s, ctx, p) => (s.pending.opts.length ? { type: 'caravans.bid', e: s.pending.opts[Math.floor(Math.random() * s.pending.opts.length)], wool: 0, grain: 0 } : null),
     },
   },
 
@@ -247,7 +247,7 @@ export default {
     if (s.phase !== 'caravans.vote' || !voters(s).includes(p)) return { actions: [], prompt: null };
     const h = s.players[p].hand, rng = (k) => Array.from({ length: k + 1 }, (_, i) => ({ value: i, label: String(i) }));
     return { actions: [], prompt: {
-      text: ctx.t(`Vote on where the next {camel} goes${p === s.pending.owner ? ' (you are the active player)' : ''}. Each {wool} or {grain} you bid is one vote and is discarded.`),
+      text: ctx.t(`Vote on where the next {camel} goes${p === s.pending.owner ? ' (you are the active player)' : ''}. Each {wool} or {grain} you bid is one vote and is discarded.`), late: 'vote',
       actions: [{ label: 'Vote', action: { type: 'caravans.bid' }, picks: [
         { key: 'e', kind: 'edge', label: ctx.t('Where should the {camel} go?'), options: s.pending.opts },
         { key: 'wool', kind: 'choice', label: ctx.t('{wool} to bid'), options: rng(h.wool) },

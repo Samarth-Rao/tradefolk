@@ -314,6 +314,7 @@ export default {
     return true;
   },
   vp: (s, ctx, p) => tokenCount(S(s), p) + (S(s).level[p] >= MAX_LEVEL ? 1 : 0),
+  vpDetail: (s, ctx, p) => [['delivery', tokenCount(S(s), p), tokenCount(S(s), p)], ['baggage', 1, S(s).level[p] >= MAX_LEVEL ? 1 : 0]],
   hiddenVp: (s, ctx, p) => S(s).hand[p].filter((c) => c.type === 'victoryPoint').length,
   canBuildAny(s, ctx, p) {
     const st = S(s);
@@ -442,16 +443,17 @@ export default {
       fallback: (s, ctx, p) => {
         if (s.current !== p) return null;
         const t = barbTargets(s), st = S(s);
-        return { type: 'wagons.moveBarb', from: st.barb[0], to: t[Math.floor(Math.random() * t.length)] };
+        return { type: 'wagons.moveBarb', from: st.barb[Math.floor(Math.random() * st.barb.length)], to: t[Math.floor(Math.random() * t.length)] };
       },
     },
   },
 
   ui(s, ctx, p) {
-    const st = S(s), out = { actions: [], prompt: null };
+    const st = S(s), out = { actions: [], prompt: null, off: [] };
+    const off = (type, label, hint) => out.off.push({ label: ctx.t(label), action: { type }, hint: ctx.t(hint) }); // what can't be had now, and why
     const hand = s.players[p].hand;
     if (s.phase === 'wagons.barb' && s.current === p) {
-      out.prompt = { text: ctx.t(s.pending.reason === 'seven' ? 'Move {a:barbarian} to an empty path. If it lands on {a:road}, take a card from its owner.' : 'Move {a:barbarian}.'), actions: [{
+      out.prompt = { late: 'random', text: ctx.t(s.pending.reason === 'seven' ? 'Move {a:barbarian} to an empty path. If it lands on {a:road}, take a card from its owner.' : 'Move {a:barbarian}.'), actions: [{
         label: ctx.t('Move {barbarian}'), action: { type: 'wagons.moveBarb' },
         picks: [{ key: 'from', kind: 'edge', label: ctx.t('Which {barbarian}?'), options: st.barb.slice() }, { key: 'to', kind: 'edge', label: 'Move it to', options: barbTargets(s) }],
       }] };
@@ -471,21 +473,25 @@ export default {
           const r1 = reach(s, p, base + EXTRA_MP, r0.r);
           if (r1.vertices.length > r0.vertices.length || r1.hexes.length > r0.hexes.length) addMove(r1, true);
         }
-      }
+      } else off('wagons.move', 'Move {wagon}', 'Your {wagon} already moved this turn');
+      if (canMove(s, p) && !out.actions.length) off('wagons.move', 'Move {wagon}', 'Your {wagon} cannot get there');
       const adj = adjacentBarbs(s, p).filter((e) => st.driven[e] !== s.turn);
       if (st.level[p] >= 2 && adj.length) out.actions.push({
         label: ctx.t('Drive off {barbarian}'), hint: `Roll ${DRIVE[st.level[p] - 1].join(' or ')}`, action: { type: 'wagons.drive' },
         picks: [{ key: 'edge', kind: 'edge', label: ctx.t('Which {barbarian}?'), options: adj }, { key: 'to', kind: 'edge', label: 'Move it to', options: barbTargets(s) }],
       });
+      else off('wagons.drive', 'Drive off {barbarian}', st.level[p] < 2 ? 'Upgrade your {baggage} first' : adjacentBarbs(s, p).length ? 'Already tried on that {barbarian} this turn' : 'Your {wagon} must be next to {a:barbarian}');
     }
     if (ctx.canBuildNow(s, p)) {
       if (canUpgrade(s, p)) {
         const c = UPGRADE[st.level[p] - 1];
-        out.actions.push({ label: ctx.t(`Upgrade {baggage} (card ${st.level[p] + 1})`), cost: c, enabled: ctx.R.canAfford(hand, c), action: { type: 'wagons.upgrade' }, hint: ctx.t(`${MPS[st.level[p]]} movement, ${GOLD[st.level[p]]} {goldCoin} per delivery`) });
-      }
+        out.actions.push({ label: ctx.t(`Upgrade {baggage} (card ${st.level[p] + 1})`), cost: c, enabled: ctx.R.canAfford(hand, c), action: { type: 'wagons.upgrade' }, text: ctx.t(`${MPS[st.level[p]]} movement, ${GOLD[st.level[p]]} {goldCoin} per delivery`) });
+      } else off('wagons.upgrade', '{baggage}', 'Your {baggage} is complete');
       const gb = st.goldBuy[p];
       if (st.gold[p] >= GOLD_COST && (gb.turn === s.turn ? gb.n : 0) < GOLD_PER_TURN) out.actions.push({ label: ctx.t(`${GOLD_COST} {goldCoin+s} for a card`), action: { type: 'wagons.goldRes' }, picks: [{ key: 'res', kind: 'choice', label: 'Which resource?', options: RES.map((x) => ({ value: x, label: ctx.N(x) })) }] });
+      else off('wagons.goldRes', `${GOLD_COST} {goldCoin+s} for a card`, st.gold[p] < GOLD_COST ? 'Not enough {goldCoin+s}' : 'Limit reached this turn');
       if (st.deck.length) out.actions.push({ label: ctx.t('Buy {devCard}'), cost: BUY, enabled: ctx.R.canAfford(hand, BUY), action: { type: 'wagons.buy' } });
+      else off('wagons.buy', 'Buy {devCard}', 'No {devCard+s} left');
     }
     if (s.current === p && (s.phase === 'main' || s.phase === 'roll') && s.turnFlags.devPlayed < 1) {
       for (const type of ['knight', 'roadBuilding', 'swiftJourney']) {
@@ -500,7 +506,7 @@ export default {
   view(s, ctx, me) {
     const st = S(s);
     return {
-      gold: st.gold, supply: st.supply, tokens: st.tokens, level: st.level, cargo: st.cargo, pos: st.pos,
+      gold: st.gold, supply: st.supply, next: me != null ? UPGRADE[st.level[me] - 1] || null : null, tokens: st.tokens, level: st.level, cargo: st.cargo, pos: st.pos,
       moved: s.players.map((_, i) => !canMove(s, i)), moves: s.players.map((_, i) => movesDone(s, i)), grainUsed: s.players.map((_, i) => grainUsed(s, i)), barb: st.barb,
       stacks: Object.fromEntries(Object.entries(st.stacks).map(([h, a]) => [h, a.length])),
       hand: me != null ? st.hand[me] : [], handCounts: st.hand.map((h) => h.length), deck: st.deck.length,
@@ -541,8 +547,9 @@ export default {
     ] });
     if (p != null && st.hand[p].length) {
       const by = {};
-      for (const c of st.hand[p]) by[c.type] = (by[c.type] || 0) + 1;
-      out.push({ title: ctx.N('devCard', 2), cards: Object.entries(by).map(([type, count]) => ({ name: ctx.N(CARD_NAME[type]), text: ctx.t(CARD_TEXT[type]), count })) });
+      for (const c of st.hand[p]) (by[c.type] ||= []).push(c);
+      const why = (type) => (s.turnFlags.devPlayed >= 1 ? ctx.t('Only one {devCard} per turn') : by[type].every((c) => c.turn >= s.turn) ? 'You bought this card this turn. You can play it from your next turn on.' : type === 'roadBuilding' && !ctx.R.legalRoads(s, p).length ? ctx.t('Nowhere to build {a:road}') : '');
+      out.push({ title: ctx.N('devCard', 2), cards: Object.entries(by).map(([type, l]) => ({ type, name: ctx.N(CARD_NAME[type]), text: ctx.t(CARD_TEXT[type]), count: l.length, ...(s.current === p && type !== 'victoryPoint' && { why: why(type) }) })) });
     }
     return out;
   },

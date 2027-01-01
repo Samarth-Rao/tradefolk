@@ -9,7 +9,8 @@ import { mulberry } from './helpers.js';
 const real = Math.random;
 const clean = (s) => { const { v, log, undos, ...rest } = s; return JSON.parse(JSON.stringify(rest)); };
 const seen = {};
-const sets = [{}, { modules: { seafarers: true } }, { modules: { knights: true } }, { modules: { explorers: true } }, { modules: { rivers: true } }];
+const sets = [{}, { modules: { seafarers: true } }, { modules: { knights: true } }, { modules: { explorers: true } }, { modules: { rivers: true } },
+  ...['wagons', 'raids', 'caravans', 'fishing', 'events'].map((id) => ({ modules: { [id]: true } })), { modules: { seafarers: true, seaMap: 'fog' } }, { modules: { explorers: true, exScenario: 'full' } }];
 for (const [k, config] of sets.entries()) for (let seed = 1; seed <= 2; seed++) {
   Math.random = mulberry(seed * 97 + k); resetBot(); samReset();
   const s = createGame(config, ['crimson', 'cobalt', 'amber', 'ivory'].map((color, i) => ({ name: 'P' + i, color, isBot: i === 0 })), mulberry(seed));

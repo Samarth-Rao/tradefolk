@@ -56,11 +56,12 @@ export function renderPage(pg, ctx) {
 function basePages(V) {
   const m = V.config.modules, dev = V.devEnabled !== false, n = V.players.length, sc = scaleFor(n);
   const costs = V.costs || COSTS;
+  const noCity = m.explorers && V.costs; // a game of Exploration; the page with all the rules has no game, and every expansion
   const pages = [];
   pages.push({ title: 'How to win', g: 'ui:crown', intro: `First to ${V.vpTarget} {vp} wins. Points only count on your own turn, so you win the moment you reach ${V.vpTarget} during it.`,
     items: [
       { g: 'piece:settlement', name: '{settlement}', tag: '1 {vp}', text: 'One point for every {settlement} you have on the board.' },
-      { g: 'piece:city', name: '{city}', tag: '2 {vp}', text: 'Two points each. {A:city} replaces one of your {settlement+s}.' },
+      ...(noCity ? [] : [{ g: 'piece:city', name: '{city}', tag: '2 {vp}', text: 'Two points each. {A:city} replaces one of your {settlement+s}.' }]),
       { g: 'ui:longestRoad', name: '{longestRoad}', tag: '2 {vp}', text: `Longest unbroken chain of your {road+s}, at least ${LONGEST_ROAD_MIN} long.` },
       ...(dev ? [
         { g: 'gi:swords', name: '{largestArmy}', tag: '2 {vp}', text: `Most {soldier+s} played, at least ${LARGEST_ARMY_MIN}.` },
@@ -102,7 +103,7 @@ function basePages(V) {
     { g: 'road', name: '{road}', cost: costs.road, tag: `${PIECE_LIMITS.road} per player`, text: 'On an edge joined to your {road}, {settlement} or {city}.' },
     ...(m.seafarers ? [{ g: 'piece:ship', name: '{ship}', cost: costs.ship, tag: `${PIECE_LIMITS.ship} per player`, text: 'On {a:sea} edge joined to your {ship}, {settlement} or {city}.' }] : []),
     { g: 'piece:settlement', name: '{settlement}', cost: costs.settlement, tag: `${PIECE_LIMITS.settlement} per player`, text: 'On a corner your {road} reaches, with no building on any next corner.' },
-    { g: 'piece:city', name: '{city}', cost: costs.city, tag: `${PIECE_LIMITS.city} per player`, text: 'Replaces one of your {settlement+s}. The {settlement} goes back to your supply.' },
+    ...(noCity ? [] : [{ g: 'piece:city', name: '{city}', cost: costs.city, tag: `${PIECE_LIMITS.city} per player`, text: 'Replaces one of your {settlement+s}. The {settlement} goes back to your supply.' }]),
     ...(dev ? [{ g: 'card:action', name: '{devCard}', cost: costs.devCard, text: 'Draw the top card of the deck.' }] : []),
   ] });
   if (dev) pages.push({ title: '{devCard+s}', g: 'card:action', intro: 'One per turn, never on the turn you bought it.',

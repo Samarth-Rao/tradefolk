@@ -24,6 +24,7 @@ const CSS = `
 .hx-track .st.cur{width:28px;height:28px;background:#f6ecd0}
 .hx-track .ln{height:3px;flex:1;background:#7a6240;min-width:6px}.hx-track .ln.on{background:#a5651a}
 .hx-track .end{margin-left:4px;text-align:center;font-size:10px;flex:none}
+.hx-race{display:flex;align-items:center;gap:5px;font-size:13px;padding:2px 0}.hx-race span{flex:1;min-width:0}.hx-race i{flex:none;min-width:24px;height:22px;border:2px solid var(--c);border-radius:4px;background:#fffaf0;color:#2e2820;font:700 13px/18px var(--font-number);text-align:center}.hx-race i.lead{box-shadow:0 0 0 2px #2e2820}
 .hx-cards{display:flex;flex-wrap:wrap;gap:5px}
 .hx-card{width:62px;min-height:78px;border-radius:5px;border:2px solid #2e2820;padding:3px;font-size:10px;line-height:1.1;color:#1d1a12;position:relative;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:bold}
 .hx-card b{position:absolute;right:-5px;top:-6px;background:#2e2820;color:#fff;border-radius:8px;padding:0 5px;font-size:10px}
@@ -101,12 +102,16 @@ if (typeof document !== 'undefined') {
   });
 }
 
-export function renderPanel(pn) {
+/** Everyone's steps on a mission track, in their colours; the one in the lead has a ring. */
+const raceRow = (r, players) => `<div class="hx-race"><span>${esc(say(r.label))}</span>${r.steps.map((n, i) => `<i class="${r.lead === i ? 'lead' : ''}" style="--c:${esc(players[i]?.color || '#999')}" title="${esc(`${players[i]?.name}: ${n}`)}">${n}</i>`).join('')}</div>`;
+
+export function renderPanel(pn, players = []) {
   injectCss();
   let h = `<div class="hx-pn${pn.chart ? ' has-chart' : ''}"><h4>${esc(say(pn.title || ''))}</h4>`;
   if (pn.track) h += track(pn.track);
   for (const b of pn.bars || []) h += `<div class="hx-bar" title="${esc(say(b.label))}"><div><i style="width:${Math.min(100, 100 * b.value / (b.max || 1))}%"></i></div><small>${esc(say(b.label))} ${b.value}/${b.max}</small></div>`;
   if (pn.rows?.length) h += `<div class="hx-rows">${pn.rows.map((r) => `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(say(r.value))}</b></div>`).join('')}</div>`;
+  for (const r of pn.race || []) h += raceRow(r, players);
   if (pn.chart) { lastChart = pn.chart; lastTitle = pn.title || ''; h += chart(pn.chart); }
   if (pn.cards && pn.cards.length) {
     h += '<div class="hx-cards">' + pn.cards.map((c) => `<div class="hx-card${c.deck ? '' : ' plain'}" style="${c.deck ? `background:${DECK[c.deck] || '#efe3c1'}` : ''}" title="${esc(say(c.text || ''))}">${esc(say(c.name))}${c.count > 1 ? `<b>×${c.count}</b>` : ''}</div>`).join('') + '</div>';

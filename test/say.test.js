@@ -38,7 +38,7 @@ function check(line, who) {
 const lines = new Map();
 const shown = new Map();
 // The texts of a view, as game.js and panels.js show them.
-const TEXT = new Set(['text', 'hint', 'label', 'title', 'name', 'note', 'value']);
+const TEXT = new Set(['short', 'text', 'hint', 'label', 'title', 'name', 'note', 'value']);
 function texts(o, where) {
   if (Array.isArray(o)) for (const x of o) texts(x, where);
   else if (o && typeof o === 'object') for (const k in o) {

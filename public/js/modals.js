@@ -145,7 +145,7 @@ export function togglePoints(anchor, V) {
   const extra = rows.map((r) => `<div class="r">${glyph(r.g, 20)}<span>${esc(say(r.label))}</span><em>${esc(rule(r.vp))}</em></div>`).join('') +
     MODULE_LIST.filter((i) => m[i.id] && i.vp != null && typeof i.points !== 'function').map((i) => `<div class="x"><b>${esc(L(N(i.id)))}</b>: ${esc(say(i.text || ''))}</div>`).join('');
   const pop = document.createElement('div'); pop.className = 'pts';
-  pop.innerHTML = `<b class="h">${esc(L('Reach {n} {vp} to win', { n: V.vpTarget }))}</b>${row('settlement', TN('settlement'), 1)}${row('city', TN('city'), 2)}${V.devEnabled !== false ? row('vpCard', TN('victoryPoint'), 1) : ''}${row('longestRoad', TN('longestRoad'), 2)}${V.devEnabled !== false ? row('soldier', TN('largestArmy'), 2) : ''}${v.harbormaster ? row('ship', TN('harbormaster'), 2) : ''}${extra}`;
+  pop.innerHTML = `<b class="h">${esc(L('Reach {n} {vp} to win', { n: V.vpTarget }))}</b>${row('settlement', TN('settlement'), 1)}${m.explorers ? '' : row('city', TN('city'), 2)}${V.devEnabled !== false ? row('vpCard', TN('victoryPoint'), 1) : ''}${row('longestRoad', TN('longestRoad'), 2)}${V.devEnabled !== false ? row('soldier', TN('largestArmy'), 2) : ''}${v.harbormaster ? row('ship', TN('harbormaster'), 2) : ''}${extra}`;
   place(pop, anchor); dismissable(pop, anchor);
 }
 

@@ -67,8 +67,14 @@ function resolveEvent(s, ctx, p, ev) {
     s.robber = d ? d.id : null;
     return;
   }
-  const need = asks(s, ctx, ev, p);
+  const need = openAsks(s, asks(s, ctx, ev, p));
   if (Object.keys(need).length) ctx.pushPhase(s, 'events.choose', { ev, need });
+}
+
+/** An empty bank has nothing to take: whoever still waits for a card gets none, and the game goes on. */
+function openAsks(s, need) {
+  if (!RES.some((r) => s.bank[r] > 0)) for (const i in need) if (need[i].kind === 'bank') delete need[i];
+  return need;
 }
 
 // No settlements next to a damaged road: mirror into the engine's blocked-vertex map.
@@ -86,6 +92,7 @@ function syncBlocked(s) {
 
 function finish(s, ctx, p) {
   delete s.pending.need[p];
+  openAsks(s, s.pending.need);
   if (!Object.keys(s.pending.need).length) ctx.popPhase(s);
 }
 
@@ -219,9 +226,10 @@ export default {
   },
 
   ui(s, ctx, p) {
-    const out = { actions: [], prompt: null };
+    const out = { actions: [], prompt: null, off: [] };
     const dmg = Object.keys(st(s).damaged).map(Number).filter((e) => s.roads[e] === p);
     if (dmg.length && ctx.canBuildNow(s, p)) out.actions.push({ label: ctx.t('Repair {road}'), cost: { wood: 1, brick: 1 }, enabled: ctx.R.canAfford(s.players[p].hand, { wood: 1, brick: 1 }), action: { type: 'events.repair' }, picks: [{ key: 'edge', kind: 'edge', label: ctx.t('Pick the damaged {road}'), options: dmg }] });
+    else if (!dmg.length) out.off.push({ label: ctx.t('Repair {road}'), cost: { wood: 1, brick: 1 }, action: { type: 'events.repair' }, hint: ctx.t('None of your {road+s} is damaged') });
     if (s.phase === 'events.choose' && s.pending.need[p]) {
       const q = s.pending.need[p], ev = ctx.N(s.pending.ev);
       const a = { type: 'events.resolve' };
@@ -235,6 +243,7 @@ export default {
           { key: 'cards', kind: 'cards', count: 1, from: 'hand', types: RES, label: 'Card to give' }] }] };
       }
       if (q.kind === 'quake') out.prompt = { text: ctx.t(`${ev}: pick one of your {road+s} to damage`), actions: [{ label: 'Damage', action: a, picks: [{ key: 'edge', kind: 'edge', label: ctx.t('Your {road}'), options: Object.keys(s.roads).map(Number).filter((e) => s.roads[e] === p && !st(s).damaged[e]) }] }] };
+      if (out.prompt) out.prompt.late = 'random';
     }
     return out;
   },

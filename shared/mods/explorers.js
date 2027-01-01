@@ -297,12 +297,16 @@ function upgradable(sv, p) {
     && B.vertices[v].hexes.some((h) => B.hexes[h].terrain === 'sea') && B.vertices[v].edges.some((e) => sail(B, e)));
 }
 
+/** A ship's number among its owner's. */
+const shipNo = (m, sh) => m.ships.filter((x) => x.p === sh.p).indexOf(sh) + 1;
+/** How often p used {fastGold} this turn. */
+function fastUsed(s, p) { const u = st(s).fastUsed; return u && u.turn === s.turn && u.p === p ? u.n : 0; }
 function buyCap(s, p) { const m = st(s); return m.buys.turn === s.turn && m.buys.p === p ? m.buys.n : 0; }
 
 // ------------------------------------------------------------------ rulebook
 const G = { ship: 'piece:ship', settler: 'mod:settler', crew: 'mod:crew', lair: 'mod:lair', fish: 'mod:fish', spice: 'mod:spice', coin: 'mod:coin', flag: 'mod:flag', pirate: 'piece:pirate' };
 
-const kinds = { harbor: { vp: 2, prod: 1 } };
+const kinds = { harbor: { vp: 2, prod: 1, name: 'harborSettlement' } };
 function help(ctx) {
   const sc = scOf({ config: ctx.cfg || {} });
   const pts = basePts({ villages: {} }, 0), lairCrews = 3, askGold = 2, upg = 4, shipMax = 3, setMax = 2, crewMax = 9, hold = 2, cap = 2, extraPts = 2, extraWool = 1;
@@ -521,6 +525,7 @@ export default {
     for (const [k] of MISSIONS) if (sc[k]) v += markerVp(k, m.track[k][p]) + (m.cards[k] === p ? 1 : 0);
     return v;
   },
+  vpDetail(s, ctx, p) { const m = st(s), sc = scOf(s); return MISSIONS.filter(([k]) => sc[k]).map(([k, name]) => [name, 1, markerVp(k, m.track[k][p]) + (m.cards[k] === p ? 1 : 0)]); },
 
   // ---------------------------------------------------------------- actions
   actions: {
@@ -582,7 +587,7 @@ export default {
       const one = !!a.one;
       if (one) {
         if (!fg) return ctx.err(t('Needs {fastGold}'));
-        const used = m.fastUsed && m.fastUsed.turn === s.turn && m.fastUsed.p === p ? m.fastUsed.n : 0;
+        const used = fastUsed(s, p);
         if (used >= fg) return ctx.err('Already used');
         if (s.players[p].hand[a.res] < 1) return ctx.err('Not enough cards');
         m.fastUsed = { turn: s.turn, p, n: used + 1 };
@@ -723,16 +728,16 @@ export default {
     },
     'explorers.pirate': {
       who: (s) => [s.current],
-      fallback: (s) => ({ type: 'explorers.pirate', hex: pirateHexes(s)[0] }),
+      fallback: (s) => { const h = pirateHexes(s); return { type: 'explorers.pirate', hex: h[Math.floor(Math.random() * h.length)] }; },
     },
   },
 
   // ---------------------------------------------------------------- UI
   ui(s, ctx, p) {
-    const m = st(s), out = { actions: [], prompt: null }, h = s.players[p].hand, B = s.board;
+    const m = st(s), out = { actions: [], prompt: null, off: [] }, h = s.players[p].hand, B = s.board;
     const t_ = ctx.t;
     if (s.phase === 'explorers.pirate' && s.current === p) {
-      out.prompt = { text: t_('Place the {pirate} on {a:sea} hex'), actions: [{ label: t_('Place the {pirate}'), action: { type: 'explorers.pirate' }, picks: [{ key: 'hex', kind: 'hex', label: t_('{sea}'), options: pirateHexes(s) }] }] };
+      out.prompt = { text: t_('Place the {pirate} on {a:sea} hex'), late: 'random', actions: [{ label: t_('Place the {pirate}'), action: { type: 'explorers.pirate' }, picks: [{ key: 'hex', kind: 'hex', label: t_('{sea}'), options: pirateHexes(s) }] }] };
       return out;
     }
     if (s.phase === 'explorers.move' && s.current === p) {
@@ -740,17 +745,17 @@ export default {
       const mine = m.ships.filter((x) => x.p === p);
       for (const sh of mine) {
         const pts = ptsOf(s, p, sh);
-        const nm_ = `${N('ship')} ${sh.id}`;
+        const no = shipNo(m, sh), nm_ = `${N('ship')} ${no}`, row = { n: no, at: sh.e, cargo: sh.cargo.map((c) => (c === 'fish' ? 'fishHaul' : c)) }; // the page shows a line a ship
         const cargo = sh.cargo.map((c) => N(c === 'fish' ? 'fishHaul' : c)).join(', ') || '-';
         if (pts > 0) {
           // Same test as chk() for a move, without a new reach() per edge: a tribute edge needs 1 gold coin.
           const r = reach(s, p, sh, pts), broke = (m.gold[p] || 0) < 1;
           const opts = m.move ? [...r.keys()].filter((e) => e !== sh.e && !(r.get(e).trib && broke)) : [];
-          if (opts.length) acts.push({ label: `${t_('Sail')} ${nm_} (${pts}) [${cargo}]`, action: { type: 'explorers.move', ship: sh.id }, picks: [{ key: 'to', kind: 'edge', label: t_('Where to?'), options: opts }] });
+          if (opts.length) acts.push({ label: `${t_('Sail')} ${nm_} (${pts}) [${cargo}]`, short: `Sail (${pts})`, row, action: { type: 'explorers.move', ship: sh.id }, picks: [{ key: 'to', kind: 'edge', label: t_('Where to?'), options: opts }] });
           const other = B.edges[sh.e].v.find((v) => v !== sh.bow);
-          acts.push({ label: `${t_('Turn')} ${nm_}`, action: { type: 'explorers.move', ship: sh.id, to: sh.e, bow: other } });
+          acts.push({ label: `${t_('Turn')} ${nm_}`, short: 'Turn around', row, action: { type: 'explorers.move', ship: sh.id, to: sh.e, bow: other } });
         }
-        const add = (label, a, extra) => { if (chk(s, p, { ship: sh.id, ...a }) === null) acts.push({ label: `${label} (${nm_})`, action: { ship: sh.id, ...a }, ...extra }); };
+        const add = (label, a, extra) => { if (chk(s, p, { ship: sh.id, ...a }) === null) acts.push({ label: `${label} (${nm_})`, short: label, row, action: { ship: sh.id, ...a }, ...extra }); };
         for (const w of ['settler', 'crew']) { add(`${t_('Load')} ${N(w)}`, { type: 'explorers.load', what: w }); add(`${t_('Unload')} ${N(w)}`, { type: 'explorers.unload', what: w }); }
         add(t_('Found {a:settlement}'), { type: 'explorers.settle' });
         add(t_('Load {fishHaul}'), { type: 'explorers.fish' });
@@ -764,7 +769,7 @@ export default {
         add(t_('Extra points'), { type: 'explorers.extra' }, { cost: { wool: 1 } });
       }
       acts.push({ label: t_('End movement'), action: { type: 'explorers.endMove' } });
-      out.prompt = { text: t_('Movement phase: sail your {ship+s}'), actions: acts };
+      out.prompt = { text: t_('Movement phase: sail your {ship+s}'), late: 'end', actions: acts };
       return out;
     }
     if (ctx.canBuildNow(s, p) && s.phase !== 'explorers.move') {
@@ -773,14 +778,23 @@ export default {
       const up = upgradable(s, p);
       if (up.length) out.actions.push({ label: t_('Build {harborSettlement}'), cost: COST.harbor, enabled: afford(h, COST.harbor), action: { type: 'explorers.harbor' }, picks: [{ key: 'vertex', kind: 'vertex', label: t_('Pick {a:settlement}'), options: up }] });
       const edges = [...shipBuildEdges(s, p).keys()];
+      // What can't be had now, and why.
+      const off = (type, label, hint, cost) => out.off.push({ label: t_(label), cost, action: { type }, hint: t_(hint) }), port = hv.length ? '' : 'Needs {a:harborSettlement}';
+      if (!up.length) off('explorers.harbor', 'Build {harborSettlement}', 'Needs a coastal {settlement} to upgrade', COST.harbor);
+      if (port || c.ships >= 3 || !edges.length) off('explorers.buildShip', 'Build {ship}', port || (c.ships >= 3 ? 'No {ship+s} left' : 'no legal spot'), COST.ship);
+      if (port || c.settlers >= 2) off('explorers.buildSettler', 'Build {settler}', port || 'No {settler+s} left', ctx.costOf(s, p, 'settlement'));
+      if (port || c.crews >= 9) off('explorers.buildCrew', 'Build {crew}', port || 'No {crew+s} left', COST.crew);
       if (hv.length && c.ships < 3 && edges.length) out.actions.push({ label: t_('Build {ship}'), cost: COST.ship, enabled: afford(h, COST.ship), action: { type: 'explorers.buildShip' }, picks: [{ key: 'edge', kind: 'edge', label: t_('Next to your {harborSettlement}'), options: edges }] });
       if (hv.length && c.settlers < 2) { const sc = ctx.costOf(s, p, 'settlement'); out.actions.push({ label: t_('Build {settler}'), cost: sc, enabled: afford(h, sc), action: { type: 'explorers.buildSettler' } }); }
       if (hv.length && c.crews < 9) out.actions.push({ label: t_('Build {crew}'), cost: COST.crew, enabled: afford(h, COST.crew), action: { type: 'explorers.buildCrew' } });
       if (s.phase === 'main' && s.current === p) {
         const resPick = (label, ok = () => true) => ({ key: 'res', kind: 'choice', label, options: RES.filter(ok).map((r) => ({ value: r, label: N(r) })) });
-        if (m.gold[p] >= 2 && buyCap(s, p) < 2 && RES.some((r) => s.bank[r] > 0)) out.actions.push({ label: `${t_('Buy a resource for 2 {goldCoin}')}`, action: { type: 'explorers.buy' }, picks: [resPick('Resource', (r) => s.bank[r] > 0)] });
+        const canBuy = m.gold[p] >= 2 && buyCap(s, p) < 2;
+        if (!canBuy) off('explorers.buy', 'Buy a resource for 2 {goldCoin}', m.gold[p] < 2 ? 'Needs 2 {goldCoin}' : 'At most twice per turn');
+        if (!RES.some((r) => h[r] >= 3)) off('explorers.sell', 'Sell 3 cards for 1 {goldCoin}', 'You need 3 of one resource');
+        if (canBuy && RES.some((r) => s.bank[r] > 0)) out.actions.push({ label: `${t_('Buy a resource for 2 {goldCoin}')}`, action: { type: 'explorers.buy' }, picks: [resPick('Resource', (r) => s.bank[r] > 0)] });
         if (RES.some((r) => h[r] >= 3)) out.actions.push({ label: t_('Sell 3 cards for 1 {goldCoin}'), action: { type: 'explorers.sell' }, picks: [resPick('Resource', (r) => h[r] >= 3)] });
-        if (advCount(m, p, 'fastGold') && RES.some((r) => h[r] > 0)) out.actions.push({ label: t_('{fastGold}: sell 1 card for 1 {goldCoin}'), action: { type: 'explorers.sell', one: true }, picks: [resPick('Resource', (r) => h[r] > 0)] });
+        if (advCount(m, p, 'fastGold') > fastUsed(s, p) && RES.some((r) => h[r] > 0)) out.actions.push({ label: t_('{fastGold}: sell 1 card for 1 {goldCoin}'), action: { type: 'explorers.sell', one: true }, picks: [resPick('Resource', (r) => h[r] > 0)] });
       }
     }
     return out;
@@ -798,7 +812,7 @@ export default {
   pieces(s) {
     const m = st(s), out = [];
     for (const sh of m.ships) {
-      out.push({ at: { e: sh.e }, kind: 'ship2', p: sh.p, title: `${N('ship')} ${sh.id}` });
+      out.push({ at: { e: sh.e }, kind: 'ship2', p: sh.p, title: `${N('ship')} ${shipNo(m, sh)}` });
       for (const c of sh.cargo) out.push({ at: { e: sh.e }, kind: c === 'fish' ? 'fish' : c, p: sh.p, title: N(c === 'fish' ? 'fishHaul' : c) });
     }
     for (const [h, l] of Object.entries(m.lairs)) {
@@ -827,9 +841,8 @@ export default {
       for (const adv of ADVS) { const k = advCount(m, p, adv); if (k) rows.push({ label: N(ADV_KEY[adv]), value: k }); }
     }
     if (s.pirate != null) rows.push({ label: N('pirate'), value: m.pirateOwner != null ? s.players[m.pirateOwner].name : '-' });
-    const bars = [];
-    for (const [k, nameKey] of MISSIONS) if (sc[k]) s.players.forEach((pl, i) => bars.push({ label: `${N(nameKey)}: ${pl.name}`, value: m.track[k][i], max: 8 }));
-    return [{ title: N('explorers'), rows, bars }];
+    const race = MISSIONS.filter(([k]) => sc[k]).map(([k, nameKey]) => ({ label: N(nameKey), steps: m.track[k].slice(), lead: m.cards[k] }));
+    return [{ title: N('explorers'), rows, race }];
   },
 
   // ---------------------------------------------------------------- bot

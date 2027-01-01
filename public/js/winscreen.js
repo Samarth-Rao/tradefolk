@@ -4,7 +4,7 @@ import { N } from './say.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const signed = (n) => (n > 0 ? '+' : '\u2212') + Math.abs(n);
-const COUNTED = new Set(['settlement', 'city', 'victoryPoint', 'metropolis', 'progressCard', 'prisoner']); // the others are held once, or are a sum
+const COUNTED = new Set(['settlement', 'city', 'victoryPoint', 'metropolis', 'progressCard', 'prisoner', 'harborSettlement', 'delivery']); // the others are held once, or are a sum
 const totalOf = (parts) => parts.reduce((a, x) => a + x.vp, 0);
 
 /** What changed between two lists of parts: [{ k, n, vp }], gains first. */
@@ -15,7 +15,7 @@ export function gained(before, now) {
     if (vp) out.push({ k, n: (b?.n || 0) - (a?.n || 0), vp });
   }
   // A settlement that became a city is one gain, not a gain and a loss.
-  const c = out.find((x) => x.k === 'city' && x.n > 0), s = out.find((x) => x.k === 'settlement' && x.vp < 0);
+  const c = out.find((x) => (x.k === 'city' || x.k === 'harborSettlement') && x.n > 0), s = out.find((x) => x.k === 'settlement' && x.vp < 0);
   if (c && s) { c.vp += s.vp; out.splice(out.indexOf(s), 1); }
   return out.filter((x) => x.vp).sort((x, y) => y.vp - x.vp);
 }
