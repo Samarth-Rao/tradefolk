@@ -961,6 +961,7 @@ function botMove(v, p, h) {
       const gd = bfs(B, [...ge.keys()], 99).dist;
       const cur = gd.get(sh.e);
       if (cur == null) continue;
+      if (v.extraMoves && cur > pts && cur <= pts + 2 && !rch.get(sh.e)?.trib && chk(v, p, { type: 'explorers.extra', ship: sh.id }) === null) return { type: 'explorers.extra', ship: sh.id };
       if (cur === 0) {
         const u = ge.get(sh.e);
         if (u !== sh.bow && B.edges[sh.e].v.includes(u) && chk(v, p, { type: 'explorers.move', ship: sh.id, to: sh.e, bow: u }) === null) return { type: 'explorers.move', ship: sh.id, to: sh.e, bow: u };

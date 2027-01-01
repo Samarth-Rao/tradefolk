@@ -37,6 +37,9 @@
 //        offers: lab only, +1 to +3 ±3 and 9 to 35 more offers a game (comtrade.js).
 //   wgr  Wagons: roads valued by the wagon trips they shorten (wagonsAdj; wgwN weight N/2).
 //   wg   Wagons: SamBot steers its wagon by path cost (see wgMove) instead of the module bot's straight line.
+//   exw  Explorers: 1 wool for 2 more movement when that brings a ship to its goal this turn (mods/explorers.js botMove).
+//   cvote Caravans: SamBot votes by the junctions a camel makes, and bids 1 or 2 cards for a point (mxVote).
+//   fsave Fishing: fish are kept for the free action card (mods/fishing.js bot).
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth
 //        N/10 of a wild card in the win model's production (it counted 2 resources).
 //        knc5 on top of kna+knp: -1.0 ±3.4 (1,000 paired games): dropped.
@@ -65,7 +68,7 @@ export function mxOptions(opts, view, temperature = 0) {
 // +0.2, spices +1.8 (500 each), land ho -4.2 ±4.8. On land ho (1,000 each): exg +3.7 ±3.1, exh +3.8 ±2.3,
 // exs -4.0 ±3.1 (-3.1 ±3.1 when kept to the nearest spots' turn count), so exs stays off.
 // Knights: kna+knp, 2,200 games: 35.0% vs 28.7%, +6.3 ±2.2.
-const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt', 'kca']]];
+const DEFAULTS = [['explorers', ['exg', 'exh', 'exw']], ['caravans', ['cvote']], ['fishing', ['fsave']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt', 'kca']]];
 
 // ---------------------------------------------------------------- explorers
 export function mxPrepare(w, view, on) {
@@ -161,6 +164,7 @@ const STRIP = { exg: ['explorers.buy'], knk: ['knights.recruit', 'knights.activa
 export function mxStrip(view, on) {
   if (!on) return view;
   if (on.has('kcb') && view.mod && view.mod.knights) view = { ...view, buyCommodities: true }; // read by the module bot (mods/knights.js)
+  if (on.has('fsave') && view.mod && view.mod.fishing) view = { ...view, saveFish: true }; // read by the module bot (mods/fishing.js)
   const drop = new Set([...on].flatMap((k) => STRIP[k] || []));
   if (!drop.size) return view;
   const acts = (view.ui && view.ui.actions) || [];
@@ -656,4 +660,38 @@ export function wagonsAdj(w) {
   let L = wgMine.get(w.roads);
   if (L === undefined) { L = wgLoop(w, me); wgMine.set(w.roads, L); }
   return g.r0.map((r0, q) => (q === me ? g.weight * WG_H * (wgRate(w, me, L) - r0) : 0));
+}
+
+// ---------------------------------------------------------------- caravans: the vote (part cvote)
+// The module bot counts the corner a camel leaves as scored: wrong for a new caravan's first camel and for a corner
+// that already is a junction, and it ignores where the camel points (the next camel makes that corner a junction).
+// cvote counts the junctions a camel makes now, half of the next one, and bids a card or two when a point is at stake.
+export function mxVote(view, on, me) {
+  if (!on || !on.has('cvote') || view.phase !== 'caravans.vote') return undefined;
+  const pr = view.ui && view.ui.prompt && view.ui.prompt.actions && view.ui.prompt.actions[0];
+  if (!pr || pr.action.type !== 'caravans.bid') return undefined;
+  const B = view.board, m = view.mod.caravans, camel = new Set((view.pieces || []).filter((x) => x.kind === 'camel').map((x) => x.at.e));
+  const top = Math.max(...view.players.map((x, q) => (q === me ? 0 : x.vp || 0)));
+  const at = (u) => {
+    if (m.junctions[u]) return 0;
+    const b = view.buildings[u];
+    if (b) return b.p === me ? 1 : -0.3 - ((view.players[b.p].vp || 0) === top ? 0.2 : 0);
+    if (!R.distanceOk(view, u) || !B.vertices[u].hexes.some((h) => R.isLandHex(B.hexes[h]))) return 0;
+    const near = new Set(B.vertices[u].edges.map((e) => view.roads[e]).filter((q) => q !== undefined));
+    return near.has(me) ? 0.35 : near.size ? -0.1 : 0;
+  };
+  const lines = (u) => B.vertices[u].edges.filter((e) => camel.has(e)).length;
+  const sc = pr.picks[0].options.map((e) => {
+    const from = m.from[e], front = B.edges[e].v.find((u) => u !== from);
+    let s = lines(from) >= 1 ? at(from) : 0;
+    s += at(front) * (lines(front) >= 1 ? 1 : 0.5);
+    if (view.roads[e] === me) s += 0.15; else if (view.roads[e] !== undefined) s -= 0.05;
+    return [s, e];
+  }).sort((a, b) => b[0] - a[0]);
+  const [best, e] = sc[0], stake = best - sc.reduce((t, x) => t + x[0], 0) / sc.length;
+  const own = view.pending && view.pending.owner === me, hand = view.hand, out = { type: 'caravans.bid', e, wool: 0, grain: 0 };
+  let n = stake >= 0.9 ? 2 : stake >= 0.45 ? 1 : 0;
+  if (own && n) n--; // a tie, or nobody bidding, is mine anyway
+  while (n-- > 0) { const w = (hand.wool || 0) - out.wool, g = (hand.grain || 0) - out.grain; if (w + g <= 0) break; out[w >= g ? 'wool' : 'grain']++; }
+  return out;
 }

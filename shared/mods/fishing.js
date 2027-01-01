@@ -306,6 +306,7 @@ export default {
     const bt = (v.ui.actions || []).find((d) => d.action.type === 'fishing.boot');
     if (bt) return { type: 'fishing.boot', player: bt.picks[0].options.slice().sort((x, y) => v.players[y].vp - v.players[x].vp)[0] };
     if (by('dev')) return { type: 'fishing.use', act: 'dev' };
+    if (v.saveFish && v.deckCount > 0 && v.mod[ID].held.length < MAX_FISH - 1) return null; // SamBot saves for the free card, until its token places run out
     if (by('road')) {
       const be = h.bestEdge(v, p, h.R.legalRoads(v, p), [], null);
       if (be && be.score > 1) return { type: 'fishing.use', act: 'road' };

@@ -8,7 +8,7 @@
 
 import { RES } from '../constants.js';
 import { fork, giveCards, stealOuts, handOf } from './sim.js';
-import { mxCap, mxExMove, mxPillage } from './modown.js';
+import { mxCap, mxExMove, mxPillage, mxVote } from './modown.js';
 import { build } from './sim.js';
 import { modMain } from './mods.js';
 
@@ -93,9 +93,13 @@ function events(ctx, view) {
 const knights = (ctx, view) => mxCap(view, ctx.bot.mx) ?? mxPillage(view, ctx.bot.mx, ctx.w, ctx.value);
 
 // Explorers movement: settler ships go where SamBot's model says (modown.js, lab flag mx).
-const explorers = (ctx, view) => mxExMove({ ...ctx, build, modMain }, view);
+// Otherwise the module bot sails, paying wool for extra movement where that arrives this turn (part exw).
+const explorers = (ctx, view) => mxExMove({ ...ctx, build, modMain }, view)
+  ?? (view.phase === 'explorers.move' && ctx.bot.mx && ctx.bot.mx.has('exw') ? modMain({ ...view, extraMoves: true }, ctx.w.you) || undefined : undefined);
 
-const HANDLERS = { events, knights, explorers };
+const caravans = (ctx, view) => mxVote(view, ctx.bot.mx, ctx.w.you);
+
+const HANDLERS = { events, knights, explorers, caravans };
 
 /** SamBot answers this module phase itself (else the module bot does). */
 export const handlesPrompt = (view) => !!HANDLERS[String(view.phase || '').split('.')[0]];
