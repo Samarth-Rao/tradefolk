@@ -33,7 +33,7 @@ import { hasMods, roadsBlocked, modMain, seafaring, awardsOn } from './mods.js';
 import { diceOdds } from './dice.js';
 import { modPrompt, handlesPrompt } from './modplay.js';
 import { modPrepare, modBuilt, modMoves, modOwnFirst, modStrip, ownModules } from './modsim.js';
-import { mxOptions, mxPrepare, mxMoves, mxStrip, mxOwnFirst, mxRoll, mxRefine } from './modown.js';
+import { mxOptions, mxPrepare, mxMoves, mxStrip, mxOwnFirst, mxRoll, mxRefine, mxDefend } from './modown.js';
 import { VARIANT_MODELS } from './weights-variants.js';
 import { HV_CAL, modelTerms, hiddenVp, estimateHands, winProbs, value, tradeUtility, asSeat, vpOf, PERSONA } from './brain.js';
 import {
@@ -1365,6 +1365,7 @@ function myTurn(bot, w) {
     }
     if (bot.winOffer && bot.trade && !w.paired) { const o = winOffer(bot, w); if (o) return o; } // cards from a player win: ask for them
   }
+  if (bot.mx && bot.mods && bot.modActs) { const d = mxDefend(bot.view, w, bot.mx); if (d) return d; } // knights: never the weakest at the landing (modown.js, part kdf)
   // Each move by its value right after it, the best topK also by the search (fast.js: one kernel load for all).
   const scored = [[now, { act: { type: 'endTurn' } }], ...scoreMoves(bot, w, cands, (m) => m.act.type !== 'playDev',
     (m) => expectOver(bot, m.outs(), (x) => value(bot, x)), (m) => expectOver(bot, m.outs(), (x) => search(bot, x, bot.depth - 1)))];

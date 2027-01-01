@@ -26,6 +26,13 @@
 //        needs calibrating (e.g. fitted on game outcomes) before it can replace the module bot.
 //   kcb  Knights: bank trades for the one or two commodities the next improvement lacks (before, no bot ever
 //        bought any, and winners have about twice the improvements of losers).
+//   kdf  Knights: never the weakest when the barbarians land (see mxDefend): one knight above the weakest
+//        other city owner, recruited at once and woken from barbarian step 3 (kdaN: from step N; kdrN:
+//        recruit from step N; kdp: others' sleeping knights count as awake; kdcN: give up above strength N;
+//        kdt: one card short of it with the ship at step 3 or later (kdtN: step N), a bank trade for that card).
+//        With knb+knk alone, four such bots lost 93% of attacks and 3.9 cities a seat and game.
+//   kbl  Knights: in knb's term every seat tied for weakest loses a city (it shared one loss among them),
+//        and my sleeping knights count by the chance of a turn before the landing.
 //   wgr  Wagons: roads valued by the wagon trips they shorten (wagonsAdj; wgwN weight N/2).
 //   wg   Wagons: SamBot steers its wagon by path cost (see wgMove) instead of the module bot's straight line.
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth
@@ -56,7 +63,7 @@ export function mxOptions(opts, view, temperature = 0) {
 // +0.2, spices +1.8 (500 each), land ho -4.2 ±4.8. On land ho (1,000 each): exg +3.7 ±3.1, exh +3.8 ±2.3,
 // exs -4.0 ±3.1 (-3.1 ±3.1 when kept to the nearest spots' turn count), so exs stays off.
 // Knights: kna+knp, 2,200 games: 35.0% vs 28.7%, +6.3 ±2.2.
-const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb']]];
+const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt']]];
 
 // ---------------------------------------------------------------- explorers
 export function mxPrepare(w, view, on) {
@@ -420,6 +427,7 @@ export function knightsAdj(w) {
   for (const v in w.buildings) { const b = w.buildings[v]; if (b.kind === 'city') { C++; if (!b.metro) city[b.p]++; } }
   const steps = Math.max(1, BARB_STEPS - kb.barb);
   const rounds = (2 * steps) / n; // the ship moves on half the rolls
+  if (kb.low) return knightsAdjLow(kb, n, act, idle, city, C, steps, rounds);
   const lam = steps <= 1 ? 0.3 : 0.7; // idle knights still get activated before the attack, mostly
   const str = act.map((a, i) => a + lam * idle[i]);
   const D = str.reduce((a, b) => a + b, 0);
@@ -430,13 +438,32 @@ export function knightsAdj(w) {
   return str.map((_, i) => om * (pHold * (D > 0 ? ed[i] / zd : 0) - (1 - pHold) * (zl > 0 ? el[i] / zl : 0) * 1.5));
 }
 
+// Part kbl. The rule: when the barbarians win, every seat with a city whose active strength is the lowest
+// loses one, so a seat is safe with one point more than the weakest, and four seats at 0 lose four cities.
+// A sleeping knight of mine is awake at the landing with the chance that I get a turn before it (a ship
+// on half the rolls, four rolls a round) and have the grain.
+const KB_WAKE = [0, 0.05, 0.25, 0.55, 0.75, 0.8, 0.8, 0.8];
+function knightsAdjLow(kb, n, act, idle, city, C, steps, rounds) {
+  const pw = KB_WAKE[Math.min(7, steps)];
+  const str = act.map((a, i) => a + pw * idle[i]);
+  const D = str.reduce((a, b) => a + b, 0);
+  const pHold = 1 / (1 + Math.exp(-(D - C + 0.5)));
+  const ed = str.map((x) => Math.exp(2 * x)), zd = ed.reduce((a, b) => a + b, 0);
+  const lowest = (i, x) => { let p = 1; for (let j = 0; j < n; j++) if (j !== i && city[j] > 0) p *= 1 / (1 + Math.exp(-(6 * (str[j] - x) + 3))); return p; };
+  const om = kb.weight / (1 + rounds);
+  return str.map((_, i) => {
+    const lose = city[i] > 0 ? (idle[i] > 0 ? pw * lowest(i, act[i] + idle[i]) + (1 - pw) * lowest(i, act[i]) : lowest(i, act[i])) : 0;
+    return om * (pHold * (D > 0 ? ed[i] / zd : 0) - (1 - pHold) * lose * 1.5);
+  });
+}
+
 function knPrepare(w, view, on) {
   const m = view.mod && view.mod.knights;
   if (!m) return;
   if (on.has('knb') || on.has('knk')) {
     let weight = 1;
     for (const k of on) if (/^kbw\d+$/.test(k)) weight = Number(k.slice(3));
-    w.kb = { barb: m.barb || 0, weight };
+    w.kb = { barb: m.barb || 0, weight, low: on.has('kbl') };
     w.vpAdj = knightsAdj;
   }
   if (on.has('knk')) w.kk = true;
@@ -467,6 +494,56 @@ function knMoves(w) {
     if (!w.buildings[v] && !vp[v]) out.push({ act: { type: 'knights.recruit', at: v }, outs: () => { const x = put(v, { p: me, kind: 'knight', level: 1, active: false, turnBuilt: w.turn }); pay(x, KN_COST.recruit); return [[x, 1]]; } });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- knights: never the weakest (part kdf)
+// When the barbarians win, every city owner with the lowest active strength loses a city. So one active
+// knight more than the weakest other city owner keeps mine (or enough for the knights to hold, if that is
+// less). The knight is recruited as soon as it is missing and woken once the ship is close; the action is
+// played before SamBot's other moves, like a forced one.
+const kOpt = (on, re, dflt) => { for (const k of on) { const m = re.exec(k); if (m) return Number(m[1]); } return dflt; };
+export function mxDefend(view, w, on) {
+  if (!on || !on.has('kdf')) return null;
+  const m = view.mod && view.mod.knights, me = w.you;
+  if (!m || w.phase !== 'main' || w.current !== me) return null;
+  const n = w.players.length, vp = w.vpieces || {};
+  const act = new Array(n).fill(0), idle = new Array(n).fill(0), city = new Array(n).fill(0);
+  let C = 0;
+  for (const v in vp) { const k = vp[v]; if (k.kind !== 'knight') continue; if (k.active) act[k.p] += k.level; else idle[k.p] += k.level; }
+  for (const v in w.buildings) { const b = w.buildings[v]; if (b.kind === 'city') { C++; if (!b.metro) city[b.p]++; } }
+  if (!city[me]) return null; // nothing to lose
+  const pot = on.has('kdp');
+  let low = Infinity, others = 0;
+  for (let q = 0; q < n; q++) if (q !== me) { others += act[q]; if (city[q]) low = Math.min(low, act[q] + (pot ? idle[q] : 0)); }
+  const target = Math.min(low + 1, C - others); // above the weakest, or enough for all the knights to hold
+  if (act[me] >= target || target > kOpt(on, /^kdc(\d)$/, 3)) return null;
+  const barb = m.barb || 0;
+  const every = ((view.ui && view.ui.actions) || []).filter((d) => d.action), acts = every.filter((d) => d.enabled !== false);
+  const find = (t) => acts.find((d) => d.action.type === t);
+  // Part kdt: one card short of that action with the ship at step kdtN (default 3) or later: a bank trade for it.
+  const kdt = kOpt(on, /^kdt(\d?)$/, -1), hand = w.hand || {}, rates = view.rates || {};
+  const bank = (t) => {
+    const d = kdt >= 0 && barb >= (kdt || 3) && !find(t) ? every.find((x) => x.action.type === t && x.cost) : null;
+    if (!d) return null;
+    const miss = Object.keys(d.cost).filter((r) => (hand[r] || 0) < d.cost[r]);
+    if (miss.length !== 1 || d.cost[miss[0]] - (hand[miss[0]] || 0) !== 1 || !((w.bank[miss[0]] || 0) > 0)) return null;
+    const spare = (r) => (hand[r] || 0) - (d.cost[r] || 0) - (rates[r] || 4);
+    const from = Object.keys(hand).filter((r) => r !== miss[0] && spare(r) >= 0).sort((x, y) => spare(y) - spare(x))[0];
+    return from ? { type: 'bankTrade', give: { [from]: rates[from] || 4 }, get: { [miss[0]]: 1 } } : null;
+  };
+  const opts = (d) => ((d.picks && d.picks[0] && d.picks[0].options) || []).map((o) => (o && typeof o === 'object' ? o.value : o));
+  if (barb >= kOpt(on, /^kda(\d)$/, 3)) {
+    const d = find('knights.activate'), o = d ? opts(d).filter((v) => vp[v]).sort((a, b) => vp[b].level - vp[a].level) : [];
+    if (o.length) return { ...d.action, at: o[0] };
+    const t = bank('knights.activate');
+    if (t) return t;
+  }
+  if (act[me] + idle[me] >= target || barb < kOpt(on, /^kdr(\d)$/, 0)) return null; // enough knights: they wake later
+  const r = find('knights.recruit');
+  if (r) { const o = opts(r), at = o.includes(w.kbSpot) ? w.kbSpot : o[0]; if (at != null) return { ...r.action, at }; }
+  const p = find('knights.promote');
+  if (p) { const o = opts(p).filter((v) => vp[v]).sort((a, b) => (vp[b].active ? 1 : 0) - (vp[a].active ? 1 : 0)); if (o.length) return { ...p.action, at: o[0] }; }
+  return bank('knights.recruit') || bank('knights.promote');
 }
 
 // ---------------------------------------------------------------- wagons: where the wagon goes (part wg)
