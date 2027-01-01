@@ -2,7 +2,7 @@
 // light copy of the view (fork) and never touches the real game. Opponents'
 // hands are estimates (w.est), since a view only shows their card counts.
 
-import { RES, LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, HARBORMASTER_MIN } from '../constants.js';
+import { RES, COMMODITIES, LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, HARBORMASTER_MIN } from '../constants.js';
 import * as R from '../rules.js';
 import { islandsOf } from './features.js';
 
@@ -247,6 +247,7 @@ export function playerTrade(w, a, b, give, get) {
   giveCards(x, b, give, 1);
   giveCards(x, b, get, -1);
   giveCards(x, a, get, 1);
+  if (w.ct) for (const r of COMMODITIES) { const d = (get[r] || 0) - (give[r] || 0); if (d) { x.players[a].handCount += d; x.players[b].handCount = Math.max(0, x.players[b].handCount - d); } } // giveCards counts resources only
   return x;
 }
 

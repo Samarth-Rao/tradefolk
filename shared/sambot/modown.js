@@ -33,6 +33,8 @@
 //        With knb+knk alone, four such bots lost 93% of attacks and 3.9 cities a seat and game.
 //   kbl  Knights: in knb's term every seat tied for weakest loses a city (it shared one loss among them),
 //        and my sleeping knights count by the chance of a turn before the landing.
+//   kca  Knights: answers offers with commodities in them (before, every one was refused); kct, kcx also make such
+//        offers: lab only, +1 to +3 ±3 and 9 to 35 more offers a game (comtrade.js).
 //   wgr  Wagons: roads valued by the wagon trips they shorten (wagonsAdj; wgwN weight N/2).
 //   wg   Wagons: SamBot steers its wagon by path cost (see wgMove) instead of the module bot's straight line.
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth
@@ -63,7 +65,7 @@ export function mxOptions(opts, view, temperature = 0) {
 // +0.2, spices +1.8 (500 each), land ho -4.2 ±4.8. On land ho (1,000 each): exg +3.7 ±3.1, exh +3.8 ±2.3,
 // exs -4.0 ±3.1 (-3.1 ±3.1 when kept to the nearest spots' turn count), so exs stays off.
 // Knights: kna+knp, 2,200 games: 35.0% vs 28.7%, +6.3 ±2.2.
-const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt']]];
+const DEFAULTS = [['explorers', ['exg', 'exh']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt', 'kca']]];
 
 // ---------------------------------------------------------------- explorers
 export function mxPrepare(w, view, on) {

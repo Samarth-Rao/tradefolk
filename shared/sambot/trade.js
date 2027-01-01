@@ -13,7 +13,7 @@
 // evaluateTrade(view, seat, trade): the same judgement with reasons, for
 // showing players (a trade advisor) or debugging the bot.
 
-import { RES } from '../constants.js';
+import { RES, COMMODITIES } from '../constants.js';
 import * as R from '../rules.js';
 import { rollout, rolloutKept, rolloutAgainst } from './forecast.js';
 import { value } from './brain.js';
@@ -27,7 +27,7 @@ export function ensureHas(w, q, cards) {
     const short = cards[r] - (h[r] || 0);
     if (short <= 0) continue;
     for (let k = 0; k < short; k++) {
-      const from = RES.filter((x) => !(cards[x] > 0) && (h[x] || 0) > 0).sort((x, y) => (h[y] || 0) - (h[x] || 0))[0];
+      const from = (COMMODITIES.includes(r) ? COMMODITIES : RES).filter((x) => !(cards[x] > 0) && (h[x] || 0) > 0).sort((x, y) => (h[y] || 0) - (h[x] || 0))[0];
       if (from) h[from]--;
       h[r] = (h[r] || 0) + 1;
     }

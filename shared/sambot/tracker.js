@@ -122,11 +122,51 @@ function add(h, c, sign = 1) {
   for (const r in c) if (RES.includes(r)) h[r] = (h[r] || 0) + sign * c[r];
 }
 /** Commodities: a count per seat (which kind does not matter here), kept only to know how many of a hand's cards are resources. */
-function addCom(mem, q, c, sign = 1) {
+function addCom(mem, q, c, sign = 1, known = true) {
   if (!COM) return;
+  if (known) addKind(mem, q, c, sign);
   let n = 0;
   for (const r in c) if (COMMODITIES.includes(r)) n += c[r];
   if (n) { mem.coms = mem.coms || {}; mem.coms[q] = Math.max(0, (mem.coms[q] || 0) + sign * n); }
+}
+
+/** Knights: each seat's commodities by kind, as the log tells them (comHands), beside the plain count above. */
+function addKind(mem, q, c, sign = 1) {
+  if (!COM) return;
+  const h = ((mem.kinds = mem.kinds || {})[q] = mem.kinds[q] || { paper: 0, cloth: 0, coin: 0 });
+  for (const r in h) if (c[r]) h[r] = Math.max(0, h[r] + sign * c[r]);
+}
+/** n commodities of unknown kind leave seat q (for seat `to`): in the proportions it holds. */
+function dropKinds(mem, q, n, to = null) {
+  const h = mem.kinds && mem.kinds[q], t = h ? h.paper + h.cloth + h.coin : 0;
+  if (!(t > 0)) return;
+  const k = Math.min(1, n / t), c = { paper: h.paper * k, cloth: h.cloth * k, coin: h.coin * k };
+  addKind(mem, q, c, -1);
+  if (to != null) addKind(mem, to, c);
+}
+const KIND_OF = new Map([['science', 'paper'], ['trade', 'cloth'], ['politics', 'coin']].map(([t, c]) => [N(t).toLowerCase(), c]));
+/**
+ * What seat `me` can know of each opponent's paper, cloth and coin (call trackHands first): { seat: { kind: whole cards } }.
+ * Rows meet the counted commodities of each hand, columns what the bank's piles say the opponents hold.
+ */
+export function comHands(view, me) {
+  const mem = games.get(keyOf(view, me)), out = {}, opps = view.players.map((_, q) => q).filter((q) => q !== me);
+  if (!mem || !view.bank || !view.bankMax) return out;
+  const e = {}, col = {};
+  for (const c of COMMODITIES) col[c] = Math.max(0, (view.bankMax[c] || 0) - (view.bank[c] || 0) - ((view.hand && view.hand[c]) || 0));
+  for (const q of opps) { const h = (mem.kinds && mem.kinds[q]) || {}; e[q] = {}; for (const c of COMMODITIES) e[q][c] = (h[c] || 0) + 0.01; }
+  for (let it = 0; it < 20; it++) {
+    for (const q of opps) { const t = COMMODITIES.reduce((n, c) => n + e[q][c], 0), want = (mem.coms && mem.coms[q]) || 0; for (const c of COMMODITIES) e[q][c] *= want / t || 0; }
+    for (const c of COMMODITIES) { const t = opps.reduce((n, q) => n + e[q][c], 0); for (const q of opps) e[q][c] = t > 1e-9 ? (e[q][c] * col[c]) / t : 0; }
+  }
+  for (const q of opps) out[q] = {};
+  for (const c of COMMODITIES) { // whole cards, the bank's total kept
+    let left = Math.round(col[c]);
+    for (const q of opps) { out[q][c] = Math.floor(e[q][c] + 1e-6); left -= out[q][c]; }
+    for (const q of opps.slice().sort((a, b) => (e[b][c] - out[b][c]) - (e[a][c] - out[a][c]))) if (left > 0) { out[q][c]++; left--; }
+  }
+  for (const q of opps) { mem.kinds = mem.kinds || {}; mem.kinds[q] = { ...e[q] }; }
+  return out;
 }
 
 /** A payment proves the player held these cards: move guessed mass onto them, then pay. */
@@ -260,7 +300,7 @@ function apply(mem, view, me, e) {
       add(H(from), card, -1); add(H(to), card);
       return;
     }
-    if ((m = /^improves .+ to level (\d+)$/.exec(rest))) { addCom(mem, q, { paper: Number(m[1]) }, -1); return; } // level N costs N commodities
+    if ((m = /^improves (.+) to level (\d+)$/.exec(rest))) { const k = KIND_OF.get(m[1].toLowerCase()); addCom(mem, q, { paper: Number(m[2]) }, -1, false); if (k) addKind(mem, q, { [k]: Number(m[2]) }, -1); return; } // level N costs N commodities
     if (rest === 'plays Irrigation' || rest === 'plays Mining') { // 2 grain / ore per fields / mountains hex next to their buildings
       const terr = rest === 'plays Irrigation' ? 'fields' : 'mountains', r = terr === 'fields' ? 'grain' : 'stone', hx = new Set();
       for (const k in view.buildings) if (view.buildings[k].p === q) for (const h of view.board.vertices[k].hexes) if (view.board.hexes[h] && view.board.hexes[h].terrain === terr) hx.add(h);
@@ -336,6 +376,7 @@ function apply(mem, view, me, e) {
     const card = takeProportional(H(o), 1 - cn, mixOf(view, o));
     add(H(o), card, -1);
     add(H(q), card);
+    if (cn > 0) dropKinds(mem, o, cn, q);
     if (cn > 0) { mem.coms[o] = Math.max(0, mem.coms[o] - cn); mem.coms[q] = (mem.coms[q] || 0) + cn; }
     return;
   }
@@ -471,7 +512,7 @@ function settleDiscards(mem, view, me, mine) {
   const resN = COM && residual && total(residual) < oppN + 0.5 ? total(residual) : oppN;
   for (const d0 of opp) {
     const d = resN === oppN ? d0 : { q: d0.q, n: (d0.n * resN) / Math.max(1e-9, oppN) };
-    if (d !== d0) addCom(mem, d.q, { paper: d0.n - d.n }, -1);
+    if (d !== d0) { addCom(mem, d.q, { paper: d0.n - d.n }, -1, false); dropKinds(mem, d.q, d0.n - d.n); }
     let lost;
     if (residual && Math.abs(total(residual) - resN) < 0.5) {
       // Split what the bank received among the discarders by what each held.

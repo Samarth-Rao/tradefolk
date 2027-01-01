@@ -8,6 +8,7 @@ import { features, production, vpScale, bestUpgrade, sharedSpots } from './featu
 import { handSize, handOf } from './sim.js';
 import { probsOf, noteCheck } from './fast.js';
 import { gapSum } from './kernel.js';
+import { comTilt } from './comtrade.js';
 
 // ---------------------------------------------------------------- model
 const cache = new Map();
@@ -191,7 +192,8 @@ export function tradeUtility(bot, w, partner, after, persona = bot.persona) {
   const partnerVp = vpOf(w, partner);
   if (partnerVp * vpScale(w) >= persona.refuse_at_vp) return null; // on the 10-point scale
   const before = beforeProbs(bot, w, persona);
-  const aft = winProbs(bot, after, { asIfEnded: false, persona });
+  let aft = winProbs(bot, after, { asIfEnded: false, persona });
+  if (w.ct) aft = comTilt(w, after, partner, aft); // Knights: what commodities in the trade are worth (comtrade.js)
   let u = aft[me] - before[me];
   let othersVp = 0;
   w.players.forEach((_, c) => { if (c !== partner) othersVp = Math.max(othersVp, vpOf(w, c)); });
