@@ -64,7 +64,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   rootEl.classList.add('hx-game');
   const grip = k => `<div class="g-hdl g-hdl-${k}" data-h="${k}" role="separator" aria-orientation="horizontal" tabindex="0" title="${L('Drag to resize, double-click to reset')}" aria-label="${L('Drag to resize, double-click to reset')}"></div>`;
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><button class="rb g-undo" data-a="undo" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${L('Undo')}</span></button><div class="g-dice"></div><div class="g-stat"></div></div></main>
-  <aside class="g-right"><div class="g-exp" role="region" aria-label="${L('Expansions')}" hidden></div>${grip('exp')}<div class="g-tabbody panel" role="region" aria-label="${L('Log')}"></div>${grip('chat')}<section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div>${grip('players')}</aside>
+  <aside class="g-right"><div class="g-exp" role="region" aria-label="${L('Expansions')}" hidden></div>${grip('exp')}<div class="g-tabbody panel" role="region" aria-label="${L('Log')}"></div>${grip('chat')}<section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer><div class="g-over"></div>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
@@ -328,19 +328,22 @@ export function mountGame(rootEl, { send: post, toast }) {
   // Measured again only when the column's content or the window changes.
   // The side column's sections: the bar under the players, under the expansions and above the chat is dragged (or moved with
   // the arrow keys) to give a section more or less room; the log takes what is left. Kept in this browser, as shares of the column.
-  const PANES = { players: () => el.players, exp: () => el.exp, chat: () => el.msgs }, PANE_MIN = 56, LOG_MIN = 64;
+  const PANES = { exp: () => el.exp, chat: () => el.msgs }, PANE_MIN = { exp: 100, chat: 56 }, // the barbarians' track stays in view
+     LOG_MIN = 64;
   let panes = {}; try { panes = JSON.parse(localStorage.getItem('hx_panes')) || {}; } catch { /* as they come */ }
+  const wide = () => getComputedStyle(el.right.querySelector('.g-hdl-chat')).display !== 'none'; // no bars, no sizes (the drawer on phones)
+  // The player cards, the bank and the rolls keep their size; the expansions are never taller than what is in them, and the log takes what is left.
   function sizePanes() {
     const H = el.right.clientHeight;
     for (const k in PANES) {
-      const on = panes[k] > 0 && H > 0, st = PANES[k]().style;
+      const on = panes[k] > 0 && H > 0 && wide(), st = PANES[k]().style;
       PANES[k]().classList.toggle('sized', on);
-      st.height = on ? `${Math.max(PANE_MIN, Math.round(panes[k] * H))}px` : '';
+      st.height = on ? `${Math.max(PANE_MIN[k], Math.round(panes[k] * H))}px` : '';
     }
   }
   function movePane(k, from, by) { // by: pixels down
     const H = el.right.clientHeight, room = Math.max(0, from.log - LOG_MIN); if (!H) return;
-    const px = Math.max(PANE_MIN, Math.min(from.px + room, from.px + (k === 'chat' ? -by : by)));
+    const px = Math.max(PANE_MIN[k], Math.min(from.px + room, k === 'exp' ? el.exp.scrollHeight : H, from.px + (k === 'chat' ? -by : by)));
     panes[k] = px / H; sizePanes(); if (logPinned) el.body.scrollTop = el.body.scrollHeight;
   }
   const paneNow = k => ({ px: PANES[k]().getBoundingClientRect().height, log: el.body.getBoundingClientRect().height });
@@ -581,7 +584,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   }
   function pickPrompt() {
     const cp = curPick(), lab = esc(say(cp.label || cp.key)), cancel = ` <button class="btn" data-a="cancel">${L('Cancel')} (Esc)</button>`;
-    if (['vertex', 'edge', 'hex'].includes(cp.kind)) return `<b>${lab}</b> <span class="dim">(${L('click a highlighted spot')})</span>${cancel}`;
+    if (['vertex', 'edge', 'hex'].includes(cp.kind)) return `<b>${esc(say(pk.d.label))}: ${lab}</b> <span class="dim">(${L('click a highlighted spot')})</span>${cancel}`;
     if (cp.kind === 'player' || cp.kind === 'choice') {
       const opts = cp.options || (cp.kind === 'player' ? V.players.map((_, i) => i).filter(i => i !== me) : []);
       return `<b>${lab}</b> ${opts.map((o, i) => `<button class="btn" data-a="pkopt" data-d="${i}" ${cp.kind === 'player' ? `style="border-left:6px solid ${esc(pcol(oid(o)))}"` : ''}>${esc(cp.kind === 'player' && typeof o !== 'object' ? nm(o) : say(olabel(o)))}</button>`).join('')}${cancel}`;
@@ -732,6 +735,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     Object.assign(shown, tg);
     const INFO = { knight: m.knights ? L('Active {knight+s} defend against the {barbarians}, and can move, push others out or chase the {robber}.') : '', wall: L('Hold 2 more cards before a 7 makes you discard. One per {city}.'), improve: L('Each level draws {progressCard+s} more often. Level 3 adds an ability, level 4 the {metropolis}: +2 {vp}.') }; // one line on what it does, under the name
     const mini = d => [].concat(d.text || []).map(say).join(' ');
+    const picks = g => !!pk && g.list.some(d => d.action.type === pk.d.action.type && d.label === pk.d.label); // its spot is being picked
     const dok = d => d.enabled !== false && (!d.cost || canAfford(hd, d.cost));
     const modList = Object.values(shown).map(g => {
       const m = meta[g.k] || [g.k, say(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
@@ -741,11 +745,11 @@ export function mountGame(rootEl, { send: post, toast }) {
       if (!g.list.length) return tile('desc', '', ic, m[1], { on: false, cost: g.cost, info: INFO[g.k], why: V.phase !== 'window' && !myTurn() ? L('not your turn') : g.cost && !canAfford(hd, g.cost) ? L('missing resources') : L('not now') });
       if (g.list.length === 1) {
         const d = g.list[0];
-        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), cost: d.cost, info: INFO[g.k] || mini(d), why });
+        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), act: picks(g), cost: d.cost, info: INFO[g.k] || mini(d), why });
       }
       const open = popK === g.k;
       const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}${d.text ? `<small>${esc(mini(d))}</small>` : ''}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
-      return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open, info: INFO[g.k], why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
+      return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open || picks(g), info: INFO[g.k], why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
     });
     const nT = modList.length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
     const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.label) + (d.hint ? ': ' + say(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(say(d.label))}</span></button>`; });

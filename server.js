@@ -232,7 +232,7 @@ setInterval(() => {
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room), kept: !!room.kept, ...(!room.game && room.tally ? { tally: room.tally } : {}) };
+  return { id: room.id, release: version(), hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room), kept: !!room.kept, ...(!room.game && room.tally ? { tally: room.tally } : {}) };
 }
 // What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
 function frame(room) {

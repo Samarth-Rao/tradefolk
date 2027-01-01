@@ -462,6 +462,16 @@ function stir() {
 document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; if (!document.hidden) stir(); });
 for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, stir, { passive: true });
 
+// A page left open over an update runs old code: it loads itself again, once for each version. The game is on the server, so nothing is lost.
+const MY_RELEASE = /\/v\/([\w-]{12})\//.exec(import.meta.url)?.[1];
+function outdated(now) {
+  if (!MY_RELEASE || !now || now === MY_RELEASE) return false;
+  const at = document.activeElement;
+  if (at?.matches?.('input,textarea') && at.value) return false; // in the middle of a message: with the next news
+  try { if (sessionStorage.getItem('hx_release') === now) return false; sessionStorage.setItem('hx_release', now); } catch { return false; }
+  location.reload(); return true;
+}
+
 function connect(id, token) {
   const c = { newsAt: Date.now(), resting: false, id, token, es: null, poll: null, retry: null, dead: false, polling: false, frames: 0 };
   conn = c;
@@ -475,6 +485,7 @@ function connect(id, token) {
       c.newsAt = Date.now();
       let p;
       try { p = JSON.parse(e.data); } catch { return; /* ignore malformed frame */ }
+      if (outdated(p.room.release)) return;
       if (p.room.chat) c.chat = p.room.chat; else p.room.chat = c.chat || [];
       apply(c, p); // an error in drawing shows in the console
     });

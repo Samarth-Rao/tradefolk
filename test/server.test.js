@@ -189,6 +189,7 @@ try {
     assert.equal((await act(r, { type: 'lobby.reset', stop: true }))[0], 200);
     const back = await state(r); assert.deepEqual([back.room.started, back.room.seats.map((x) => !!x.isBot)], [false, [false, true, true]]);
     assert.equal((await act(r, { type: 'lobby.start' }))[0], 200, 'and a new one starts');
+    assert.match(back.room.release, /^[\w-]{12}$/, 'pages can tell that they are old');
     ok('the host can end a running game and keep the room');
     // Reading how the expansions work: the time to place waits, and not for ever.
     const q = await post('/api/rooms', { name: 'Reader' }).then((x) => x[1]); await act(q, { type: 'lobby.addBot' });
