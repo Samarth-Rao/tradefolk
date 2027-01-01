@@ -326,12 +326,12 @@ function help(ctx) {
         { g: 'ui:crate', name: 'Cargo', text: [`The hold fits ${hold} small things or 1 large one.`, '{A:settler} or {fishHaul} is large. {A:crew} or {spice} is small.'] },
         { g: 'ui:crate', name: 'Load and unload', text: 'Do it when the {ship} points at your {harborSettlement}. It costs no steps.' },
       ] },
-    { title: 'People', g: G.settler, intro: '{settler+s} and {crew+s} wait at your {harborSettlement+s} until {a:ship} takes them.',
+    { title: 'People', under: true, g: G.settler, intro: '{settler+s} and {crew+s} wait at your {harborSettlement+s} until {a:ship} takes them.',
       items: [
         { g: G.settler, name: '{settler+s}', tag: setMax + ' each', cost: ctx.costs && ctx.costs.settlement || { brick: 1, wood: 1, grain: 1, wool: 1 }, text: 'Ship one to new land. It becomes a free {settlement} where the {ship} points.' },
         { g: G.crew, name: '{crew+s}', tag: crewMax + ' each', cost: COST.crew, text: ['{crew+s} capture {pirateLair+s} and settle {spiceVillage+s}.', 'They stay where they are placed.'] },
       ] },
-    { title: '{harborSettlement+s}', g: 'piece:settlement',
+    { title: '{harborSettlement+s}', under: true, g: 'piece:settlement',
       intro: 'Upgrade a coastal {settlement}. You can own up to ' + upg + '.',
       items: [
         { g: 'piece:settlement', name: '{harborSettlement}', tag: kinds.harbor.vp + ' {vp}', cost: COST.harbor, text: ['Makes ' + kinds.harbor.prod + ' resource per roll, like {a:settlement}.', 'Ships load and unload here.'] },
@@ -343,7 +343,7 @@ function help(ctx) {
         { g: 'res:grain', name: 'Land found', tag: '1 resource', text: 'You get 1 resource of that land.' },
         { g: 'tile:sea', name: '{sea}, {fishingGround}, {gold}, {spiceVillage}', tag: '2 {goldCoin}', text: 'Any hex that is not land pays 2 {goldCoin}.' },
       ] },
-    { title: '{goldCoin}', g: G.coin, intro: '{goldCoin} is a second currency. You can trade it with players.',
+    { title: '{goldCoin}', under: true, g: G.coin, intro: '{goldCoin} is a second currency. You can trade it with players.',
       items: [
         { g: G.coin, name: 'Earn', text: ['1 {goldCoin} when a roll (not a 7) gives you nothing.', '2 {goldCoin} for each new {sea}, {fishingGround}, {pirateLair} or {spiceVillage} hex.', '2 {goldCoin} from {a:gold} per {settlement} on its number.', '2 {goldCoin} for each {pirateLair} you help capture.', 'Everyone starts with 2 {goldCoin}.'] },
         { g: 'res:wool', name: 'Buy', tag: '2 for 1', text: `Pay ${askGold} {goldCoin} for any resource, up to ${cap} times a turn.` },
@@ -355,7 +355,7 @@ function help(ctx) {
         { g: G.coin, name: 'Tribute', tag: '1 {goldCoin}', text: 'Sail through its hex and pay 1 {goldCoin} per {ship}. Its owner pays nothing.' },
         { g: 'die:red:6', name: 'Chase away', tag: '6', text: '{a:ship} next to it that has not moved rolls a die. On a 6 you remove it and place your own.' },
       ] },
-    { title: '{scLairs}', g: G.lair, intro: 'Mission: {lairsMission}. Win at ' + SCEN.lairs.vp + ' {vp}.',
+    { title: '{scLairs}', under: true, g: G.lair, intro: 'Mission: {lairsMission}. Win at ' + SCEN.lairs.vp + ' {vp}.',
       items: [
         { g: G.lair, name: '{pirateLair}', text: 'A hidden {gold} that holds pirates. No building next to it until it is captured.' },
         { g: G.crew, name: '{capture}', tag: lairCrews + ' {crew+s}', text: 'Place {crew+s} from {a:ship} pointing at the lair. Players can share it. {crew+s} left over stay and can sail home later.' },

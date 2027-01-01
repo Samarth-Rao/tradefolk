@@ -170,7 +170,7 @@ export default {
           { g: 'tile:quarry', name: '{quarry}', text: [t('Gives {marble} and {sand}.'), t('Takes {tools}.')] },
           { g: 'tile:glassworks', name: '{glassworks}', text: [t('Gives {glass} and {tools}.'), t('Takes {sand}.')] },
         ] },
-        { title: 'Goods', g: 'gi:tools', intro: t('Reach a trade hex with an empty {wagon} to load a good from its stack. Carry it to the hex that takes it.'), items: [
+        { title: 'Goods', under: true, g: 'gi:tools', intro: t('Reach a trade hex with an empty {wagon} to load a good from its stack. Carry it to the hex that takes it.'), items: [
           { g: 'gi:tools', name: '{tools}', text: t('From {castle} or {glassworks}. Deliver to {quarry}.') },
           { g: 'ui:crate', name: '{sand}', text: t('From {castle} or {quarry}. Deliver to {glassworks}.') },
           { g: 'gi:marble', name: '{marble}', text: t('From {quarry}. Deliver to {castle}.') },
@@ -186,7 +186,7 @@ export default {
           { g: 'res:grain', name: 'Extra moves', tag: `+${EXTRA_MP} MP`, text: 'Pay 1 {grain} once per turn, before you move.' },
           { g: 'card:action', name: '{swiftJourney}', text: t('Move your {wagon} a second time this turn.') },
         ] },
-        { title: '{baggage}', g: 'gi:tools', intro: t(`Your {baggage} starts at card 1. Upgrade one card at a time. Card ${MAX_LEVEL} gives +1 {vp}.`), items: [0, 1, 2, 3, 4].map((i) => ({
+        { title: '{baggage}', under: true, g: 'gi:tools', intro: t(`Your {baggage} starts at card 1. Upgrade one card at a time. Card ${MAX_LEVEL} gives +1 {vp}.`), items: [0, 1, 2, 3, 4].map((i) => ({
           g: 'mod:wagon', name: `Card ${i + 1}`, tag: i === MAX_LEVEL - 1 ? t('+1 {vp}') : undefined, cost: i === 0 ? undefined : UPGRADE[i - 1], text: t(lv(i)),
         })) },
         { title: '{barbarian+s}', g: 'gi:barbarian', intro: t('{barbarian+s} sit on paths and add to the cost of crossing them.'), items: [

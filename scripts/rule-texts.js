@@ -29,7 +29,7 @@ export function pageTexts(V) {
       const at = `rules, ${tab}, page "${t(p.title || '')}"`;
       add(`${at}: heading`, p.title); add(`${at}: introduction or note`, p.intro, p.note);
       for (const c of p.changes || []) { const [what, ...v] = c.slice(1); add(`${at}, list of changes: what changes`, what); add(`${at}, list of changes: before or now, for "${t(String(what))}"`, v); }
-      for (const c of p.columns || []) { add(`${at}: what the cards of the path "${t(c.name)}" are for`, c.name, c.text); for (const r of c.rows) add(`${at}, path "${t(c.name)}", level ${r.n}`, r.name, r.text); }
+      for (const c of p.columns || []) { add(`${at}: what the cards of the path "${t(c.name)}" are for`, c.name, c.text); for (const r of c.rows) add(`${at}, "${t(c.name)}"${r.n ? `, level ${r.n}` : ''}`, r.name, r.tag, r.text); }
       for (const i of p.items || []) { add(`${at}: name of a rule about: ${t(String(i.text || '')).slice(0, 90)}`, i.name); add(`${at}: small tag at "${t(String(i.name))}"`, i.tag); add(`${at}, rule "${t(String(i.name))}"`, i.text); }
       if (p.table) { add(`${at}: heading of a table`, p.table.title); if (!p.table.byCount) add(`${at}, table: column heading`, p.table.head); for (const r of p.table.rows) { add(`${at}, table "${t(p.table.title || '')}": row label`, r.label); add(`${at}, table: value for "${t(String(r.label))}"`, r.v); } }
     }

@@ -684,12 +684,12 @@ const progSummary = (s, ctx, p) => {
 
 // ------------------------------------------------------------------ rulebook pages (docs/MODULES.md)
 const PATHS = 'Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.';
+const DECK_FOR = { science: 'Cards for building and harvests.', trade: 'Cards for trading and taking from others.', politics: 'Cards for {knight+s} and hindering others.' };
 const TRACK_COLOR = { science: '#4f9a4a', trade: '#d9a82b', politics: '#3f6fb5' };
 const TRACK_G = { science: 'ui:science', trade: 'ui:tradeTrack', politics: 'ui:politics' };
 function helpPages(ctx) {
   const n = ctx.n, col = n <= 4 ? 0 : n <= 6 ? 1 : 2;
   const deckSize = (c) => sum(Object.values(CARDS[c]));
-  const cardItems = (c) => Object.entries(CARDS[c]).map(([id, k]) => ({ g: `card:${c}`, color: TRACK_COLOR[c], name: `{${NAME_KEY[id] || id}}`, tag: `${k} in deck`, text: CARD_TEXT[id] }));
   return [
     { title: 'What changes', g: 'ui:info', changes: [
       ['ui:crown', '{vp} to win', '10', '13'],
@@ -701,7 +701,7 @@ function helpPages(ctx) {
       ['die:red:4', 'Dice', '2 dice', '2 dice + the event die'],
       ['piece:city', '{city} on {forest}, {pasture}, {mountains}', '2 resources', '1 resource + 1 {commodity}'],
     ], note: 'Everything else in the base game stays the same, including {longestRoad}, trading and building costs.' },
-    { title: 'Points', g: 'ui:crown', intro: 'First to 13 {vp} wins, counted on your own turn.', items: [
+    { title: 'Points', under: true, g: 'ui:crown', intro: 'First to 13 {vp} wins, counted on your own turn.', items: [
       { g: 'piece:settlement', name: '{settlement}', tag: '1 {vp}', text: 'Same as the base game.' },
       { g: 'piece:city', name: '{city}', tag: '2 {vp}', text: 'Same as the base game.' },
       { g: 'mod:metropolis', name: '{metropolis}', tag: '+2 {vp}', text: 'Sits on one of your {city+s}, so that {city} is worth 4 in total.' },
@@ -718,11 +718,6 @@ function helpPages(ctx) {
       { g: ['tile:fields', 'tile:hills'], name: '{fields} and {hills}', text: '{A:city} still gives 2 {grain} or 2 {brick}.' },
       { g: 'card:back', name: 'In your hand', text: '{commodity+s} count toward the discard limit, can be stolen, and trade like resources: 4:1 with the {bank}, 3:1 at a 3:1 {harbor}. A 2:1 {harbor} only takes its own resource.' },
     ] },
-    { title: 'Event die', g: 'ev:science', intro: 'Rolled with the two dice every turn, before anyone collects.', items: [
-      { g: 'ev:ship', name: '{barbarians} {ship}', tag: '3 faces', text: `The {ship} moves 1 step. When it reaches step ${BARB_STEPS} the {barbarians} attack (see next page).` },
-      { g: ['ev:science', 'ev:trade', 'ev:politics'], name: '{city} gate', tag: '3 faces', text: 'One face per color. Every player with improvements in that color may draw {a:progressCard} of that color.' },
-      { g: ['die:red:2', 'ev:science'], name: 'Who draws', text: 'You draw if the red die is at most your level in that color plus 1. Level 1 draws on red 1-2, level 2 on 1-3, up to level 5 on any red die.' },
-    ] },
     { title: '{barbarians}', g: 'ui:barbarian', items: [
       { g: 'ui:barbarian', name: 'Attack', text: `When the {ship} reaches step ${BARB_STEPS} it attacks, then goes back to the start.` },
       { g: 'piece:city', name: 'Their strength', text: 'The number of {city+s} on the board, every player counted, {metropolis+s} included.' },
@@ -732,6 +727,11 @@ function helpPages(ctx) {
       { g: 'mod:knight:1', name: 'After every attack', text: 'Every {knight} becomes inactive.' },
       { g: 'piece:robber', name: 'First attack', text: 'From now on the {robber} moves on a 7 as normal.' },
     ] },
+    { title: 'Event die', under: true, g: 'ev:science', intro: 'Rolled with the two dice every turn, before anyone collects.', items: [
+      { g: 'ev:ship', name: '{barbarians} {ship}', tag: '3 faces', text: `The {ship} moves 1 step. When it reaches step ${BARB_STEPS} the {barbarians} attack.` },
+      { g: ['ev:science', 'ev:trade', 'ev:politics'], name: '{city} gate', tag: '3 faces', text: 'One face per color. Every player with improvements in that color may draw {a:progressCard} of that color.' },
+      { g: ['die:red:2', 'ev:science'], name: 'Who draws', text: 'You draw if the red die is at most your level in that color plus 1. Level 1 draws on red 1-2, level 2 on 1-3, up to level 5 on any red die.' },
+    ] },
     { title: '{knight+s}', g: 'mod:knight:1', intro: 'Each player has 2 of each level. {A:knight} sits on an empty corner joined to your {road}.', items: [
       { g: 'mod:knight:1', name: 'Recruit {a:basicKnight}', cost: COST.recruit, tag: 'strength 1', text: 'Placed inactive on an empty corner your {road} touches. The spacing rule does not apply.' },
       { g: 'mod:knight:2', name: 'Promote to {strongKnight}', cost: COST.promote, tag: 'strength 2', text: 'Once per {knight} per turn. Keeps its active or inactive state.' },
@@ -740,32 +740,31 @@ function helpPages(ctx) {
       { g: 'road', name: 'Blocking', text: '{A:knight} blocks other players\' {road+s} the same way {a:settlement} does, and can break their {longestRoad}.' },
       { g: 'gi:tools', name: 'When', text: 'Recruit, promote and activate during your Action phase.' },
     ] },
-    { title: '{knight} actions', g: 'mod:knight:2', intro: 'On your own turn, each active {knight} may do one of these. It becomes inactive afterward.', items: [
+    { title: '{knight} actions', under: true, g: 'mod:knight:2', intro: 'On your own turn, each active {knight} may do one of these. It becomes inactive afterward.', items: [
       { g: 'mod:knight:1', name: 'Move', text: 'Along your {road+s} to any empty corner they reach.' },
       { g: ['mod:knight:2', 'mod:knight:1'], name: 'Displace', text: 'Move onto a corner your {road+s} reach that holds a weaker {knight} of another player. That {knight} moves along its owner\'s {road+s} to an empty corner, or is removed if there is none.' },
       { g: ['mod:knight:1', 'piece:robber'], name: 'Chase the {robber}', text: '{A:knight} next to the {robber} tile moves the {robber} and steals as on a 7. Not before the first {barbarians} attack.' },
     ] },
-    { title: '{wall+s}', g: 'mod:wall', items: [
+    { title: '{wall+s}', under: true, g: 'mod:wall', items: [
       { g: 'mod:wall', name: '{wall}', cost: COST.wall, tag: `max ${WALL_MAX}`, text: [`On one of your {city+s}, one per {city}, at most ${WALL_MAX}.`, 'Each raises your discard limit by 2: with 3 you only discard when holding more than 13.', 'Lost if its {city} is pillaged by the {barbarians}.'] },
     ] },
     { title: 'Improvements', g: 'ui:improve', intro: PATHS,
-      columns: TRACKS.map((tr) => ({ name: `{${tr}}`, g: TRACK_G[tr], color: TRACK_COLOR[tr], text: { science: 'Cards for building and harvests.', trade: 'Cards for trading and taking from others.', politics: 'Cards for {knight+s} and hindering others.' }[tr],
+      columns: TRACKS.map((tr) => ({ name: `{${tr}}`, g: TRACK_G[tr], color: TRACK_COLOR[tr], text: DECK_FOR[tr],
         rows: [1, 2, 3, 4, 5].map((l) => ({ n: l, cost: { [TRACK_COM[tr]]: l }, draws: Math.min(6, l + 1), ...(l === 3 ? { name: `{${TRACK_LEVEL3[tr]}}`, text: LEVEL3[tr] } : l === 4 ? { name: '{metropolis}', text: 'The first to get here builds the {metropolis}: +2 {vp}.' } : l === 5 ? { name: 'Safe {metropolis}', text: 'Takes the {metropolis} from a player at level 4. Yours is then safe.' } : {}) })) })), items: [
       { g: 'card:science', color: TRACK_COLOR.science, name: '{crane}', text: '{A:science} card that makes one improvement cost 1 {commodity} less.' },
     ] },
-    { title: '{metropolis}', g: 'mod:metropolis', items: [
+    { title: '{metropolis}', under: true, g: 'mod:metropolis', items: [
       { g: 'mod:metropolis', name: 'Founding', text: 'The first player to reach level 4 in a track places that track\'s {metropolis} on one of their {city+s}. One {metropolis} per track, so 3 in total.' },
       { g: 'mod:metropolis', name: 'Taking one', text: 'Reaching level 5 takes the {metropolis} from a player who is only at level 4. At level 5 yours is safe.' },
       { g: 'piece:city', name: 'Rules', text: 'Worth +2 {vp}. Cannot be pillaged by the {barbarians}. Each {city} holds at most one. Levels 4 and 5 need {a:city} without one.' },
     ] },
     { title: '{progressCard+s}', g: 'card:trade', intro: `${deckSize('science') + deckSize('trade') + deckSize('politics')} cards in 3 decks. You cannot buy them.`, items: [
-      { g: ['card:science', 'card:trade', 'card:politics'], name: 'Drawing', text: 'Only through the event die (page "Event die") or a tied {defender}.' },
+      { g: ['card:science', 'card:trade', 'card:politics'], name: 'Drawing', text: 'Only through the event die or a tied {defender}.' },
       { g: 'card:back', name: `Hand limit: ${HAND_CAP}`, text: `Hold at most ${HAND_CAP}. If you go over, discard down at once. {printer} and {constitution} are played at once and never count.` },
       { g: 'card:action', name: 'Playing', text: 'Any number per turn, on your own turn after the roll. {alchemist} is the only one played before the roll. Cards are not traded.' },
     ] },
-    { title: `{science} cards (${deckSize('science')})`, g: 'card:science', color: TRACK_COLOR.science, brief: false, items: cardItems('science') },
-    { title: `{trade} cards (${deckSize('trade')})`, g: 'card:trade', color: TRACK_COLOR.trade, brief: false, items: cardItems('trade') },
-    { title: `{politics} cards (${deckSize('politics')})`, g: 'card:politics', color: TRACK_COLOR.politics, brief: false, items: cardItems('politics') },
+    { title: 'The three decks', g: 'card:science', under: true, brief: false, columns: TRACKS.map((c) => ({ name: `{${c}}`, g: TRACK_G[c], color: TRACK_COLOR[c], text: DECK_FOR[c],
+      rows: Object.entries(CARDS[c]).map(([id, k]) => ({ name: `{${NAME_KEY[id] || id}}`, tag: `${k} in deck`, text: CARD_TEXT[id] })) })) },
     { title: 'More players', g: 'ui:robot', table: { byCount: true, title: 'Supply', rows: [
       ...COMMODITIES.map((c) => ({ g: `res:${c}`, label: `{${c}} in the {bank}`, v: ['12', '18', '24'] })),
       { g: 'card:trade', label: '{progressCard+s}', v: ['54', '54', '54'] },

@@ -30,8 +30,8 @@ export function renderPage(pg, ctx) {
       pg.changes.map(([g, label, from, to]) => `<tr><td class="hp-lab">${glyph(g, 30)}<b>${T(label)}</b></td><td class="hp-from">${T(from)}</td><td class="hp-arr">\u2192</td><td class="hp-to">${T(to)}</td></tr>`).join('') + '</tbody></table>';
   }
   if (pg.columns) {
-    h += '<div class="hp-cols">' + pg.columns.map((c) => `<section class="hp-col"${tint(c)}><h4>${glyph(c.g, 26)}<span>${T(c.name)}</span></h4><p class="hp-sub">${T(c.text)}</p>` +
-      c.rows.map((r) => `<div class="hp-lv"><b class="hp-n">${r.n}</b><div><div class="hp-pay">${costCards(r.cost)}</div>` +
+    h += '<div class="hp-cols">' + pg.columns.map((c) => `<section class="hp-col${c.rows[0]?.n ? '' : ' free'}"${tint(c)}><h4>${glyph(c.g, 26)}<span>${T(c.name)}</span></h4><p class="hp-sub">${T(c.text)}</p>` +
+      c.rows.map((r) => !r.n ? `<div class="hp-lv"><div><div class="hp-nm"><b>${T(r.name)}</b><span class="hp-tag">${T(r.tag)}</span></div><p>${T(r.text)}</p></div></div>` : `<div class="hp-lv"><b class="hp-n">${r.n}</b><div><div class="hp-pay">${costCards(r.cost)}</div>` +
         `<div class="hp-dr">${T('Draws on')} <span role="img" aria-label="1-${r.draws}">${Array.from({ length: r.draws }, (_, i) => `<i>${i + 1}</i>`).join('')}</span></div>${r.name ? `<p><b>${T(r.name)}.</b> ${T(r.text)}</p>` : ''}</div></div>`).join('') + '</section>').join('') + '</div>';
   }
   if (pg.items && pg.items.length) {
@@ -67,6 +67,11 @@ function basePages(V) {
         { g: 'card:action', name: '{victoryPoint}', tag: '1 {vp}', text: '{A:devCard}. Kept hidden; it shows when it wins you the game.' },
       ] : []),
     ] });
+  pages.push({ title: 'Awards', under: true, g: 'ui:trophy', items: [
+    { g: 'ui:longestRoad', name: '{longestRoad}', tag: '2 {vp}', text: [`First to an unbroken {road} chain of ${LONGEST_ROAD_MIN}${m.seafarers ? ' ({ship+s} count too)' : ''}. Someone must make a longer one to take it.`, '{A:settlement} or {city} of another player on your chain breaks it.'] },
+    ...(dev ? [{ g: 'gi:swords', name: '{largestArmy}', tag: '2 {vp}', text: `First to play ${LARGEST_ARMY_MIN} {soldier+s}. Someone must play more to take it.` }] : []),
+    ...(V.config.variants?.harbormaster ? [{ g: 'ui:anchor', name: VARIANTS.harbormaster.label, tag: '2 {vp}', text: `Most {harbor} points, at least ${HARBORMASTER_MIN}: 1 per {settlement} on {a:harbor}, 2 per {city}.` }] : []),
+  ] });
   pages.push({ title: 'Setup', g: 'piece:settlement', items: [
     { g: ['piece:settlement', 'road'], name: 'Round 1', text: 'In seat order, each player places {a:settlement} and {a:road} touching it.' },
     { g: ['piece:settlement', 'road'], name: 'Round 2', text: 'In reverse order, each player places a second {settlement} and {road}. The last to place starts the game.' },
@@ -87,7 +92,7 @@ function basePages(V) {
     { g: ['piece:settlement', 'piece:city'], name: 'Collecting', text: 'Each {settlement} next to a rolled tile takes 1 card; each {city} takes 2.' },
     { g: 'ui:bank', name: 'Short {bank}', text: 'If the {bank} cannot pay everyone owed a resource, nobody gets that resource. If only one player is owed it, they take what is left.' },
   ] });
-  pages.push({ title: 'Rolling a 7', g: 'piece:robber', items: [
+  pages.push({ title: 'Rolling a 7', under: true, g: 'piece:robber', items: [
     { g: 'card:back', name: 'Discard', text: `Everyone holding more than ${DISCARD_OVER} cards discards half, rounded down.` },
     { g: 'piece:robber', name: 'Move the {robber}', text: 'The roller moves the {robber} to a different land tile. That tile pays nothing while the {robber} sits on it.' },
     { g: 'card:back', name: 'Steal', text: 'Take 1 random card from a player with {a:settlement} or {city} on that tile.' },
@@ -107,11 +112,6 @@ function basePages(V) {
     { g: 'ui:bank', name: '{bank}', text: '4 of one resource for 1 of any other.' },
     { g: 'harbor:any:3', name: '3:1 {harbor}', text: 'With {a:settlement} or {city} on one of its two corners: 3 of one resource for 1 of any other.' },
     { g: 'harbor:wool:2', name: '2:1 {harbor}', text: 'Same, but 2 of the resource shown for 1 of any other.' },
-  ] });
-  pages.push({ title: 'Awards', g: 'ui:trophy', items: [
-    { g: 'ui:longestRoad', name: '{longestRoad}', tag: '2 {vp}', text: [`First to an unbroken {road} chain of ${LONGEST_ROAD_MIN}${m.seafarers ? ' ({ship+s} count too)' : ''}. Someone must make a longer one to take it.`, '{A:settlement} or {city} of another player on your chain breaks it.'] },
-    ...(dev ? [{ g: 'gi:swords', name: '{largestArmy}', tag: '2 {vp}', text: `First to play ${LARGEST_ARMY_MIN} {soldier+s}. Someone must play more to take it.` }] : []),
-    ...(V.config.variants?.harbormaster ? [{ g: 'ui:anchor', name: VARIANTS.harbormaster.label, tag: '2 {vp}', text: `Most {harbor} points, at least ${HARBORMASTER_MIN}: 1 per {settlement} on {a:harbor}, 2 per {city}.` }] : []),
   ] });
   return pages;
 }
@@ -208,6 +208,9 @@ export function rulebookTabs(V) {
   return tabs;
 }
 
+/** The pages of a tab as entries of its list: a page marked `under` belongs to the entry before it. */
+export const entries = (pages) => pages.reduce((out, p) => { if (p.under && out.length) out.at(-1).push(p); else out.push([p]); return out; }, []);
+
 /** The pages shown before a game with expansions, grouped into slides: short pages that follow each other share one. Card lists and supply tables stay in the book. */
 export function introSlides(V, known = []) {
   const size = (p) => (p.items?.length || 0) + (p.changes?.length || 0) + (p.columns ? 8 : 0), out = [];
@@ -256,6 +259,7 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-tab th.hi,.hp-tab td.hi{background:#fff3cf;font-weight:bold}
 .hp-tab th small{display:block;font-weight:normal;color:#8f4e0e}
 .hp-tx{min-width:0;overflow-wrap:break-word;hyphens:auto}
+.hp-cols:has(.free){grid-template-rows:none}.hp-col.free{grid-row:auto;display:block}.free .hp-nm{justify-content:space-between;gap:2px 6px}.free .hp-tag{font-size:.7rem}
 @media(max-width:760px){.hp-cols{grid-template-columns:1fr;grid-template-rows:none;gap:10px}.hp-col{grid-row:auto;grid-template-rows:none}}
 @media(max-width:640px){.hp-chg tr,.hp-tab tr{display:flex;flex-wrap:wrap;border-top:1px solid #dccaa0}.hp-chg thead tr,.hp-tab thead tr{border-top:0;background:#e8dfc4}
 .hp-chg td,.hp-tab td,.hp-chg th,.hp-tab th{flex:1 1 0;min-width:0;border-top:0;overflow-wrap:break-word;hyphens:auto}

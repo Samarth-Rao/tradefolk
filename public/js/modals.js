@@ -4,7 +4,7 @@ import { L } from './i18n.js';
 import { N as TN, say, rule } from './say.js';
 import { VARIANTS } from '/shared/constants.js';
 import { MODULE_LIST } from '/shared/mods/index.js';
-import { rulebookTabs, introSlides, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
+import { rulebookTabs, entries, introSlides, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
 import { glyph } from './glyph.js';
 import { uiIcon } from './icons.js';
 
@@ -22,6 +22,7 @@ const CSS = `
 .mdl-body{display:flex;flex:1;min-height:0}
 .mdl-nav{width:210px;flex:none;background:#e8dfc4;border-right:1px solid #b9a578;overflow-y:auto;padding:8px 0}
 .mdl-nav button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;font:inherit;background:none;border:0;padding:8px 14px;cursor:pointer;color:#2e2820}
+.mdl-nav button>:first-child{flex:none;width:28px;height:28px;display:grid;place-items:center}.mdl-nav button>:first-child svg{max-width:28px;max-height:28px}.mdl-main h3:not(:first-child){margin-top:24px}
 .mdl-nav button.on{background:#f6f1e2;font-weight:bold;box-shadow:inset 3px 0 #8f4e0e}
 .mdl-nav button[style]{box-shadow:inset 6px 0 var(--c)}.mdl-nav button.on[style]{box-shadow:inset 6px 0 var(--c),inset 0 0 0 1px var(--c)}
 .mdl-main{flex:1;overflow-y:auto;padding:16px 22px}
@@ -58,11 +59,10 @@ export function openRules(V, startTab) {
     if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
   };
   const draw = () => {
-    const [, , pages, ctx] = all.find((x) => x[0] === tab);
+    const [, , list, ctx] = all.find((x) => x[0] === tab), pages = entries(list);
     if (sec >= pages.length) sec = 0;
-    const pg = pages[sec] || {};
     back.innerHTML = `<div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-h" tabindex="-1"><div class="mdl-top"><div class="mdl-tabs">${all.map(([id, l]) => `<button class="mdl-tab${id === tab ? ' on' : ''}" data-tab="${esc(id)}">${esc(rule(l))}</button>`).join('')}</div><button class="mdl-x" aria-label="${L('Close')}" title="${L('Close')}">${ic('close', 22) || '&times;'}</button></div>
-    <div class="mdl-body"><nav class="mdl-nav">${pages.map((p, k) => `<button data-sec="${k}" class="${k === sec ? 'on' : ''}"${p.color ? ` style="--c:${esc(p.color)}"` : ''}>${glyph(p.g, 22)}<span>${esc(rule(p.title))}</span></button>`).join('')}</nav><div class="mdl-main"><h3 id="mdl-h">${glyph(pg.g, 30)} ${esc(rule(pg.title || ''))}</h3>${renderPage(pg, ctx)}<p class="mdl-credit">${L('Some symbols:')} game-icons.net (Lorc, Delapouite, Sbed, Faithtoken), CC BY 3.0.</p></div></div></div>`;
+    <div class="mdl-body"><nav class="mdl-nav">${pages.map(([p], k) => `<button data-sec="${k}" class="${k === sec ? 'on' : ''}"${p.color ? ` style="--c:${esc(p.color)}"` : ''}>${glyph(p.g, 22)}<span>${esc(rule(p.title))}</span></button>`).join('')}</nav><div class="mdl-main">${(pages[sec] || []).map((p, k) => `<h3${k ? '' : ' id="mdl-h"'}>${glyph(p.g, 30)} ${esc(rule(p.title || ''))}</h3>${renderPage(p, ctx)}`).join('')}<p class="mdl-credit">${L('Some symbols:')} game-icons.net (Lorc, Delapouite, Sbed, Faithtoken), CC BY 3.0.</p></div></div></div>`;
   };
   // Keep the open tab in view in the tab strip (it scrolls sideways when every expansion is listed).
   const showTab = () => { const strip = back.querySelector('.mdl-tabs'), on = back.querySelector('.mdl-tab.on'); if (strip && on) strip.scrollLeft = Math.max(0, on.offsetLeft - strip.offsetLeft - 40); };

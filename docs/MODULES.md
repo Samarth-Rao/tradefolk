@@ -107,6 +107,7 @@ The book (book button in game) shows one tab per active module, built from `info
   items: [{ g: glyph | [glyph, glyph], name: '{knight}', tag: '2 {vp}', cost: { wool: 1, stone: 1 }, text: 'line' | ['line', 'line'] }],
   columns: [{ name, g, color, text, rows: [{ n: 1, cost, draws: 2, name, text }] }],   // paths side by side, one row a level
   table: { byCount: true, title: 'Supply', rows: [{ g, label, v: ['2-4 value', '5-6 value', '7-8 value'] }] },
+  under: true,                    // in the book's list this page belongs to the entry before it
   brief: false,                   // not in the slides shown before a game (pages with a table never are)
   note: 'Small print.' }
 ```
