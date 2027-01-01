@@ -217,6 +217,11 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   while (k.phase === 'setup') { const p = whoMustAct(k)[0]; applyAction(k, p, fallbackAction(k, p)); }
   for (const p of [0, 1, 2]) { const x = screen(k, p); x.update(); const t = x.html('.g-bar') + x.root.querySelector('.g-bar').children.map((c) => c.innerHTML).join('');
     for (const name of ['Knight', 'City Wall', 'Improve']) assert.match(t, new RegExp(`disabled title="${name}[^>]*>`), `${name} for player ${p}`); }
+  // Every buy that can be had carries its number, the first one (0) too: without it a click did nothing.
+  { const p = k.current; k.phase = 'main'; k.pending = null; for (const r of ['wool', 'stone', 'brick']) k.players[p].hand[r] = 3;
+    const x = screen(k, p); x.update(); const t = x.html('.g-bar') + x.root.querySelector('.g-bar').children.map((c) => c.innerHTML).join('');
+    const b = [...t.matchAll(/<button class="tile[^>]*data-a="desc"[^>]*>/g)].map((m) => m[0]).filter((h) => !/ disabled /.test(h));
+    assert.ok(b.length >= 1 && b.some((h) => /title="Knight/.test(h)), 'a knight can be bought'); for (const h of b) assert.match(h, /data-d="\d+"/, h); }
   ok('the expansions have their own section');
 }
 { // every roll stays listed, newest first, long after the log has dropped it
