@@ -31,6 +31,8 @@ export function eventFace(f, size = 52) {
 
 const svg = (vb, body, size) => `<svg class="gly-svg" width="${size}" height="${size}" viewBox="${vb}" aria-hidden="true" style="overflow:visible">${body}</svg>`;
 
+const MOD_BOX = { metropolis: '-0.27 -0.3 0.54 0.54', wall: '-0.31 -0.2 0.68 0.68' }; // the ones taller or wider than the rest
+
 export function glyph(spec, size = 30) {
   const [k, a, b] = String(spec || '').split(':');
   const box = (inner, cls = '') => `<span class="gly ${cls}" style="--gs:${size}px">${inner}</span>`;
@@ -38,18 +40,18 @@ export function glyph(spec, size = 30) {
     case 'res': return box(card(a, { w: Math.round(size * 0.72), h: size }));
     case 'card': {
       const w = Math.round(size * 0.72);
-      if (TRACK_COLOR[a]) return box(`<span class="rc back" style="width:${w}px;height:${size}px;border-radius:${Math.max(3, Math.round(w * 0.14))}px;background:${TRACK_COLOR[a]}">${gicon('card', { size: Math.round(w * 0.55), fill: '#fff' })}</span>`);
+      if (TRACK_COLOR[a]) return box(`<span class="rc back" style="width:${w}px;height:${size}px;border-radius:${Math.max(3, Math.round(w * 0.14))}px;--ins:${Math.max(2, Math.round(w * 0.06))}px;background:${TRACK_COLOR[a]}">${gicon('card', { size: Math.round(w * 0.55), fill: '#fff' })}</span>`);
       return box(card(null, { w, h: size, back: a === 'action' ? 'action' : true }));
     }
     case 'piece': return box(svg('-0.27 -0.3 0.54 0.54', Art.piece(a, SAMPLE), size));
     case 'road': return box(svg('-0.4 -0.4 0.8 0.8', `<g transform="rotate(-30)">${Art.road(SAMPLE)}</g>`, size));
-    case 'mod': return box(svg('-0.3 -0.34 0.6 0.6', Art.modPiece(a, SAMPLE, { label: b }), size));
+    case 'mod': return box(svg(MOD_BOX[a] || '-0.3 -0.34 0.6 0.6', a === 'metropolis' ? Art.metropolisCity(SAMPLE) : Art.modPiece(a, SAMPLE, { label: b }), size));
     case 'tile': {
       const col = Art.TERRAIN_COLOR[a] || '#9bb';
       return box(svg('-1 -1 2 2', `<polygon points="${Art.hexPoints(0.99)}" fill="${col}" stroke="rgba(40,28,16,.55)" stroke-width="0.04"/>${Art.terrainArt(a, 3)}`, size));
     }
     case 'token': return box(svg('-0.34 -0.34 0.68 0.68', `<g transform="translate(0 -0.31)">${Art.numberToken(+a)}</g>`, size));
-    case 'harbor': return box(svg('-0.45 -0.55 0.9 0.9', Art.harborMarker(a, b || (a === 'any' ? 3 : 2)), size));
+    case 'harbor': return box(svg('-0.57 -0.55 1.14 1.14', Art.harborMarker(a, b || (a === 'any' ? 3 : 2)), size));
     case 'die': return box(dieFace(+b, a === 'red' ? 'red' : a === 'yel' ? 'yel' : ''), 'gly-die');
     case 'ev': return box(eventFace(a, Math.round(size * 0.62)), 'gly-die');
     case 'gi': return box(gicon(a, { size }));

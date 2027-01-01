@@ -16,6 +16,7 @@ import { openChatRules, beforeChat } from './chat-rules.js';
 import { overHtml, confetti, partLines } from './winscreen.js';
 import { dieFace, eventFace, TRACK_COLOR } from './glyph.js';
 import { tradeWindow } from '/shared/trade-clock.js';
+import { pickOptions, nextPick } from '/shared/picks.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
@@ -115,10 +116,10 @@ export function mountGame(rootEl, { send: post, toast }) {
     if (!d.picks || !d.picks.length) { pk = null; return send(d.action); }
     pk = { d, i: 0, vals: {}, at: moment() }; pick = { key: '', sel: {} }; render();
   }
-  const curPick = () => (pk ? pk.d.picks[pk.i] : null);
+  const curPick = () => { const p = pk ? pk.d.picks[pk.i] : null; return p && (p.by || p.not) ? { ...p, options: pickOptions(p, pk.vals) } : p; };
   const moment = () => `${V.phase} ${V.turn} ${V.current}`; // a pick left open goes when the game moves on
   function advance(val) {
-    const p = curPick(); pk.vals[p.key] = val; pk.i++;
+    const p = curPick(); pk.vals[p.key] = val; pk.i = nextPick(pk.d.picks, pk.i + 1, pk.vals);
     if (pk.i >= pk.d.picks.length) { const a = { ...pk.d.action, ...pk.vals }; pk = null; pick = { key: '', sel: {} }; send(a); }
     render();
   }

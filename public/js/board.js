@@ -47,7 +47,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     const ext = (x, y, r) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
     // Frame the land (and a strip of sea around it), not every sea hex: on wide sea maps the islands
     // would otherwise be tiny, on a phone above all. Zooming out still shows the whole sea.
-    const all = board.hexes.filter(drawn), land = all.filter((h) => h.terrain !== 'sea');
+    const all = board.hexes.filter(drawn), land = all.filter((h) => h.terrain !== 'sea' || h.number); // fishing grounds count: they pay
     const src = land.length && land.length < all.length ? land : all;
     for (const h of src) for (const c of h.corners) ext(board.vertices[c].x, board.vertices[c].y, 0.08);
     for (const hb of board.harbors || []) { const p = harborPos(board, hb); ext(p.x, p.y, 0.5); }
@@ -209,11 +209,11 @@ export function createBoard(container, { onClick, frame = false, gestures = true
   const drawn = (h) => seaDrawn.has(h.id);
 
   function harborPos(board, hb) {
-    if (!islandMode) return { x: hb.x, y: hb.y };
     const a = board.vertices[hb.vertices[0]], c = board.vertices[hb.vertices[1]];
     const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
     let dx = hb.x - mx, dy = hb.y - my; const d = Math.hypot(dx, dy) || 1;
-    return { x: mx + dx / d * 0.62, y: my + dy / d * 0.62 };
+    const out = islandMode ? 0.62 : 0.68; // ships use the shore too: leave them room
+    return { x: mx + dx / d * out, y: my + dy / d * out };
   }
 
   function drawBeach(board) {
@@ -249,8 +249,11 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     for (const id in by) {
       const ch = by[id].sort((a, b) => (a.rpos || 0) - (b.rpos || 0));
       const pts = ch.map((h) => [h.x, h.y]);
-      if (ch.length > 1) { // extend half a hex past each end so it reads as flowing to the coast
-        const ext = (a, b) => [a[0] + (a[0] - b[0]) * 0.55, a[1] + (a[1] - b[1]) * 0.55];
+      if (ch.length > 1) { // an end at the coast runs out over the beach; an inland end is the spring, inside its own hex
+        const ext = (a, b) => {
+          const k = (m) => [a[0] + (a[0] - b[0]) * m, a[1] + (a[1] - b[1]) * m], [x, y] = k(1);
+          return k(board.hexes.some((h) => h.terrain !== 'sea' && Math.hypot(h.x - x, h.y - y) < 0.3) ? 0.3 : 0.62);
+        };
         pts.unshift(ext(pts[0], pts[1])); pts.push(ext(pts[pts.length - 1], pts[pts.length - 2]));
       }
       const d = 'M' + pts.map((p) => `${f(p[0])},${f(p[1])}`).join(' L');
@@ -266,8 +269,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     for (const h of board.hexes) {
       if (!h.number || h.terrain === 'fog' || !drawn(h)) continue;
       const sh = h.terrain === 'sea'; // numbered sea hexes (e.g. fishing grounds) get a smaller token
-      out += `<g transform="${tr(h.x, h.y, 0, sh ? 0.62 : 0.88)}">${Art.numberToken(h.number, sh && shoals)}` +
-        (sh ? `<g stroke="#2a4a5a" stroke-width="0.03" fill="none" opacity=".8"><path d="M-.12,.2 L0,.34 L.12,.2 M-.12,.28 L.12,.28 M-.06,.2 L-.06,.34 M.06,.2 L.06,.34"/></g>` : '') + `</g>`;
+      out += `<g transform="${tr(h.x, h.y, 0, sh ? 0.72 : 0.88)}">${Art.numberToken(h.number, sh && shoals)}</g>`;
     }
     set(numsG, out);
   }
@@ -276,8 +278,8 @@ export function createBoard(container, { onClick, frame = false, gestures = true
 
   // A pale edge around every piece, outside its dark outline: an amber road on grain or a crimson house on brick would melt into the tile.
   const HALO = '#fffaf0', halos = {};
-  const haloed = (key, art, w) => (halos[key] ||= `<g aria-hidden="true">${art.replace(/<ellipse[^>]*\/>/g, '').replace(/ (stroke|stroke-width|opacity|stroke-linejoin)="[^"]*"/g, '').replace(/fill="(?!none)[^"]*"/g, `fill="${HALO}"`)
-    .replace(/<(path|rect|polygon|circle)/g, `<$1 stroke="${HALO}" stroke-width="${w}" stroke-linejoin="round"`)}</g>`);
+  const haloed = (key, art, w) => (halos[key] ||= `<g aria-hidden="true">${art.replace(/<ellipse[^>]*fill="#000"[^>]*\/>|<text.*?<\/text>/g, '').replace(/ (stroke|stroke-width|opacity|stroke-linejoin|stroke-dasharray)="[^"]*"/g, '').replace(/fill="(?!none)[^"]*"/g, `fill="${HALO}"`)
+    .replace(/<(path|rect|polygon|circle|ellipse)/g, `<$1 stroke="${HALO}" stroke-width="${w}" stroke-linejoin="round"`)}</g>`);
   function drawDynamic(v) {
     const B = v.board;
     let rh = '', r = '', s = '', b = '', pw = '';
@@ -293,12 +295,16 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
       const c = colorOf(v, bd.p);
-      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${bd.wall ? Art.cityWall('back') : ''}${bd.metro ? `<g transform="translate(0.012 0.15) scale(0.84)"><title>${esc(say(N('metropolis')))}</title>${haloed('metropolis', Art.modPiece('metropolis', '#888888'), 0.085)}${Art.modPiece('metropolis', c)}</g>` : ''}${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}${bd.wall ? `<g><title>${esc(say(N('wall')))}</title>${Art.cityWall('front')}</g>` : ''}</g>`; // the city stands inside its wall
+      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${bd.wall ? Art.cityWall('back') : ''}${bd.metro ? `<g transform="${Art.METRO_AT}">${haloed('metropolis', Art.modPiece('metropolis', '#888888'), 0.1)}</g>` : ''}${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${bd.metro ? `<g transform="${Art.METRO_AT}"><title>${esc(say(N('metropolis')))}: ${esc(say(N(bd.metro)))}</title>${Art.modPiece('metropolis', c, { track: bd.metro })}</g>` : ''}${Art.piece(bd.kind, c)}${bd.wall ? `<g><title>${esc(say(N('wall')))}</title>${Art.cityWall('front')}</g>` : ''}</g>`; // the city stands inside its wall
     }
     const mh = B.hexes[v.robber];
-    if (mh) pw += `<g transform="${tr(mh.x - 0.5, mh.y + 0.05, 0, 2.1)}"><ellipse cx="0" cy="0.03" rx="0.17" ry="0.21" fill="#f4ead0" opacity=".55" stroke="#fff" stroke-width="0.02"/><g style="filter:drop-shadow(0 0 0.012px #fff)">${Art.piece('robber', '#3a3a3a')}</g></g>`;
+    if (mh) pw += `<g transform="${tr(mh.x - 0.55, mh.y + 0.05, 0, 1.9)}">${haloed('robber', Art.piece('robber', '#888888'), 0.06)}${Art.piece('robber', '#3a3a3a')}</g>`;
     const ch = v.pirate != null ? B.hexes[v.pirate] : null;
-    if (ch) pw += `<g transform="${tr(ch.x, ch.y, 0, 1.6)}">${Art.piece('pirate', '#222')}</g>`;
+    if (ch) { // beside a harbor sign in the same hex, not on it
+      const hb = (B.harbors || []).map((h) => harborPos(B, h)).find((q) => Math.hypot(q.x - ch.x, q.y - ch.y) < 0.6), d = hb ? Math.hypot(hb.x - ch.x, hb.y - ch.y) || 1 : 1;
+      const k = hb ? 0.42 / d : 0;
+      pw += `<g transform="${tr(ch.x - (hb ? (hb.x - ch.x) * k : 0), ch.y - (hb ? (hb.y - ch.y) * k : 0), 0, 1.6)}">${haloed('pirate', Art.piece('pirate', '#222222'), 0.06)}${Art.piece('pirate', '#222222')}</g>`;
+    }
     set(roadsG, rh + r); set(shipsG, s); set(bldG, b); set(pawnsG, pw); set(marksG, drawPieces(v, 'marks')); set(underG, drawPieces(v, 'under')); set(modG, drawPieces(v, 'mods'));
 
     let g = '';
@@ -309,24 +315,47 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     set(glowG, g);
   }
 
-  const PIECE_Z = { fish: 'marks', boot: 'marks', castle: 'marks', barbarian: 'marks', lair: 'marks', spice: 'marks', camel: 'marks', bridge: 'marks' };
+  // Pieces on a hex lie under everything else ('marks'), bridges under the roads; what stands on a path stands on its road too ('under' the buildings).
+  const PIECE_Z = { bridge: 'marks', camel: 'under', barbarian: 'under' };
+  // Where the pieces on a hex go, clear of its number and, as far as they can be, of its picture. The robber stands on the left.
+  const SPOTS = {
+    number: [[0.56, 0.27], [-0.56, 0.27], [0.58, -0.2], [-0.58, -0.2], [0.2, 0.74], [-0.2, 0.74]],
+    plain: [[-0.27, 0.25], [0.3, 0.25], [-0.24, 0.66], [0.26, 0.66], [0.58, -0.12], [-0.58, -0.12]],
+    desert: [[0.56, 0.2], [-0.56, 0.2], [0.32, 0.56], [-0.32, 0.56], [0, 0.72], [0.52, -0.22], [-0.52, -0.22]],
+  };
   function drawPieces(v, layer = 'mods') {
-    const B = v.board, list = v.pieces || [], seen = {};
+    const B = v.board, list = v.pieces || [], seen = {}, alone = (h) => list.filter((q) => q.at?.h === h && q.kind !== 'castle').length < 2;
     let o = '';
     for (const pc of list) {
       const at = pc.at || {};
       if (pc.kind === 'wall' || pc.kind === 'metropolis') continue; // part of their city
       if ((at.h != null ? 'marks' : PIECE_Z[pc.kind] || 'mods') !== layer) continue;
-      let x, y, key, sc = 1.3;
-      if (at.v != null && B.vertices[at.v]) { x = B.vertices[at.v].x; y = B.vertices[at.v].y; key = 'v' + at.v; }
-      else if (at.e != null && B.edges[at.e]) { x = B.edges[at.e].x; y = B.edges[at.e].y; key = 'e' + at.e; }
-      else if (at.h != null && B.hexes[at.h]) { x = B.hexes[at.h].x - 0.58; y = B.hexes[at.h].y + 0.3; key = 'h' + at.h; sc = 1.5; }
-      else continue;
-      const n = (seen[key] = (seen[key] ?? -1) + 1);
-      x += (n % 3) * 0.22 - (n > 0 ? 0.11 : 0); y += Math.floor(n / 3) * 0.22 - (n > 0 ? 0.11 : 0);
-      if (n > 0 && key[0] === 'h') x += 0.25;
+      let x, y, sc = 1.3, rot = 0, kind = pc.kind;
+      if (at.v != null && B.vertices[at.v]) {
+        const q = B.vertices[at.v], n = seen['v' + at.v] = (seen['v' + at.v] ?? -1) + 1;
+        ({ x, y } = q);
+        if (v.buildings?.[at.v]) { x += 0.25; y += kind === 'flag' ? -0.17 : 0.2; sc = kind === 'flag' ? 0.9 : 1.1; } // beside the building, not over it
+        x += [0, 0.36, -0.36, 0.72][n % 4]; y += Math.floor(n / 4) * 0.3;
+      } else if (at.e != null && B.edges[at.e]) {
+        const q = B.edges[at.e], k = 'e' + at.e, c = (seen[k] ||= { ships: 0, load: 0, n: 0 });
+        ({ x, y } = q);
+        if (kind === 'bridge') { kind = 'span'; rot = q.angle; sc = 1.3; }
+        else if (kind === 'ship2') { c.load = 0; x += c.ships++ * 0.3; }
+        else if (c.ships) { x += (c.ships - 1) * 0.3 - 0.15 + 0.24 * c.load++; sc = 0.72; } // cargo stands on its ship's deck
+        else { x += 0.3 * c.n++; if (kind === 'camel' || kind === 'barbarian') sc = 1.1; }
+      } else if (at.h != null && B.hexes[at.h]) {
+        const h = B.hexes[at.h], k = 'h' + at.h;
+        if (kind === 'castle' && h.terrain === 'castle') continue; // the tile's own picture is the castle
+        let set = SPOTS[h.terrain === 'desert' ? 'desert' : h.number ? 'number' : 'plain'];
+        if (v.robber === at.h) set = set.filter(([sx, sy]) => sx >= 0 || sy > 0.5);
+        const n = (seen[k] = (seen[k] ?? -1) + 1), [sx, sy] = kind === 'fish' ? (pc.label != null ? [0, 0.27] : [0, -0.28]) : set[n % set.length];
+        x = h.x + sx; y = h.y + sy;
+        if (set === SPOTS.plain && kind !== 'fish' && alone(at.h)) { x = h.x; y = h.y + 0.27; }
+        sc = kind === 'fish' ? 1.7 : n > 1 ? 1.15 : 1.35;
+      } else continue;
       const col = (pc.p != null && v.players?.[pc.p]?.color) || '#9a9a9a';
-      o += `<g transform="${tr(x, y, 0, sc)}">${pc.title ? `<title>${esc(say(pc.title))}</title>` : ''}${Art.modPiece(pc.kind, col, { label: pc.label, dim: pc.dim })}</g>`;
+      const opt = { label: pc.label, dim: pc.dim };
+      o += `<g transform="${tr(x, y, rot, sc)}">${pc.title ? `<title>${esc(say(pc.title))}</title>` : ''}${kind === 'span' && pc.dim ? '' : haloed([kind, pc.label, pc.dim].join('|'), Art.modPiece(kind, '#888888', opt), 0.06)}${Art.modPiece(kind, col, opt)}</g>`;
     }
     return o;
   }

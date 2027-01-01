@@ -777,10 +777,10 @@ export default {
       if (hv.length && c.settlers < 2) { const sc = ctx.costOf(s, p, 'settlement'); out.actions.push({ label: t_('Build {settler}'), cost: sc, enabled: afford(h, sc), action: { type: 'explorers.buildSettler' } }); }
       if (hv.length && c.crews < 9) out.actions.push({ label: t_('Build {crew}'), cost: COST.crew, enabled: afford(h, COST.crew), action: { type: 'explorers.buildCrew' } });
       if (s.phase === 'main' && s.current === p) {
-        const resPick = (label) => ({ key: 'res', kind: 'choice', label, options: RES.map((r) => ({ value: r, label: N(r) })) });
-        if (m.gold[p] >= 2 && buyCap(s, p) < 2) out.actions.push({ label: `${t_('Buy a resource for 2 {goldCoin}')}`, action: { type: 'explorers.buy' }, picks: [resPick('Resource')] });
-        if (RES.some((r) => h[r] >= 3)) out.actions.push({ label: t_('Sell 3 cards for 1 {goldCoin}'), action: { type: 'explorers.sell' }, picks: [resPick('Resource')] });
-        if (advCount(m, p, 'fastGold')) out.actions.push({ label: t_('{fastGold}: sell 1 card for 1 {goldCoin}'), action: { type: 'explorers.sell', one: true }, picks: [resPick('Resource')] });
+        const resPick = (label, ok = () => true) => ({ key: 'res', kind: 'choice', label, options: RES.filter(ok).map((r) => ({ value: r, label: N(r) })) });
+        if (m.gold[p] >= 2 && buyCap(s, p) < 2 && RES.some((r) => s.bank[r] > 0)) out.actions.push({ label: `${t_('Buy a resource for 2 {goldCoin}')}`, action: { type: 'explorers.buy' }, picks: [resPick('Resource', (r) => s.bank[r] > 0)] });
+        if (RES.some((r) => h[r] >= 3)) out.actions.push({ label: t_('Sell 3 cards for 1 {goldCoin}'), action: { type: 'explorers.sell' }, picks: [resPick('Resource', (r) => h[r] >= 3)] });
+        if (advCount(m, p, 'fastGold') && RES.some((r) => h[r] > 0)) out.actions.push({ label: t_('{fastGold}: sell 1 card for 1 {goldCoin}'), action: { type: 'explorers.sell', one: true }, picks: [resPick('Resource', (r) => h[r] > 0)] });
       }
     }
     return out;

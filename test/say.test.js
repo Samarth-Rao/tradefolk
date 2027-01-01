@@ -43,7 +43,7 @@ function texts(o, where) {
   if (Array.isArray(o)) for (const x of o) texts(x, where);
   else if (o && typeof o === 'object') for (const k in o) {
     if (typeof o[k] !== 'string') texts(o[k], `${where}.${k}`);
-    else if (TEXT.has(k) && !(k === 'value' && where.endsWith('.options')) && /\p{L}/u.test(o[k]) && !/^B\d$/.test(o[k])) shown.set(o[k], `${where}.${k}`);
+    else if (TEXT.has(k) && !(k === 'value' && /\.(options|by\.of\.[^.]+)$/.test(where)) && /\p{L}/u.test(o[k]) && !/^B\d$/.test(o[k])) shown.set(o[k], `${where}.${k}`);
   }
 }
 let step = 0;

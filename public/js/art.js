@@ -30,6 +30,7 @@ const SNOW = '#efe9dc';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f = (n) => Number(n).toFixed(3);
+const f5 = (n) => Number(n).toFixed(5); // scales of art drawn in a 100 or 512 box: three decimals would shift it off the middle
 
 function hexToRgb(h) {
   const n = parseInt(h.slice(1), 16);
@@ -102,6 +103,8 @@ export function defs() {
 const RES_OF = { forest: 'wood', hills: 'brick', pasture: 'wool', fields: 'grain', mountains: 'stone', desert: 'desert', gold: 'gold' };
 const TERRAIN_GI = { fog: 'compass', lake: 'fish', swamp: 'swamp', oasis: 'oasis', castle: 'castle', quarry: 'marble', glassworks: 'glass', trade: 'crate' };
 
+const NO_GRASS = new Set(['fog', 'lake']); // no grass on fog or water
+
 const terrainMemo = memo(drawTerrain, 400);
 export function terrainArt(terrain, seed = 1) { return terrainMemo(terrain + '|' + seed, terrain, seed); }
 
@@ -122,15 +125,15 @@ function drawTerrain(terrain, seed) {
   }
   const tc = darken(base, 0.32);
   // tuft art is drawn in a 100-unit box: 0.0026 makes it ~0.17 tall beside the symbol
-  const tuft = (sg) => `<g transform="translate(${f(sg * 0.47)} -0.14) scale(${f(sg * 0.0034)} 0.0034) translate(-50 -90)" style="color:${tc}">${ART.tuft}</g>`;
+  const tuft = (sg) => `<g transform="translate(${f(sg * 0.47)} -0.14) scale(${f5(sg * 0.003)} 0.0034) translate(-50 -90)" style="color:${tc}">${ART.tuft}</g>`;
   // Symbol sits in the top part of the tile, fully clear of the number token (token top is at y 0.02).
   const S = 0.76, CY = key === 'desert' ? -0.05 : -0.41;
   const icon = key
-    ? `<g transform="translate(${f(-S / 2)} ${f(CY - S / 2)}) scale(${f(S / 100)})">${ART[key]}</g>`
-    : `<path d="${giPath(name)}" transform="translate(-0.3 -0.64) scale(${f(0.6 / 512)})" fill="${lighten(base, 0.72)}" stroke="${darken(base, 0.55)}" stroke-width="14" stroke-linejoin="round" paint-order="stroke"/>`;
+    ? `<g transform="translate(${f(-S / 2)} ${f(CY - S / 2)}) scale(${f5(S / 100)})">${ART[key]}</g>`
+    : `<path d="${giPath(name)}" transform="translate(-0.3 -0.64) scale(${f5(0.6 / 512)})" fill="${lighten(base, 0.72)}" stroke="${darken(base, 0.55)}" stroke-width="14" stroke-linejoin="round" paint-order="stroke"/>`;
   return `<g class="terrain-art" clip-path="url(#hex-clip)">` +
     `<polygon points="${hexPoints(0.95)}" fill="none" stroke="${lighten(base, 0.45)}" stroke-opacity="0.4" stroke-width="0.014"/>` +
-    tuft(-1) + tuft(1) + dots + icon + `</g>`;
+    (NO_GRASS.has(terrain) ? '' : tuft(-1) + tuft(1)) + dots + icon + `</g>`;
 }
 
 // ---------------------------------------------------------------- number token
@@ -263,14 +266,21 @@ export function cityWall(part) {
   return `<g transform="translate(-0.008 0.065)">${body}</g>`;
 }
 
+const DOMES = { science: '#3c9a4a', politics: '#3b6fd1' }; // as TRACK_COLOR in glyph.js; trade is gold
+// Where a metropolis stands on its city (drawn behind it): the dome over the lower house, its tip below the number of the tile above.
+export const METRO_AT = 'translate(0.1 0.155) scale(0.62)';
+// The two together, as on the board, for icons and the rulebook.
+export const metropolisCity = (color) => `<g transform="${METRO_AT}">${modPiece('metropolis', color)}</g>${piece('city', color)}`;
+
 // Extra pieces from expansions. Drawn around (0,0), roughly 0.4 wide, like piece().
 const modMemo = memo(drawModPiece, 400);
-export function modPiece(kind, color = '#9a9a9a', { label, dim } = {}) {
+export function modPiece(kind, color = '#9a9a9a', { label, dim, track } = {}) {
   color = safeColor(color);
-  return modMemo(kind + '|' + color + '|' + label + '|' + (dim ? 1 : 0), kind, color, label, dim);
+  return modMemo(kind + '|' + color + '|' + label + '|' + (dim ? 1 : 0) + '|' + track, kind, color, label, dim, track);
 }
-function drawModPiece(kind, color, label, dim) {
-  const c = color || '#9a9a9a';
+function drawModPiece(kind, color, label, dim, track) {
+  const faded = dim && kind === 'knight' && color[0] === '#';
+  const c = faded ? mix(color, '#8f8b84', 0.42) : color;
   const T = tones(c);
   const thin = `stroke="${INK}" stroke-width="0.014" stroke-linejoin="round" stroke-linecap="round"`;
   const C = (x, y, r, fill = c) => `<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="${fill}" ${OL}/>`;
@@ -286,34 +296,37 @@ function drawModPiece(kind, color, label, dim) {
       P('M0.028 -0.04 Q0.08 0.01 0.088 0.115 Q0.055 0.128 0.028 0.13 Q0.05 0.03 0.01 -0.04 Z', t.side, '') +
       C(0, -0.1, 0.056, col) + `<circle cx="-0.02" cy="-0.12" r="0.012" fill="${t.top}"/></g>`;
   };
+  const badge = (txt, x, y, fill = CANVAS) => C(x, y, 0.055, fill) + T2(txt, x, y + 0.029, 0.085); // a count or a level
   const WOOD = '#a8743a', STONE = '#b9b2a2', GOLD = '#e0b23a', CANVAS = '#f3ead2';
   let g;
   switch (kind) {
     case 'knight': {
       // A great helm in the owner's colour. Level 2 adds a plume, level 3 a gold crown; the badge gives the level.
+      // Ready for action: a drawn sword and a gold badge. Idle (dim): no sword, a faded helm and a grey badge, still in the owner's colour.
       const lv = Math.max(1, Math.min(3, +label || 1));
       g = shade(0, 0.125, 0.14, 0.035) +
+        (label != null && !dim ? P('M-0.168 0.06 V-0.17 L-0.148 -0.215 L-0.128 -0.17 V0.06 Z', '#dfe3e6', thin) + P('M-0.195 0.05 H-0.1 V0.078 H-0.195 Z', GOLD, thin) + P('M-0.16 0.078 H-0.136 V0.125 H-0.16 Z', '#7a5230', thin) : '') +
         (lv >= 2 ? P('M0.0 -0.15 Q0.02 -0.25 0.12 -0.25 Q0.09 -0.22 0.08 -0.19 Q0.06 -0.15 0.03 -0.14 Z', CANVAS, thin) : '') +
         P('M-0.11 0.12 V-0.03 Q-0.11 -0.16 0 -0.16 Q0.11 -0.16 0.11 -0.03 V0.12 Q0 0.14 -0.11 0.12 Z', c) +
         P('M0.04 -0.155 Q0.11 -0.13 0.11 -0.03 V0.12 Q0.08 0.128 0.05 0.13 Q0.07 0.0 0.04 -0.155 Z', T.side, '') +
         `<path d="M-0.075 -0.06 Q-0.07 -0.12 -0.02 -0.135" stroke="${T.top}" stroke-width="0.016" fill="none" stroke-linecap="round"/>` +
-        (lv >= 3 ? P('M-0.1 -0.085 L-0.1 -0.13 L-0.06 -0.11 L-0.02 -0.15 L0.02 -0.11 L0.06 -0.15 L0.1 -0.11 L0.1 -0.085 Q0 -0.1 -0.1 -0.085 Z', GOLD, thin) : '') +
+        (lv >= 3 ? P('M-0.108 -0.07 L-0.122 -0.15 L-0.06 -0.118 L0 -0.178 L0.06 -0.118 L0.122 -0.15 L0.108 -0.07 Q0 -0.088 -0.108 -0.07 Z', GOLD, thin) : '') +
         `<path d="M-0.085 -0.03 H0.085" stroke="${INK}" stroke-width="0.03" stroke-linecap="round"/>` +
         `<path d="M0 -0.03 V0.085" stroke="${INK}" stroke-width="0.022" stroke-linecap="round"/>` +
         `<circle cx="-0.045" cy="0.04" r="0.01" fill="${INK}"/><circle cx="-0.045" cy="0.075" r="0.01" fill="${INK}"/><circle cx="0.045" cy="0.04" r="0.01" fill="${INK}"/><circle cx="0.045" cy="0.075" r="0.01" fill="${INK}"/>` +
-        (label != null ? C(0.115, 0.09, 0.048, CANVAS) + T2(lv, 0.115, 0.113, 0.07) : '');
+        (label != null ? badge(lv, 0.115, 0.09, dim ? '#bdb6a8' : '#f4cf5c') : '');
       break;
     }
     case 'wall':
       g = cityWall('back') + cityWall('front'); // on a button or in the book; the board puts the city in between
       break;
     case 'metropolis': {
-      // A tall tower with a round gold dome on a ledge; the board draws it behind the city, inside the wall, so it rises over the roofs.
-      const t2 = tones(GOLD), x0 = -0.055, x1 = 0.03, dx = 0.05, dy = -0.03, y = -0.15, cx = (x0 + x1 + dx) / 2, cy = y + dy / 2 - 0.022; // cx, cy: the middle of the tower's top
+      // A tall tower with a round dome in the color of its track (gold for trade) on a ledge; the board draws it behind the city, inside the wall, so it rises over the roofs.
+      const roof = DOMES[track] || GOLD, t2 = tones(roof), x0 = -0.055, x1 = 0.03, dx = 0.05, dy = -0.03, y = -0.15, cx = (x0 + x1 + dx) / 2, cy = y + dy / 2 - 0.022; // cx, cy: the middle of the tower's top
       const box = (a, lo, hi, col) => poly([[x0 - a, lo], [x1 + a, lo], [x1 + a, hi], [x0 - a, hi]], col.front) + poly([[x1 + a, lo], [x1 + dx + a, lo + dy], [x1 + dx + a, hi + dy], [x1 + a, hi]], col.side);
       g = `<g transform="translate(-0.03 -0.2) scale(1.35)">` + box(0, 0.12, y, T) + arch(-0.034, -0.1, 0.042, 0.062, T.dark) +
         box(0.012, y + 0.012, y - 0.012, T) + poly([[x0 - 0.012, y - 0.012], [x1 + 0.012, y - 0.012], [x1 + dx + 0.012, y - 0.012 + dy], [x0 + dx - 0.012, y - 0.012 + dy]], T.top) +
-        P(`M${f(cx - 0.058)} ${f(cy)} C${f(cx - 0.066)} ${f(cy - 0.07)} ${f(cx - 0.03)} ${f(cy - 0.092)} ${f(cx)} ${f(cy - 0.112)} C${f(cx + 0.03)} ${f(cy - 0.092)} ${f(cx + 0.066)} ${f(cy - 0.07)} ${f(cx + 0.058)} ${f(cy)} Q${f(cx)} ${f(cy + 0.026)} ${f(cx - 0.058)} ${f(cy)} Z`, GOLD) +
+        P(`M${f(cx - 0.058)} ${f(cy)} C${f(cx - 0.066)} ${f(cy - 0.07)} ${f(cx - 0.03)} ${f(cy - 0.092)} ${f(cx)} ${f(cy - 0.112)} C${f(cx + 0.03)} ${f(cy - 0.092)} ${f(cx + 0.066)} ${f(cy - 0.07)} ${f(cx + 0.058)} ${f(cy)} Q${f(cx)} ${f(cy + 0.026)} ${f(cx - 0.058)} ${f(cy)} Z`, roof) +
         P(`M${f(cx)} ${f(cy - 0.1)} C${f(cx + 0.026)} ${f(cy - 0.084)} ${f(cx + 0.056)} ${f(cy - 0.066)} ${f(cx + 0.049)} ${f(cy - 0.003)} Q${f(cx + 0.036)} ${f(cy + 0.004)} ${f(cx + 0.02)} ${f(cy + 0.005)} Q${f(cx + 0.034)} ${f(cy - 0.06)} ${f(cx)} ${f(cy - 0.1)} Z`, t2.side, '') +
         `<path d="M${f(cx - 0.036)} ${f(cy - 0.022)} Q${f(cx - 0.038)} ${f(cy - 0.055)} ${f(cx - 0.02)} ${f(cy - 0.074)}" fill="none" stroke="${t2.top}" stroke-width="0.012" stroke-linecap="round"/>` +
         `<path d="M${f(cx)} ${f(cy - 0.112)} V${f(cy - 0.145)}" stroke="${INK}" stroke-width="0.016" stroke-linecap="round"/><circle cx="${f(cx)}" cy="${f(cy - 0.152)}" r="0.014" fill="${GOLD}" ${thin}/></g>`;
@@ -371,7 +384,7 @@ function drawModPiece(kind, color, label, dim) {
       break;
     }
     case 'flag':
-      g = shade(0, 0.13, 0.08, 0.025) + E(0, 0.12, 0.06, 0.022, tones(WOOD).side) +
+      g = shade(-0.06, 0.135, 0.08, 0.025) + E(-0.06, 0.12, 0.06, 0.022, tones(WOOD).side) +
         `<path d="M-0.06 0.13 V-0.24" stroke="${INK}" stroke-width="0.024" stroke-linecap="round"/>` +
         P('M-0.06 -0.24 Q0.03 -0.27 0.15 -0.22 Q0.11 -0.17 0.15 -0.1 Q0.04 -0.14 -0.06 -0.1 Z', c) +
         P('M-0.06 -0.24 Q0.03 -0.27 0.15 -0.22 L0.14 -0.205 Q0.03 -0.245 -0.06 -0.215 Z', T.top, '');
@@ -380,19 +393,31 @@ function drawModPiece(kind, color, label, dim) {
       const w = tones(WOOD);
       g = shade(0, 0.13, 0.22, 0.035) +
         P('M-0.22 0.13 V0.06 Q0 -0.1 0.22 0.06 V0.13 H0.16 V0.09 Q0 -0.03 -0.16 0.09 V0.13 Z', w.side) +
-        P('M-0.22 0.06 Q0 -0.1 0.22 0.06 L0.25 0.035 Q0.03 -0.13 -0.19 0.035 Z', w.top) +
+        P('M-0.22 0.06 Q0 -0.1 0.22 0.06 L0.25 0.035 Q0.03 -0.13 -0.19 0.035 Z', w.top, thin) +
         `<path d="M-0.12 0.0 L-0.09 -0.025 M-0.04 -0.03 L-0.01 -0.055 M0.04 -0.03 L0.07 -0.055 M0.12 0.0 L0.15 -0.025" stroke="${INK}" stroke-width="0.01" opacity="0.6"/>` +
-        `<path d="M-0.2 0.04 V-0.03 M0.2 0.04 V-0.03" stroke="${c}" stroke-width="0.03" stroke-linecap="round"/>` +
-        `<path d="M-0.2 0.04 V-0.03 M0.2 0.04 V-0.03" stroke="${INK}" stroke-width="0.008" stroke-linecap="round" opacity="0.5"/>`;
+        P('M-0.222 0.06 V-0.045 H-0.178 V0.03 Z') + P('M0.178 0.03 V-0.045 H0.222 V0.06 Z');
       break;
     }
+    case 'span': {
+      // The same bridge from above, lying along its path and across the river; the owner's road runs over it. Not built yet (dim): only the outline of the planks.
+      const w = tones(WOOD), at = [-0.24, -0.16, -0.08, 0, 0.08, 0.16, 0.24];
+      const rail = (y) => `<rect x="-0.31" y="${f(y - 0.021)}" width="0.62" height="0.042" rx="0.015" fill="${c}" ${thin}/>`;
+      if (dim) return `<g><rect x="-0.28" y="-0.14" width="0.56" height="0.28" rx="0.03" fill="#fffaf0" fill-opacity="0.45" stroke="${INK}" stroke-width="0.02" stroke-dasharray="0.05 0.035"/><path d="${at.slice(1, -1).map((x) => `M${x} -0.1 V0.1`).join(' ')}" stroke="${INK}" stroke-width="0.012" opacity="0.6"/></g>`;
+      return `<g><rect x="-0.28" y="-0.15" width="0.56" height="0.3" rx="0.02" fill="${w.top}" ${OL}/><path d="${at.map((x) => `M${x} -0.15 V0.15`).join(' ')}" stroke="${w.dark}" stroke-width="0.012"/>${rail(-0.155)}${rail(0.155)}</g>`;
+    }
     case 'camel':
-      g = shade(0, 0.14, 0.17, 0.03) +
+      g = shade(0, 0.14, 0.17, 0.03) + P('M-0.1 0.03 H-0.068 V0.13 H-0.1 Z M0.045 0.03 H0.077 V0.13 H0.045 Z', '#a8844e', thin) +
         P('M-0.16 0.14 V0.03 Q-0.17 -0.03 -0.12 -0.05 Q-0.09 -0.15 -0.04 -0.06 Q0.0 -0.14 0.05 -0.05 Q0.09 -0.04 0.11 -0.12 Q0.12 -0.2 0.16 -0.2 Q0.2 -0.2 0.2 -0.16 L0.16 -0.14 Q0.15 -0.06 0.13 0.02 V0.14 H0.095 V0.05 H-0.12 V0.14 Z', '#c9a05a') +
-        `<path d="M-0.09 0.05 V0.14 M0.06 0.05 V0.14" stroke="${INK}" stroke-width="0.014" opacity="0.5"/><circle cx="0.168" cy="-0.178" r="0.011" fill="${INK}"/>` +
+        `<circle cx="0.168" cy="-0.178" r="0.011" fill="${INK}"/>` +
         P('M-0.1 -0.06 Q-0.02 -0.03 0.04 -0.05 L0.03 0.0 Q-0.03 0.02 -0.1 0.0 Z', c, thin);
       break;
     case 'fish':
+      if (label != null) { // a lake: the numbers it pays on, where other tiles have theirs
+        const t = String(label).split(' '), w = t.reduce((a, x) => a + (x.length > 1 ? 0.15 : 0.095), 0.1);
+        g = `<rect x="${f(-w / 2)}" y="-0.085" width="${f(w)}" height="0.2" rx="0.07" fill="#000" opacity="0.3" transform="translate(0.012 0.02)"/>` +
+          `<rect x="${f(-w / 2)}" y="-0.095" width="${f(w)}" height="0.2" rx="0.07" fill="#f6ecd0" stroke="#2a2016" stroke-width="0.022"/>` + `<text x="0" y="0.055" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="900" font-size="0.145" word-spacing="0.03" fill="#2a2016">${esc(label)}</text>`;
+        break;
+      }
       g = shade(0, 0.1, 0.16, 0.03) +
         P('M-0.17 0.0 Q-0.04 -0.13 0.09 0.0 Q-0.04 0.13 -0.17 0.0 Z', '#7fb3c9') + P('M0.075 0.0 L0.18 -0.08 Q0.16 0.0 0.18 0.08 Z', '#6a9db3') +
         P('M-0.06 -0.07 Q-0.02 -0.11 0.03 -0.07 Z', '#6a9db3', thin) +
@@ -411,7 +436,7 @@ function drawModPiece(kind, color, label, dim) {
         P('M0.06 -0.08 Q0.13 -0.02 0.12 0.08 Q0.11 0.14 0.02 0.14 Q0.08 0.06 0.03 -0.08 Z', '#a8844e', '') +
         P('M-0.07 -0.08 Q-0.09 -0.14 -0.04 -0.16 Q0 -0.13 0.04 -0.16 Q0.09 -0.14 0.07 -0.08 Z', '#c2622a', thin) +
         `<path d="M-0.065 -0.08 H0.065" stroke="${INK}" stroke-width="0.016" stroke-linecap="round"/>` +
-        C(0.0, 0.04, 0.035, '#c2622a');
+        C(0.0, 0.04, 0.035, '#c2622a') + (label != null ? badge(label, 0.115, 0.09) : '');
       break;
     case 'lair':
       g = shade(0, 0.13, 0.19, 0.035) +
@@ -426,13 +451,12 @@ function drawModPiece(kind, color, label, dim) {
       g = shade(0, 0.09, 0.15, 0.035) +
         P('M-0.14 -0.01 V0.03 A0.14 0.09 0 0 0 0.14 0.03 V-0.01 Z', t2.side) + E(0, -0.01, 0.14, 0.09, GOLD) +
         E(0, -0.01, 0.095, 0.058, 'none', `stroke="${t2.side}" stroke-width="0.016"`) +
-        P('M0 -0.05 L0.012 -0.022 L0.042 -0.02 L0.018 -0.002 L0.026 0.027 L0 0.01 L-0.026 0.027 L-0.018 -0.002 L-0.042 -0.02 L-0.012 -0.022 Z', t2.top, thin);
+        P('M0 -0.05 L0.012 -0.022 L0.042 -0.02 L0.018 -0.002 L0.026 0.027 L0 0.01 L-0.026 0.027 L-0.018 -0.002 L-0.042 -0.02 L-0.012 -0.022 Z', t2.top, thin) + (label != null ? badge(label, 0.125, 0.07) : '');
       break;
     }
     default:
       g = shade(0, 0.1, 0.12, 0.03) + C(0, 0, 0.1) + (label != null ? T2(label, 0, 0.04, 0.12, /^#[ef]/i.test(c) ? INK : '#fff') : '');
   }
-  if (dim) g = `<g opacity="0.5" style="filter:grayscale(1)">${g}</g>`;
   return `<g>${g}</g>`;
 }
 
@@ -453,15 +477,15 @@ export function harborMarker(type, ratio) {
   const res = RES_COLORS[type]?.bg;
   const col = res || '#3d6fa8';
   const icon = res && ART[type]
-    ? `<g transform="translate(-0.26 -0.5) scale(0.0052)">${ART[type]}</g>`
-    : `<g transform="translate(0 -0.2)" fill="none" stroke="#fff" stroke-width="0.05" stroke-linecap="round" stroke-linejoin="round"><path d="M-0.17 -0.06H0.15M0.15 -0.06l-0.07 -0.07M0.15 -0.06l-0.07 0.07M0.17 0.1H-0.15M-0.15 0.1l0.07 -0.07M-0.15 0.1l0.07 0.07"/></g>`;
+    ? `<g transform="translate(-0.22 -0.48) scale(0.0044)">${ART[type]}</g>`
+    : `<g transform="translate(0 -0.29)" fill="none" stroke="#fff" stroke-width="0.05" stroke-linecap="round" stroke-linejoin="round"><path d="M-0.17 -0.06H0.15M0.15 -0.06l-0.07 -0.07M0.15 -0.06l-0.07 0.07M0.17 0.1H-0.15M-0.15 0.1l0.07 -0.07M-0.15 0.1l0.07 0.07"/></g>`;
   return `<g class="harbor">` +
     `<rect x="-0.07" y="0.18" width="0.14" height="0.3" fill="#6b4524" stroke="#2a1a0c" stroke-width="0.025"/>` +
     `<ellipse cx="0" cy="0.5" rx="0.2" ry="0.06" fill="#4a301a" stroke="#2a1a0c" stroke-width="0.025"/>` +
     `<rect x="-0.36" y="-0.46" width="0.72" height="0.72" rx="0.15" fill="rgba(0,0,0,.35)" transform="translate(0.02 0.04)"/>` +
     `<rect x="-0.36" y="-0.5" width="0.72" height="0.72" rx="0.15" fill="${col}" stroke="#2a1a0c" stroke-width="0.045"/>` +
     icon +
-    `<text x="0" y="0.13" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="900" font-size="0.25" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="0.03" paint-order="stroke">${ratio}:1</text>` +
+    `<text x="0" y="0.15" text-anchor="middle" style="font-family:var(--font-number,Georgia,serif)" font-weight="900" font-size="0.25" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="0.03" paint-order="stroke">${ratio}:1</text>` +
     `</g>`;
 }
 

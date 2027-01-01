@@ -1,4 +1,4 @@
-import { resourceIcon, piece, modPiece } from './art.js';
+import { resourceIcon, piece, modPiece, metropolisCity } from './art.js';
 // Inline SVG icon set (parchment/tavern style). No deps.
 const O = '#3b2a1a';
 const st = `stroke="${O}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"`;
@@ -34,12 +34,10 @@ const ICONS = {
   book: P('M2 6.5c3.5-1.300 7-1 10 1 3-2 6.500-2.300 10-1V20c-3.500-1-7-.7-10 1.300C9 19.300 5.500 19 2 20z', '#7a3b2e') +
     P('M3.500 5.500c3-1 6-.6 8.500 1.200V19.600c-2.500-1.600-5.500-2-8.500-1.200z', '#f3e6c4') + P('M20.500 5.500c-3-1-6-.6-8.500 1.200V19.600c2.500-1.600 5.500-2 8.500-1.200z', '#f3e6c4') +
     P('M5.500 9c1.800-.4 3.300-.2 4.800.6M5.500 12c1.800-.4 3.300-.2 4.800.6M5.500 15c1.800-.4 3.300-.2 4.800.6M18.500 9c-1.800-.4-3.300-.2-4.800.6M18.500 12c-1.800-.4-3.300-.2-4.800.6M18.500 15c-1.800-.4-3.300-.2-4.800.6', 'none', 'stroke="#9a8462" stroke-width="1"'),
-  info: C(12, 12, 9.5, '#6d9bc3') + P('M12 11v6', 'none', 'stroke="#fff8e8" stroke-width="2.2"') + C(12, 7.5, .8, '#fff8e8'),
+  info: C(12, 12, 9.5, '#6d9bc3') + P('M12 11v6', 'none', 'stroke="#fff8e8" stroke-width="2.2"') + '<circle cx="12" cy="7.5" r="1.4" fill="#fff8e8"/>',
   close: P('M5 5l14 14M19 5L5 19', 'none', 'stroke-width="2.6"'),
   // A brass padlock: rooms that need a password.
   lock: P('M8 11V8a4 4 0 0 1 8 0v3', 'none', 'stroke-width="2.4"') + R(5, 11, 14, 10.5, '#d4a93c', 1.6) + C(12, 15.3, 1.6, '#2b2825') + P('M12 16v2.6', 'none', 'stroke-width="1.8"'),
-  boot: P('M8 3h7v9l6 3v5H5V14l3-1z', '#8a5a2b') + P('M5 20h16', 'none'),
-  wagon: R(4, 6, 15, 8, WOOD, 1) + P('M2 8l2-2M19 10h3', 'none') + C(8, 18, 3, '#d9b87a') + C(16, 18, 3, '#d9b87a'),
   crate: R(3, 5, 18, 15, '#c28a4a', 1) + P('M3 9h18M3 15h18M7 5v15M17 5v15', 'none'),
   progress: P('M5 3h12a2 2 0 0 1 2 2v14H8a3 3 0 0 1-3-3z', CRM) + P('M5 16a3 3 0 0 1 3 3 3 3 0 0 0 3 2H7a3 3 0 0 1-2-5', '#e3d3ac') + P('M9 8h7M9 11h7M9 14h4', 'none'),
   sword: P('M20 3l-1 6-9 9-4-4 9-9zM5 15l-2 2 3 3 2-2M3 21l2-2', STEEL),
@@ -47,32 +45,33 @@ const ICONS = {
   star: P('M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.400 6.100 20.500l1.200-6.500L2.500 9.400l6.600-.9z', GOLD),
   frown: C(12, 12, 9.5, '#e8c15a') + C(8.800, 10, 1, O) + C(15.200, 10, 1, O) + P('M8 17c2-3 6-3 8 0', 'none'),
   barbarian: P('M2 14h20l-4 5H6zM2 14c0-3 1-4 2-5M22 14c0-3-1-4-2-5', '#7a4a2a') + P('M12 3v11', 'none') + P('M12 4l6 8h-6z', '#d9d2c2') + P('M10.500 6L7 12h3.500z', RED),
-  metropolis: P('M7 21V8l5-5 5 5v13z', '#b8a07a') + P('M9 21v-5a3 3 0 0 1 6 0v5', '#3b2a1a') + P('M4 21V12h3M17 12h3v9M12 3V1', 'none') + P('M12 4l-2 2h4z', RED),
   science: P('M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3', '#d9efd2') + P('M7 16h10l2 3a1.500 1.500 0 0 1-1 2H6a1.500 1.500 0 0 1-1-2z', '#4e9a4e'),
   tradeTrack: P('M12 3v17M7 20h10M4 7h16', 'none') + P('M2 12l2-5 2 5a2.500 2 0 0 1-4 0zM18 12l2-5 2 5a2.500 2 0 0 1-4 0z', '#e8c53a') + C(12, 3.500, 1.500, GOLD),
   politics: P('M5 3h14v13l-7 6-7-6z', '#3f77b8') + P('M12 7l1.500 3 3.200.4-2.400 2.200.7 3.200L12 14l-3 1.800.7-3.200-2.400-2.200 3.200-.4z', '#f1d88a', 'stroke-width="1"'),
-  robot: R(4, 7, 16, 13, '#b9c2c9', 3) + P('M12 7V3', 'none') + C(12, 3, 1.300, RED) + C(9, 12.500, 2, '#fff') + C(15, 12.500, 2, '#fff') + P('M9 17h6', 'none'),
-  crown: P('M3 18l-1-11 5 4 5-7 5 7 5-4-1 11z', GOLD) + C(12, 5, 1, RED),
+  robot: R(4, 7, 16, 13, '#b9c2c9', 3) + P('M12 7V4.500', 'none') + C(12, 3.200, 1.900, RED) + C(9, 12.500, 2, '#fff') + C(15, 12.500, 2, '#fff') + P('M9 17h6', 'none'),
+  crown: P('M3 18l-1-11 5 4 5-7 5 7 5-4-1 11z', GOLD) + C(12, 4.500, 1.600, RED),
   chat: P('M3 5h18v11H10l-5 4v-4H3z', '#fff8e8') + P('M7 9h10M7 12h6', 'none'),
   anchor: C(12, 5, 2, 'none') + P('M12 7v14M8 11h8M4 14c0 4 4 7 8 7s8-3 8-7M4 14l-2 2M20 14l2 2', 'none'),
   castle: P('M3 21V8h3v2h2V8h3v2h2V8h3v2h2V8h3v13z', '#b7a58a') + P('M10 21v-5a2 2 0 0 1 4 0v5', O),
 };
 ICONS.river = P('M3 8c4-3 6 3 9 0s6-3 9 0M3 14c4-3 6 3 9 0s6-3 9 0M3 20c4-3 6 3 9 0s6-3 9 0', 'none', 'stroke="#3f7fb0" stroke-width="2.4"');
-ICONS.camel = P('M3 20v-5l2-3h2l1-3 2 3 3-2 2 3h3l2 2v8h-2v-5h-3v5h-2v-4H9v4H7v-4H5v4z', '#c9a05a');
 ICONS.eventCard = R(4, 2.5, 16, 19, CRM, 2) + P('M13 5l-4 8h3l-1 6 5-9h-3z', GOLD);
 ICONS.compass = C(12, 12, 9.5, CRM) + P('M12 5l3 7-3 7-3-7z', RED) + P('M12 5l3 7H9z', '#3b2a1a');
 ICONS.link = P('M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1', 'none', 'stroke-width="2"');
 ICONS.chains = ICONS.link;
 
-const EMOJI = { '🪙': 'coin', '⚔': 'sword', '⚔️': 'sword', '📈': 'improve', '🂡': 'progress', '🐟': 'fish', '👢': 'boot', '⛵': 'ship', '★': 'star', '☹': 'frown', '☹️': 'frown', '📦': 'crate', '🛒': 'wagon', '⛓': 'chains', '⛓️': 'chains', '🃏': 'devCard' };
+const EMOJI = { '🪙': 'goldCoin', '⚔': 'sword', '⚔️': 'sword', '📈': 'improve', '🂡': 'progress', '🐟': 'fish', '👢': 'boot', '⛵': 'ship', '★': 'star', '☹': 'frown', '☹️': 'frown', '📦': 'crate', '🛒': 'wagon', '⛓': 'chains', '⛓️': 'chains', '🃏': 'devCard' };
 // Pieces use the board's own drawings, in the colour of the text around them (the player's colour in
 // the log and the build bar), so a settlement looks the same on the board and everywhere else.
 const BOARD = (svg, scale, dy = 0) => `<g transform="translate(12 ${12 + dy}) scale(${scale})">${svg}</g>`;
 ICONS.settlement = BOARD(piece('settlement', 'currentColor'), 68, 0.5);
 ICONS.city = BOARD(piece('city', 'currentColor'), 58, 0.5);
-ICONS.ship = BOARD(piece('ship', 'currentColor'), 54, 0.5);
+ICONS.ship = BOARD(piece('ship', 'currentColor'), 50, 1.5);
 ICONS.knight = BOARD(modPiece('knight', 'currentColor'), 62, 1.5);
 ICONS.wall = BOARD(modPiece('wall', 'currentColor'), 38, -1.5);
+ICONS.metropolis = BOARD(metropolisCity('currentColor'), 50, 2);
+for (const [k, scale, dy] of [['wagon', 50, 1], ['camel', 54, 1], ['boot', 58, 1]]) ICONS[k] = BOARD(modPiece(k, '#a9733a'), scale, dy);
+ICONS.goldCoin = BOARD(modPiece('coin'), 66, 0); // the expansions' gold, not the blue coin commodity
 ICONS.road = `<g transform="translate(12 12) rotate(-32)"><rect x="-10.5" y="-3" width="21" height="6" rx="1.2" fill="currentColor"/>` +
   `<rect x="-10" y="-2.6" width="20" height="1.8" rx=".6" fill="color-mix(in srgb, currentColor 76%, #fff)"/>` +
   `<rect x="-10" y="1" width="20" height="1.6" rx=".6" fill="color-mix(in srgb, currentColor 74%, #000)"/>` +

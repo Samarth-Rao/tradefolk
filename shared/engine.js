@@ -1045,7 +1045,13 @@ export function viewFor(s, p, opts) {
     if (typeof m.view === 'function') v.mod[m.id] = m.view(s, ctx, me);
     if (me != null && typeof m.ui === 'function') {
       const u = m.ui(s, ctx, me) || {};
-      if (u.actions) v.ui.actions.push(...u.actions);
+      for (const d of u.actions || []) { // a grey button says what is missing
+        if (d.enabled === false && !d.hint && d.cost) {
+          const short = Object.entries(d.cost).filter(([r, k]) => (s.players[me].hand[r] || 0) < k).map(([r, k]) => `${k - (s.players[me].hand[r] || 0)} ${ctx.N(r, k - (s.players[me].hand[r] || 0))}`);
+          if (short.length) d.hint = 'Needs ' + short.join(' + ');
+        }
+        v.ui.actions.push(d);
+      }
       if (u.prompt && !v.ui.prompt) v.ui.prompt = u.prompt;
     }
   }

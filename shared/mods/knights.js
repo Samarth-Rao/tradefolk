@@ -574,13 +574,19 @@ function legalMoveSets(s, p) {
 const choice = (arr, label) => arr.map((x) => ({ value: x, label: label(x) }));
 const otherPlayers = (s, p, f = () => true) => s.players.map((_, i) => i).filter((i) => i !== p && f(i));
 
+const each = (list, f) => Object.fromEntries(list.map((x) => [x, f(x)]));
+/** The knights the smith can promote after first: each level holds two, and the first one just moved up. */
+function secondSmith(s, p, list, first) {
+  const after = (v) => s.vpieces[v].level + (v === first ? 1 : 0);
+  return list.filter((v) => v !== first && knightsOf(s, p).filter((u) => after(u) === s.vpieces[v].level + 1).length < 2);
+}
 function cardPicks(s, ctx, p, id) {
   const m = st(s), hand = s.players[p].hand;
   const pl = (opts, label) => ({ key: 'victim', kind: 'player', label, options: opts });
   switch (id) {
     case 'alchemist': return [0, 1].map((i) => ({ key: i ? 'b' : 'a', kind: 'choice', label: i ? 'Second die' : 'First die', options: choice([1, 2, 3, 4, 5, 6], String) }));
     case 'engineer': { const o = citiesOf(s, p).filter((v) => !s.buildings[v].wall); return wallsOf(s, p).length < WALL_MAX && o.length ? [{ key: 'at', kind: 'vertex', label: ctx.t('Your {city}'), options: o }] : null; }
-    case 'inventor': { const o = s.board.hexes.filter((h) => R.isLandHex(h) && h.number && !NOSWAP.includes(h.number)).map((h) => h.id); return o.length >= 2 ? [1, 2].map((i) => ({ key: 'h' + i, kind: 'hex', label: 'Number token ' + i, options: o })) : null; }
+    case 'inventor': { const o = s.board.hexes.filter((h) => R.isLandHex(h) && h.number && !NOSWAP.includes(h.number)).map((h) => h.id); return o.length >= 2 ? [1, 2].map((i) => ({ key: 'h' + i, kind: 'hex', label: 'Number token ' + i, options: o, ...(i > 1 ? { not: ['h1'] } : {}) })) : null; }
     case 'irrigation': return adjacentHexes(s, p, 'fields').length ? [] : null;
     case 'mining': return adjacentHexes(s, p, 'mountains').length ? [] : null;
     case 'medicine': { const o = R.legalCities(s, p); return o.length && afford(hand, COST.medicine) ? [{ key: 'at', kind: 'vertex', label: ctx.t('Your {settlement}'), options: o }] : null; }
@@ -588,7 +594,7 @@ function cardPicks(s, ctx, p, id) {
     case 'smith': {
       const o = promotable(s, p);
       if (!o.length) return null;
-      return o.length > 1 ? [{ key: 'a', kind: 'vertex', label: ctx.t('First {knight}'), options: o }, { key: 'b', kind: 'vertex', label: ctx.t('Second {knight}'), options: o }] : [{ key: 'a', kind: 'vertex', label: ctx.t('{knight}'), options: o }];
+      return o.length > 1 ? [{ key: 'a', kind: 'vertex', label: ctx.t('First {knight}'), options: o }, { key: 'b', kind: 'vertex', label: ctx.t('Second {knight}'), options: o, by: { key: 'a', of: each(o, (v) => secondSmith(s, p, o, v)) }, optional: true }] : [{ key: 'a', kind: 'vertex', label: ctx.t('{knight}'), options: o }];
     }
     case 'commercialHarbor': { const o = RES.filter((r) => hand[r] > 0); return o.length && otherPlayers(s, p, (i) => COMMODITIES.some((c) => s.players[i].hand[c] > 0)).length ? [{ key: 'res', kind: 'choice', label: 'Offer', options: choice(o, (r) => ctx.N(r)) }] : null; }
     case 'masterMerchant': { const o = otherPlayers(s, p, (i) => vpOf(s, i) > vpOf(s, p) && handN(s.players[i].hand) > 0); return o.length ? [pl(o, 'From whom?')] : null; }
@@ -620,7 +626,7 @@ function promptFor(s, ctx, p) {
     case 'displaced': return one(ctx.t('Your {knight} was displaced: move it to a free spot.'), [{ key: 'at', kind: 'vertex', label: 'New spot', options: d.options.filter((v) => emptyV(s, v)) }], 'Move');
     case 'mm': {
       const vh = s.players[d.victim].hand, k = Math.min(2, handN(vh)), o = choice(heldTypes(vh), (r) => `${ctx.N(r)} (${vh[r]})`);
-      return one(`${ctx.nm(s, d.victim)}'s hand: take ${k} cards.`, [{ key: 'a', kind: 'choice', label: 'First card', options: o }, ...(k > 1 ? [{ key: 'b', kind: 'choice', label: 'Second card', options: o }] : [])], 'Take');
+      return one(`${ctx.nm(s, d.victim)}'s hand: take ${k} cards.`, [{ key: 'a', kind: 'choice', label: 'First card', options: o }, ...(k > 1 ? [{ key: 'b', kind: 'choice', label: 'Second card', options: o, by: { key: 'a', of: each(heldTypes(vh), (r) => o.filter((x) => x.value !== r || vh[r] > 1)) } }] : [])], 'Take');
     }
     case 'spy': return one(`${ctx.nm(s, d.victim)}'s ${ctx.N('progressCard', 2)}: take one.`, [{ key: 'card', kind: 'choice', label: 'Take', options: choice([...new Set(m.prog[d.victim].filter((c) => !VP_CARDS.has(c)))], (c) => cname(ctx, c)) }], 'Take');
   }
@@ -662,8 +668,8 @@ function ui(s, ctx, p) {
   if (mine) {
     const ms = legalMoveSets(s, p);
     const tos = (f) => [...new Set(ms[f].flatMap((v) => (f === 'move' ? moveTargets(s, p, v) : displaceTargets(s, p, v))))];
-    if (ms.move.length) act.push({ label: ctx.t('Move {knight}'), text: ctx.t('To an empty corner along your {road+s}. It is inactive afterward.'), group: 'knights', action: { type: 'knights.move' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.move }, { key: 'to', kind: 'vertex', label: 'To', options: tos('move') }] });
-    if (ms.displace.length) act.push({ label: ctx.t('Displace {knight}'), text: ctx.t('Pushes out a weaker {knight} of another player. Yours is inactive afterward.'), group: 'knights', action: { type: 'knights.displace' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.displace }, { key: 'to', kind: 'vertex', label: 'Target', options: tos('displace') }] });
+    if (ms.move.length) act.push({ label: ctx.t('Move {knight}'), text: ctx.t('To an empty corner along your {road+s}. It is inactive afterward.'), group: 'knights', action: { type: 'knights.move' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.move }, { key: 'to', kind: 'vertex', label: 'To', options: tos('move'), by: { key: 'from', of: each(ms.move, (v) => moveTargets(s, p, v)) } }] });
+    if (ms.displace.length) act.push({ label: ctx.t('Displace {knight}'), text: ctx.t('Pushes out a weaker {knight} of another player. Yours is inactive afterward.'), group: 'knights', action: { type: 'knights.displace' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.displace }, { key: 'to', kind: 'vertex', label: 'Target', options: tos('displace'), by: { key: 'from', of: each(ms.displace, (v) => displaceTargets(s, p, v)) } }] });
     if (ms.chase.length) act.push({ label: ctx.t('Chase the {robber}'), text: ctx.t('Moves the {robber} and steals a card. Your {knight} is inactive afterward.'), group: 'knights', action: { type: 'knights.chase' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.chase }] });
     for (const id of [...new Set(m.prog[p])]) {
       if (id === 'crane' || id === 'alchemist') continue;

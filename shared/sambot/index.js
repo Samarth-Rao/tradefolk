@@ -123,6 +123,7 @@ function makeBot(opts, w) {
     sbForecast: opts.sbForecast === true, // special build: the forecast lets seats build between turns (lab: sbf)
     robDots: opts.robdots ?? (opts.gameId === SIM ? 0 : 1), // (not in playouts: those stay as the C++ plays them)
     // the robber goes to no hex that plainly blocks less than another (robberHexes); 0: off
+    longShots: !!opts.longshots, // lab: offers with hardly a chance also go to people (worthAsking)
     roadGuard: opts.roadguard ?? (opts.gameId === SIM ? 0 : 3), // this close to winning, no deal that lets the other take my Longest Road or Largest Army (awardGift); 0: off
     winNowV: opts.winNowV || 1, // 2: also card purchases and partners not on turn (lab: wn2)
     wgold: opts.wgold ?? (!!ROOT_WGOLD && !opts.before), // wagons: 2 gold for a card is my own move (modsim.js wagonsMoves; lab: wgd)
@@ -500,7 +501,7 @@ function bestCounter(bot, w, t, gainOf) {
     if (L) {
       can = can || openBuilds(w0, from);
       P = takeChance(L, from, takeFacts(w0, from, can, c.give, c.get, theirs, dflt.margin, expectedHand(bot.view, me, from)));
-      if (P < 0.05) continue;
+      if (P < (w.players[from].isBot === false && !bot.longShots ? LONG_SHOT : 0.05)) continue;
     } else {
       P = sigmoid((theirs - dflt.margin) / st.scale) * st.grudge;
       if (P < 0.25) continue;
@@ -588,6 +589,26 @@ function mayHold(bot, w, q, get) {
   for (const r in get) { need += get[r]; p *= pAtLeast(h[r] || 0, get[r]); }
   return need <= (w.players[q].handCount || 0) && p >= bot.pHold;
 }
+
+/**
+ * The chance that somebody takes an offer, seen from each other seat: the cards I know or expect there, what the
+ * deal does for that seat, and how players in such a spot answer (takes.js).
+ */
+function anyTaker(bot, w, o) {
+  const me = w.you, like = PERSONA('default');
+  let no = 1;
+  for (let q = 0; q < w.players.length; q++) {
+    if (q === me || refuses(bot, w, q) || !mayHold(bot, w, q, o.get)) continue;
+    const wq = asSeat(w, q), theirs = tradeUtility(bot, wq, me, playerTrade(wq, me, q, o.give, o.get), like);
+    no *= 1 - takeChance(bot.takes || NO_TAKES, q, takeFacts(w, q, openBuilds(w, q), o.give, o.get, theirs, like.margin, expectedHand(bot.view, me, q)));
+  }
+  return 1 - no;
+}
+const NO_TAKES = { seats: {} }; // nothing learned yet: how people answer on average
+const LONG_SHOT = 0.1; // with people at the table, no offer that has less of a chance than this: it only costs them time
+const LAST_SHOT = 0.05; // the same for an offer that would win me the game
+/** Whether an offer is worth people's time (bots among themselves: always). P: its chance, where it is known already. */
+const worthAsking = (bot, w, o, least = LONG_SHOT, P = null) => bot.longShots || !peopleAt(w) || (P ?? anyTaker(bot, w, o)) >= least;
 
 const refuses = (bot, w, q) => bot.tradeCapVp != null && (w.players[q].vp || 0) >= bot.tradeCapVp;
 
@@ -766,7 +787,8 @@ function bestOffer(bot, w, bestWithout) {
   const rank = !!self && bot.offerRank > 0; // by the chance of a taker times my gain
   const skip = (key) => mem.made.has(key) || (mem.winMade && mem.winMade.has(key)) || (hist && !(bot.offerRepeat && !people) && hist.before.has(key));
   const once = self && bot.offers; // bot.learn, bot.offerOrder
-  const screened = once ? screenedOnce(bot, w, { self, rank }).filter((s) => !skip(offerKey(s.o))) : screenOffers(bot, w, { self, rank, skip });
+  const screened = (once ? screenedOnce(bot, w, { self, rank }).filter((s) => !skip(offerKey(s.o))) : screenOffers(bot, w, { self, rank, skip }))
+    .filter((s) => worthAsking(bot, w, s.o, LONG_SHOT, self && bot.takes ? s.P : null));
   let pick = null, pick2 = null, pv = bestWithout + bot.persona.margin;
   // With bot.selfOffer, offers a player like me would take come first; the others only when none of those pays.
   const selfOnly = people && (mem.selfOnly || 0) >= bot.humanSelfOnly ? [] : screened.filter((x) => !x.ok); // with people: a cap on offers that only I would take
@@ -959,6 +981,7 @@ function winOffer(bot, w) {
     const key = offerKey(o);
     if (mem.made.has(key) || (mem.winMade && mem.winMade.has(key))) continue;
     if (!w.players.some((_, q) => q !== w.you && mayHold(bot, w, q, o.get))) continue; // somebody may hold the card
+    if (!worthAsking(bot, w, o, LAST_SHOT)) continue; // and might part with it
     mem.win = (mem.win || 0) + 1;
     (mem.winMade = mem.winMade || new Set()).add(key);
     if (bot.atOnce) startWait(w, mem);
@@ -1074,7 +1097,7 @@ function maxOffer(bot, w) {
   cands.sort((a, b) => b.ev - a.ev);
   const follow = (x) => search(bot, x, bot.depth - 1);
   let pick = null, pev = bot.persona.margin, pick2 = null, pev2 = pev; // bot.atOnce: the second best goes up with it
-  for (const c of cands.slice(0, 4)) {
+  for (const c of (peopleAt(w) ? cands.filter((x) => worthAsking(bot, w, x.o)) : cands).slice(0, 4)) {
     const top = [...c.parts].sort((a, b) => b.P * b.quick - a.P * a.quick).slice(0, 2);
     for (const x of top) x.gain = tradeGain(bot, w, me, x.q, c.o.give, c.o.get, { rounds: bot.forecast, mix: bot.mix, follow, seed: w.turn }).gain;
     const ev = expectedBest(top.filter((x) => x.gain > 0), (x) => x.gain);
@@ -1640,3 +1663,9 @@ function playOut(bot, w, cands, differ, opts) {
   return job.move;
 }
 const SIM = 'playout'; // the simulated games' id
+/** The chance that anyone at the table takes this offer (tools). */
+export function samTakeChance(view, p, offer) {
+  const w = prepare(view, p, undefined, {}), bot = makeBot({ level: 10 }, w);
+  bot.view = view;
+  return anyTaker(bot, w, offer);
+}

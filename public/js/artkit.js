@@ -26,8 +26,10 @@ const brk = (x, y, w) =>
   `<rect x="${x}" y="${y}" width="${w}" height="16" rx="3" fill="#f29a72"/>` +
   `<rect x="${x}" y="${y + 11}" width="${w}" height="5" rx="2.5" fill="#c9583a"/>` +
   `<rect x="${x + 3}" y="${y + 3}" width="${w * 0.4}" height="3.5" rx="1.7" fill="#ffd2bd"/>`;
-const outlineOf = (body) =>
-  `<g class="ol" stroke="#2b1d0e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">${body.replace(/fill="[^"]*"/g, 'fill="#2b1d0e"').replace(/stroke="(?!#2b1d0e)[^"]*"/g, 'stroke="#2b1d0e"').replace(/opacity="[^"]*"/g, '')}</g>`;
+// The body again in the outline's ink, w wider. Parts that carry a stroke in their own fill colour (gold, a fish's tail) or are
+// only a stroke (the wheat's stem) grow by w too, or the outline would stay hidden under them.
+const outlineOf = (body, w = 6) =>
+  `<g class="ol" stroke="#2b1d0e" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${body.replace(/fill="(#\w+)" stroke="\1" stroke-width="([\d.]+)"|(stroke="#c98d22") stroke-width="([\d.]+)"/g, (m, c, n, s, k) => `${s || `fill="${c}"`} stroke-width="${+(n || k) + w}"`).replace(/fill="[^"]*"/g, 'fill="#2b1d0e"').replace(/stroke="(?!#2b1d0e)[^"]*"/g, 'stroke="#2b1d0e"').replace(/opacity="[^"]*"/g, '')}</g>`;
 
 export const ART = {
   wood: SH +
@@ -55,7 +57,7 @@ export const ART = {
     '<path d="M38 62H28a6 6 0 0 1-6-6V40a6 6 0 0 1 12 0V50H38Z" fill="#5fa35a"/><path d="M62 52h10V36a6 6 0 0 1 12 0V50a6 6 0 0 1-6 6H62Z" fill="#5fa35a"/>' +
     '<path d="M22 44V40a6 6 0 0 1 6-6v16Z" fill="#86c47e"/><path d="M72 44V38a6 6 0 0 1 6-4v10Z" fill="#86c47e"/>' +
     '<path d="M12 90Q14 78 28 78Q38 78 40 90Z" fill="#c9a16a"/><path d="M16 84Q22 79 28 80" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>' +
-    '<path d="M50 14V28M45 18l5 4" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>',
+    '<path d="M46 26Q44 30 44 40" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>',
   gold: SH + nug(30, 74, 1.1) + nug(70, 74, 1.1) + nug(50, 48, 1.3) +
     '<path d="M78 20l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff"/>',
   fish: SH +
@@ -84,15 +86,17 @@ export const ART = {
     '<circle cx="50" cy="48" r="5" fill="#5b8fd6" opacity=".0"/>',
   tuft: '<path d="M50 90Q48 60 30 40Q46 56 52 90ZM52 90Q54 50 62 24Q62 56 58 90ZM54 90Q64 66 84 54Q68 72 60 90Z" fill="currentColor"/>',
 };
+const BODY = {};
 // Every drawing gets a dark sticker outline so it reads on a card of its own color.
-for (const k of Object.keys(ART)) if (k !== 'tuft' && ART[k].startsWith(SH)) { const b = ART[k].slice(SH.length); ART[k] = SH + outlineOf(b) + b; }
+for (const k of Object.keys(ART)) if (k !== 'tuft' && ART[k].startsWith(SH)) { const b = BODY[k] = ART[k].slice(SH.length); ART[k] = SH + outlineOf(b) + b; }
 ART.goldCoin = ART.gold;
+for (const [k, r] of Object.entries({ goldCoin: 'gold', forest: 'wood', hills: 'brick', pasture: 'wool', fields: 'grain', mountains: 'stone' })) BODY[k] = BODY[r];
 ART.forest = ART.wood; ART.hills = ART.brick; ART.pasture = ART.wool; ART.fields = ART.grain; ART.mountains = ART.stone;
 
 export function artSvg(key, size = 24, attrs = '') {
   let b = ART[key];
   if (!b) return '';
   // keep the sticker outline about 1px on screen: thinner art units when drawn small
-  if (size < 60) b = b.replace('class="ol" stroke="#2b1d0e" stroke-width="6"', `class="ol" stroke="#2b1d0e" stroke-width="${size < 36 ? 3 : 4.5}"`);
+  if (size < 60 && BODY[key]) b = SH + outlineOf(BODY[key], size < 36 ? 3 : 4.5) + BODY[key];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100" ${attrs}>${b}</svg>`;
 }

@@ -481,8 +481,8 @@ export default {
         else {
           const avail = m.coast.filter((h) => m.barb[h] > 0), live = m.coast.filter((h) => !H[h].conquered);
           d.picks = [];
-          for (let i = 1; i <= Math.min(2, avail.length); i++) d.picks.push({ key: 'f' + i, kind: 'hex', label: t('Take {a:barbarian} from'), options: avail });
-          for (let i = 1; i <= Math.min(2, live.length); i++) d.picks.push({ key: 't' + i, kind: 'hex', label: t('Put it on'), options: live });
+          for (let i = 1; i <= Math.min(2, avail.length); i++) d.picks.push({ key: 'f' + i, kind: 'hex', label: t('Take {a:barbarian} from'), options: avail, ...(i > 1 ? { not: ['f1'] } : {}) });
+          for (let i = 1; i <= Math.min(2, live.length); i++) d.picks.push({ key: 't' + i, kind: 'hex', label: t('Put it on'), options: live, not: i > 1 ? ['f1', 'f2', 't1'] : ['f1', 'f2'], optional: true });
         }
         acts.push(d);
       }
@@ -491,7 +491,7 @@ export default {
         const k = m.knights[e];
         if (k.p !== p || k.moved === s.turn) continue;
         const dist = edgeDist(s, ctx, e, 5);
-        const opts = Object.keys(dist).map(Number).filter((f) => dist[f] >= 1 && !m.knights[f] && !castle.has(f));
+        const opts = Object.keys(dist).map(Number).filter((f) => dist[f] >= 1 && (dist[f] <= 3 || me.grain > 0) && !m.knights[f] && !castle.has(f));
         acts.push({ label: t('Move {raidKnight}'), hint: t('Up to 3 paths; 4-5 paths cost 1 {grain}'), enabled: opts.length > 0, action: { type: 'raids.move', from: e }, group: 'knights',
           picks: [{ key: 'to', kind: 'edge', label: t('Move the {raidKnight} to'), options: opts }] });
       }
