@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 const IDLE_MS = 5 * 60e3, SLOW_MS = 12e3, REST_MS = 30e3;
 const MEMORY = { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 }; // small new space: the thread makes much short-lived data, and without a limit it keeps some 50 MB more
 
-export function createBots({ botStart, think, isSam, off = process.env.SAMBOT === 'off', idleMs = IDLE_MS, slowMs = SLOW_MS, memory = MEMORY, file = new URL('./bot-worker.js', import.meta.url), log = console.error }) {
+export function createBots({ botStart, think, isSam, off = process.env.SAMBOT === 'off', idleMs = IDLE_MS, slowMs = SLOW_MS, memory = MEMORY, limitMs, file = new URL('./bot-worker.js', import.meta.url), log = console.error }) {
   let worker = null, nextId = 1, idle = null, restUntil = 0;
   let stuck = null; // runs while questions are open, and starts again with every sign of life from the thread
   const open = new Map(); // id -> the question
@@ -29,7 +29,7 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
   }
   function rest() { clearTimeout(idle); idle = setTimeout(() => (open.size ? rest() : drop()), idleMs); idle.unref(); }
   function start() {
-    worker = new Worker(file, { resourceLimits: memory });
+    worker = new Worker(file, { resourceLimits: memory, workerData: { limitMs } });
     worker.unref(); // it never keeps the server from stopping
     worker.on('message', ({ id, act, cut, error, beat }) => {
       if (beat) for (const [i, q] of [...open]) if (!q.alive()) { worker.postMessage({ cancel: i }); take(i); q.gone(); } // no thinking for nothing

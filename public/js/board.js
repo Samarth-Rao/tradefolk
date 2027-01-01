@@ -350,8 +350,9 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     }
     for (const id of hl.hexes || []) {
       const h = board.hexes[id]; if (!h) continue;
-      const pts = h.corners.map((c) => { const v = board.vertices[c]; return `${f(h.x + (v.x - h.x) * 0.95)},${f(h.y + (v.y - h.y) * 0.95)}`; }).join(' ');
-      o += `<polygon ${attrs('hex', id, L('Hex') + ': ' + nm(h.terrain) + (h.number ? ' ' + h.number : ''))} points="${pts}" fill="rgba(255,240,150,.25)" stroke="#ffd84a" stroke-width="0.09" stroke-linejoin="round" class="bd-hl bd-ring" paint-order="stroke"/>`;
+      const on = hl.picked === id, k = 0.74; // well inside the tile: the pieces on its edges and corners stay in full view
+      const pts = h.corners.map((c) => { const v = board.vertices[c]; return `${f(h.x + (v.x - h.x) * k)},${f(h.y + (v.y - h.y) * k)}`; }).join(' ');
+      o += `<polygon ${attrs('hex', id, L('Hex') + ': ' + nm(h.terrain) + (h.number ? ' ' + h.number : ''))} points="${pts}" fill="${on ? 'rgba(255,226,90,.5)' : 'rgba(255,240,150,.16)'}" stroke="${on ? '#fff3b0' : '#ffd84a'}" stroke-width="${on ? 0.08 : 0.045}" stroke-linejoin="round"/>`;
     }
     set(hlG, o);
   }
@@ -373,7 +374,13 @@ export function createBoard(container, { onClick, frame = false, gestures = true
   }
 
   function destroy() { svg.remove(); ptrs.clear(); }
-  return { render, destroy, zoomBy, resetZoom };
+  /** Where a hex is on the screen: { x: its middle, top, bottom }. */
+  function hexAt(B, id) {
+    const h = B.hexes[id], m = h && svg.getScreenCTM?.(); if (!m) return null;
+    const ys = h.corners.map((c) => B.vertices[c].y), y = (v) => m.b * h.x + m.d * v + m.f;
+    return { x: m.a * h.x + m.c * h.y + m.e, top: y(Math.min(...ys)), bottom: y(Math.max(...ys)) };
+  }
+  return { render, destroy, zoomBy, resetZoom, hexAt };
 }
 
 // Lays the land tiles from the middle out, then the harbors and numbers, then any pieces (CSS in style.css: svg.lay).

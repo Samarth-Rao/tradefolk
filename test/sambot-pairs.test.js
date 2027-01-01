@@ -213,12 +213,12 @@ function serve(seed, { people = [1, 2, 3], think, mode, level = 10, opts = ON, t
 const never = () => 1e9, late = (q, id) => 2000 + ((q * 7 + id * 5) % 9) * 1000, backwards = (q, id) => 1500 + (id % 2) * 5000;
 const WAIT = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 {
-  for (const [mode, most, waits] of [[undefined, 3, 2], ['max', 3, 2]]) {
+  for (const [mode, most, waits] of [[undefined, 2, 1], ['max', 2, 1]]) {
     const r = serve(11, { think: never, mode });
     assert.deepEqual([r.offers, r.waits, r.open], [most, waits, 2], `${mode || 'level 10'}: offers and waits a turn`);
     assert.ok(r.longest <= WAIT + 4000, `one clock for both: ${r.longest} ms`);
     const f = serve(12, { think: never, mode, timer: 'fast' });
-    assert.deepEqual([f.offers, f.waits], [3, 2], 'fast timer: two waits');
+    assert.deepEqual([f.offers, f.waits], [2, 1], 'fast timer: the same');
   }
   ok('nobody answers: the limits, and one clock for two offers');
 }

@@ -15,7 +15,7 @@ export const LOG = [
   'A new game of {game} for {n} players. First to {n2} {vp} wins.', 'Setup done. First roll.',
   '{who} takes {longestRoad}.', '{who} takes {largestArmy}.', '{who} takes {harbormaster}.', '{longestRoad} is unclaimed.', '{largestArmy} is unclaimed.', '{harbormaster} is unclaimed.',
   '\u{1F3C6} {who} wins with {n} {vp}!', '{who} finds open {sea}.', '{who} discovers {terrain}!', '{who} gets {cards} for the discovery.', '{who} settles a new island: {islandBonus} +2 {vp}.',
-  'The {bank} is short of {res}; nobody receives it.', '{who} gets {cards}.', '{who} rolls {n}.', '{who} takes the paired Action phase.',
+  'The {bank} is short of {res}; nobody receives it.', '{who} gets {cards}.', '{who} rolls {n}.', '{who} takes the paired Action phase.', '{who} takes back the last move.',
   '{who} places {a:settlement} and collects {cards}.', '{who} places {a:city} and collects {cards}.', '{who} places {a:settlement}.', '{who} places {a:city}.', '{who} places {a:road}.', '{who} places {a:ship}.',
   '{who} discards {n}.', '{who} moves the {robber} to {terrain} {n}.', '{who} moves the {robber} to {terrain}.', '{who} moves the {pirate}.', '{who} takes {cards} ({gold}).', '{who} moves a {ship}.',
   '{who} buys {a:devCard}.', '{who} trades {cards} to the {bank} for {cards2}.', '{who} offers {cards} for {cards2}.', '{who} trades {cards} with {other} for {cards2}.', '{who} steals a card from {other}.',

@@ -80,7 +80,7 @@ ok('no playouts unless asked for, nor with modules, Seafaring, 5 players or lowe
 for (const [CPP, PLAY] of [[CPP_TWO, TWO], [CPP_RACE, RACE], [CPP_FULL, FULL], [CPP_SOME, SOME]]) {
   fresh();
   playoutStats.log = [];
-  const trace = [], g = whole(play(CPP.seed, sam({ playouts: PLAY }), { trace })), by = new Map();
+  const trace = [], g = whole(play(CPP.seed, sam({ playouts: PLAY, robdots: 0, roadguard: 0 }), { trace })) /* the C++ has neither rule */, by = new Map();
   for (const l of trace) { const t = l.split('/')[0]; by.set(t, [...(by.get(t) || []), l]); }
   const want = CPP.turns.split(' '), got = [...by.values()].map((l) => hash(l.join('\n')));
   const at = got.findIndex((h, i) => h !== want[i]);

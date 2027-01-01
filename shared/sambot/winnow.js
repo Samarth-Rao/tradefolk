@@ -102,6 +102,39 @@ export function reachNow(w, q, hand, opts = {}) {
   return best;
 }
 
+/** Level with the holder of Largest Army in knights played, could q buy an action card with `hand`? One more knight takes it. */
+export function nearsArmy(w, q, hand) {
+  const from = w.awards && !w.noAwards ? w.awards.largestArmy : null, cost = w.costs && w.costs.devCard;
+  if (from == null || from === q || !cost || w.devEnabled === false || !(w.deckCount > 0)) return false;
+  return (w.players[q].soldiers || 0) >= (w.players[from].soldiers || 0) && !!payWith(hand, cost, ratesOf(w, q));
+}
+
+/** Could q, holding `hand`, take Longest Road from its holder in one turn: by roads of their own, or by a settlement that cuts the holder's? */
+export function takesRoad(w, q, hand) {
+  const from = w.awards && !w.noAwards && !w.noRoads ? w.awards.longestRoad : null;
+  if (from == null || from === q || !w.costs || !w.costs.road) return false;
+  const rates = ratesOf(w, q);
+  const go = (x, h, left) => {
+    if (x.awards.longestRoad !== from) return true;
+    const pieces = x.players[q].piecesLeft || {};
+    const house = pieces.settlement > 0 && x.costs.settlement && payWith(h, x.costs.settlement, rates);
+    if (house) for (const at of R.legalSettlements(x, q)) {
+      if (!x.board.vertices[at].edges.some((e) => x.roads[e] === from || (x.ships && x.ships[e] && x.ships[e].p === from))) continue;
+      if (build(x, q, 'settlement', at, { free: true }).awards.longestRoad !== from) return true;
+    }
+    const paid = left > 0 && pieces.road > 0 && payWith(h, x.costs.road, rates);
+    if (!paid) return false;
+    const next = R.legalRoads(x, q).map((e) => build(x, q, 'road', e, { free: true }));
+    if (next.some((y) => y.awards.longestRoad !== from)) return true;
+    if (!payWith(paid, x.costs.road, rates) && !payWith(paid, x.costs.settlement || x.costs.road, rates)) return false;
+    // Every next road for the first, then only the longest: two roads can join up, more are a line.
+    next.sort((a, b) => b.players[q].roadLen - a.players[q].roadLen);
+    return next.slice(0, left === ROADS_DEEP ? next.length : 2).some((y) => go(y, paid, left - 1));
+  };
+  return go(w, hand, ROADS_DEEP);
+}
+const ROADS_DEEP = 4;
+
 /**
  * P(q wins this turn) holding `hand`. hiddenP: my belief that each of their
  * action cards is a victory point (brain.js hiddenVp gives n * p).

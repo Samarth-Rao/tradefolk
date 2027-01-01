@@ -85,13 +85,18 @@ assert.equal(samReady(), false, 'SamBot is not loaded in the main thread');
   }
   Math.random = real;
   assert.equal(spots.length, 8);
-  const bots = make(), alone = []; let t = Date.now();
+  const bots = make({ limitMs: 25e3 }), alone = []; let t = Date.now();
   for (const [i, s] of spots.entries()) alone.push((await ask(bots, s, 'sam10max', undefined, 'one' + i))[1]);
   const one = Date.now() - t; t = Date.now();
   const together = await Promise.all(spots.map((s, i) => ask(bots, s, 'sam10max', undefined, 'all' + i)));
   assert.deepEqual(together.map(([, a]) => a), alone);
   assert.deepEqual([bots.stats().cut, bots.stats().failed], [0, 0]);
   ok(`eight close choices at once get the moves each gets alone (${Date.now() - t} ms together, ${Math.round(one / 8)} ms alone)`);
+  const brief = make({ limitMs: 250 }); await ask(brief, table(), 'sam10'); t = Date.now(); // the thread is up
+  const quick = await Promise.all(spots.map((s, i) => ask(brief, s, 'sam10max', undefined, 'brief' + i)));
+  assert.ok(Date.now() - t < 4000, `${Date.now() - t} ms`); assert.ok(brief.stats().cut > 0);
+  quick.forEach(([, a], i) => assert.ok(a && !applyAction(structuredClone(spots[i]), whoMustAct(spots[i])[0], a).error, 'cut short: still a legal move'));
+  brief.stop(); ok('out of time: the best move so far');
   let on = true; t = Date.now();
   const many = Promise.all(Array.from({ length: 40 }, (_, i) => ask(bots, spots[i % 8], 'sam10max', () => on, 'gone' + i))); await sleep(300); on = false;
   const left = await many; assert.ok(left.filter((r) => r === 'gone').length > 30 && Date.now() - t < 6000, 'dropped when their games moved on');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '../shared/engine.js';
 import { botAction, botStart } from '../shared/bot.js';
-import { think, THINK_MS } from '../shared/think.js';
+import { think, thinkLimit, THINK_MS } from '../shared/think.js';
 
 const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 Math.random = rng(5);
@@ -41,4 +41,10 @@ assert.ok(worst < THINK_MS + 1500, 'the time limit holds');
 }
 // 3. With modules or at 5 seats it is the max mode, at once.
 for (const [n, config] of [[5, {}], [4, { modules: { knights: true } }]]) { const g = createGame(config, seats(n), rng(9)), p = whoMustAct(g)[0]; assert.ok(botStart(viewFor(g, p), p, 'sam10max', { gameId: 'x' }).done); }
+// A turn's thinking has a limit too: twenty slow moves don't reach the clock.
+for (const total of [30e3, 60e3, null]) {
+  let gone = 0, thought = 0;
+  for (let k = 0; k < 20; k++) { const ms = thinkLimit(thought, gone, total); thought += ms; gone += ms + 700; }
+  assert.ok(thought < 16e3 && (!total || gone < total), `${total}: ${gone}`);
+}
 console.log('THINK OK');

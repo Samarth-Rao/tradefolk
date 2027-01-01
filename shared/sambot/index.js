@@ -40,7 +40,7 @@ import {
   fork, build, bankTrade, playerTrade, buyDev, playSoldier, playYearOfPlenty, playMonopoly, moveShip, roadLen,
   playRoadBuilding, robberTo, victimsAt, discard, handOf, canPay, handSize, addCards,
 } from './sim.js';
-import { winNowGain, winNowChance } from './winnow.js';
+import { winNowGain, winNowChance, takesRoad, nearsArmy } from './winnow.js';
 import { playoutJob } from './playout.js';
 import { gameKey, resetGameKeys, recall, makeRoom } from './gamekey.js';
 
@@ -121,6 +121,9 @@ function makeBot(opts, w) {
     wnRobber: opts.wnRobber === true, // rob a player who could win next turn (lab: wr)
     pairedFix: opts.pairedFix === true, // paired turns: who rolls next, paired phases in the forecast (lab: pt)
     sbForecast: opts.sbForecast === true, // special build: the forecast lets seats build between turns (lab: sbf)
+    robDots: opts.robdots ?? (opts.gameId === SIM ? 0 : 1), // (not in playouts: those stay as the C++ plays them)
+    // the robber goes to no hex that plainly blocks less than another (robberHexes); 0: off
+    roadGuard: opts.roadguard ?? (opts.gameId === SIM ? 0 : 3), // this close to winning, no deal that lets the other take my Longest Road or Largest Army (awardGift); 0: off
     winNowV: opts.winNowV || 1, // 2: also card purchases and partners not on turn (lab: wn2)
     wgold: opts.wgold ?? (!!ROOT_WGOLD && !opts.before), // wagons: 2 gold for a card is my own move (modsim.js wagonsMoves; lab: wgd)
     wgoldKeep: opts.wgoldkeep ?? ROOT_WGOLD_KEEP, // gold it keeps back for tolls (lab: wgkN)
@@ -282,13 +285,32 @@ function stealWins(bot, w) {
 }
 
 /** Best robber placement and steal: { act, victim, v } scored by expected value. */
+/**
+ * The hexes worth a robber. The win model sees the card stolen well and the income blocked badly: one move in seven went to
+ * a hex of one or two dots. Left out: a hex when another lets me rob the same players, costs no rival less and me no more, and
+ * blocks more in all; and one of one or two dots when each player I could rob there can be robbed on a better number.
+ */
+function robberHexes(bot, w) {
+  const me = w.you, legal = R.legalRobberHexes(w, me);
+  if (!bot.robDots || legal.length < 2) return legal;
+  const at = legal.map((id) => {
+    const h = w.board.hexes[id], dots = h.number ? 6 - Math.abs(7 - h.number) : 0, on = w.players.map(() => 0);
+    for (const v of h.corners) { const b = w.buildings[v]; if (b) on[b.p] += (b.kind === 'city' ? 2 : 1) * dots; }
+    return { id, dots, on, vics: victimsAt(w, me, id), all: on.reduce((n, x, q) => (q === me ? n : n + x), 0) };
+  });
+  const worse = (a) => at.some((b) => b.all > a.all && b.on[me] <= a.on[me] && a.on.every((x, q) => q === me || b.on[q] >= x) && a.vics.every((q) => b.vics.includes(q)))
+    || (a.dots <= 2 && a.vics.length > 0 && a.vics.every((q) => at.some((b) => b.dots > 2 && b.on[me] <= a.on[me] && b.vics.includes(q))))
+    || (a.vics.length === 0 && a.all === 0 && at.some((b) => b.all > 0 && b.on[me] <= a.on[me]));
+  const good = at.filter((a) => !worse(a)).map((a) => a.id);
+  return good.length ? good : legal;
+}
 function bestRobber(bot, w, all = null) {
-  const me = w.you;
+  const me = w.you, hexes = robberHexes(bot, w);
   let best = null;
   // The kernel values a steal on one loaded position; positions are then built only where somebody asks for them.
   const quick = bot.fast === true && !bot.wnRobber && !w.sea && !w.onBuilt && loadFor(bot, w, bot.persona), wins = quick && bot.winSteal && w.current === me ? stealWins(bot, w) : null;
   const hexV = {}; // best value per robber hex (for onGap: the gap to the next best hex)
-  for (const hex of R.legalRobberHexes(w, me)) {
+  for (const hex of hexes) {
     const vics = victimsAt(w, me, hex);
     for (const victim of vics.length ? vics : [null]) {
       if (quick) {
@@ -471,7 +493,7 @@ function bestCounter(bot, w, t, gainOf) {
   for (const c of counterCandidates(w, t)) {
     if (bankBeats(w, c.give, c.get)) continue;
     if (!canPay(w0.est[from], c.get)) continue; // they must be able to pay what I ask
-    if (handsWin(bot, w0, from, c.get, c.give)) continue;
+    if (handsWin(bot, w0, from, c.get, c.give) || awardGift(bot, w0, from, c.get, c.give)) continue;
     const theirs = tradeUtility(bot, wq, me, playerTrade(wq, from, me, c.get, c.give), dflt);
     if (theirs == null) continue;
     let P;
@@ -508,6 +530,27 @@ function handsWin(bot, w, from, theyGive, theyGet) {
   const g = winNowGain(w, from, before, after, v2 ? { buy: true, offTurn: true } : {});
   if (globalThis.__hw) globalThis.__hw[w.you] = { from, gain: g };
   return g > (onTurn ? WIN_NOW_EPS : WIN_NEXT_EPS);
+}
+
+// Within bot.roadGuard points of winning and holding Longest Road or Largest Army: would these cards let them take it (for
+// the army: buy a card when they are level in knights), where they could not before? The value model sees a road or two, not that my last points go with them (a bot at 9 points did this).
+function awardGift(bot, w, q, theyGive, theyGet) {
+  const road1 = !!w.awards && w.awards.longestRoad === w.you, army = !!w.awards && w.awards.largestArmy === w.you;
+  if (!bot.roadGuard || !(road1 || army)) return false;
+  if ((w.vpTarget || 10) - (w.vpTotal || 0) > bot.roadGuard) return false;
+  const est = w.est[q] || {}, before = { ...est };
+  for (const r in theyGet) if (theyGet[r] > 0) before[r] = 0; // who wants a card has none to spare, whatever I had counted
+  const after = addCards(addCards(est, theyGive, -1), theyGet), left = (w.players[q].handCount || 0) - RES.reduce((n, r) => n + (theyGive[r] || 0), 0);
+  // Who asks for a part of it has the other parts, if they keep enough cards and give none of those away: I am not sure what they hold.
+  const likely = (cost = {}) => {
+    const rest = RES.filter((r) => cost[r] > 0 && !(theyGet[r] > 0));
+    if (!RES.some((r) => cost[r] > 0 && theyGet[r] > 0) || rest.some((r) => theyGive[r] > 0) || left < rest.reduce((n, r) => n + cost[r], 0)) return after;
+    const h = { ...after }; for (const r of rest) h[r] = Math.max(h[r] || 0, cost[r]);
+    return h;
+  };
+  const costs = w.costs || {};
+  if (army && nearsArmy(w, q, likely(costs.devCard)) && !nearsArmy(w, q, before)) return true;
+  return road1 && takesRoad(w, q, likely(costs.road)) && !takesRoad(w, q, before);
 }
 
 // Never give a player what the bank would take for the same cards: at the
@@ -561,6 +604,7 @@ function personaAdjust(bot, w, partner, after) {
 // of the main-phase timer (fast preset, 60 s: 2 offers; else 3).
 const HUMAN_TURN_OFFERS = 3; // 5 is a little stronger (next.js, ROOT_HUMANOFFERS), but people find it a nuisance; bots among themselves keep the trained limit
 const OFFER_TIME_SHARE = 0.55;
+const SLOW_ANSWERS = 6000;
 const OFFER_MS = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 // With bot.atOnce the table waits once for two offers, so the clock limits the waits, not the offers.
 const HUMAN_WAITS = { max: 3, top: 2 };
@@ -574,10 +618,13 @@ const peopleAt = (w) => w.players.some((p, q) => q !== w.you && p && p.isBot ===
 const offersThisTurn = (w) => (w.turnFlags && w.turnFlags.offers) || 0;
 // Waits this turn: from memory, and at least what the engine's count of offers implies (after a restart).
 const waitsThisTurn = (w, bot) => Math.max(memFor(w).waits || 0, Math.ceil(offersThisTurn(w) / bot.atOnce));
-function paceFull(w, bot) {
+function paceFull(w, bot, win = false) {
   const n = offersThisTurn(w);
   if (n >= OFFER_CAP) return true;
   if (!peopleAt(w)) return false;
+  // A second round of offers only when the first was answered soon: otherwise the whole table waits twice for slow answers.
+  const opened = [...memFor(w).opened.values()];
+  if (!win && n && opened.length && Date.now() - Math.min(...opened) > SLOW_ANSWERS) return true;
   return bot.atOnce > 1 ? n >= humanMost(bot) || waitsThisTurn(w, bot) >= humanTurnOffers(w, bot) : n >= humanTurnOffers(w, bot);
 }
 
@@ -786,7 +833,7 @@ const samePair = (a, b) => sameCards(a.give, b.give) && sameCards(a.get, b.get);
 function dealJudge(bot, w) {
   const me = w.you;
   const barred = (from, q, give, get) => refuses(bot, from, q) || !canPay(from.hand, give) || bankBeats(from, give, get)
-    || (bot.winNowV === 2 && handsWin(bot, ensureHas(from, q, get), q, get, give));
+    || (bot.winNowV === 2 && handsWin(bot, ensureHas(from, q, get), q, get, give)) || awardGift(bot, ensureHas(from, q, get), q, get, give);
   if (bot.max) { // by the gain now and over the next rounds, as maxSettle
     const follow = (x) => search(bot, x, bot.depth - 1);
     return { base: bot.persona.margin, worth(from, q, give, get) {
@@ -906,7 +953,7 @@ function noteAsked(bot, w, o, second = false) {
 function winOffer(bot, w) {
   const mem = memFor(w);
   if ((mem.win || 0) >= bot.winOffer) return null; // bot.winOffer: such offers per turn
-  if (paceFull(w, bot)) return null; // the engine takes no more this turn, or people have waited enough
+  if (paceFull(w, bot, true)) return null; // the engine takes no more this turn, or people have waited enough
   const rates = ratesOf(w, w.you);
   for (const o of winTrades(w, rates, bot.winTurn, { n: 2 * WIN_WORK }, bot.winGet)) {
     const key = offerKey(o);
@@ -951,6 +998,7 @@ function settleOffer(bot, w) {
     const terms = t.responses[q] === 'counter' ? t.counters[q] : t; // a counter is stored in my terms
     if (!canPay(w.hand, terms.give) || bankBeats(w, terms.give, terms.get)) continue;
     if (bot.winNowV === 2 && handsWin(bot, ensureHas(w, q, terms.get), q, terms.get, terms.give)) continue;
+    if (awardGift(bot, ensureHas(w, q, terms.get), q, terms.get, terms.give)) continue;
     const after = playerTrade(ensureHas(w, q, terms.get), me, q, terms.give, terms.get);
     const adj = personaAdjust(bot, w, q, after);
     if (adj == null) continue;
@@ -963,7 +1011,7 @@ function settleOffer(bot, w) {
 function answerOffer(bot, w) {
   const t = w.trade, me = w.you;
   if (refuses(bot, w, t.from)) return { type: 'respondTrade', accept: false };
-  if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
+  if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get) && !awardGift(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
     const u = tradeUtility(bot, w, t.from, playerTrade(w, t.from, me, t.give, t.get));
     if (u != null && u > bot.persona.margin + bot.pickAns) return { type: 'respondTrade', accept: true };
   }
@@ -1087,6 +1135,7 @@ function maxSettle(bot, w) {
     const terms = t.responses[q] === 'counter' ? t.counters[q] : t; // counters are stored in my terms
     if (!canPay(w.hand, terms.give) || bankBeats(w, terms.give, terms.get)) continue;
     if (bot.winNowV === 2 && handsWin(bot, ensureHas(w, q, terms.get), q, terms.get, terms.give)) continue;
+    if (awardGift(bot, ensureHas(w, q, terms.get), q, terms.get, terms.give)) continue;
     const g = tradeGain(bot, w, me, q, terms.give, terms.get, { rounds: bot.forecast, mix: bot.mix, follow, seed: w.turn });
     if (g.gain > bg) { bg = g.gain; best = { type: 'confirmTrade', with: q }; }
   }
@@ -1096,7 +1145,7 @@ function maxSettle(bot, w) {
 function maxAnswer(bot, w) {
   const t = w.trade, me = w.you;
   if (refuses(bot, w, t.from)) return { type: 'respondTrade', accept: false };
-  if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
+  if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get) && !awardGift(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
     const g = tradeGain(bot, w, t.from, me, t.give, t.get, { rounds: bot.forecast, mix: bot.mix, seed: w.turn });
     if (g.gain > bot.persona.margin) return { type: 'respondTrade', accept: true };
   }

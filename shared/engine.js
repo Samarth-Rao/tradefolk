@@ -594,10 +594,55 @@ function tradesFor(s, p) {
   });
 }
 
+// ---------------------------------------------------------------- taking moves back
+// A person can take back what they placed or did with the bank, one move at a time, until something happens that can't
+// be: a roll, a card drawn, a discovery, a trade with a player, any move of someone else. Kept beside the game, not in
+// it: it is not saved or sent, so after a restart of the server there is nothing to take back.
+const UNDOABLE = new Set(['placeSettlement', 'placeRoad', 'placeShip', 'build', 'moveShip', 'bankTrade', 'knights.recruit', 'knights.activate', 'knights.promote', 'knights.wall', 'knights.improve',
+  'rivers.bridge', 'rivers.exchange', 'explorers.buildShip', 'explorers.buildSettler', 'explorers.buildCrew', 'explorers.harbor', 'explorers.buy', 'explorers.sell']);
+const undoable = (a) => UNDOABLE.has(a.type) || (a.type === 'playDev' && (a.card === 'yearOfPlenty' || a.card === 'roadBuilding'));
+const UNDO_DEEP = 12, UNDO_MOST = 12; // moves remembered; times a turn (in setup: a placement), so nobody can hold up the table with it
+const history = new WeakMap(); // game -> [{ p, v: the game's version after the move, was: the position before it, boardV, last: its newest log line }]
+const undoTurn = (s) => `${s.turn}|${s.current}|${s.pairedFrom ?? ''}|${s.phase === 'window' ? 'w' : ''}`;
+const undoTop = (s, p) => { const h = history.get(s), e = h && h[h.length - 1]; return e && e.p === p && e.v === s.v && s.phase !== 'over' ? e : null; };
+/** Can player p take back the last move? */
+export const canUndo = (s, p) => !!undoTop(s, p) && !(s.undos && s.undos.p === p && s.undos.turn === undoTurn(s) && s.undos.n >= UNDO_MOST);
+function undoMove(s, p) {
+  const e = undoTop(s, p);
+  if (!e) return err('There is nothing to take back');
+  if (!canUndo(s, p)) return err('You have taken back enough moves this turn');
+  const h = history.get(s), { board, log: lines, undos, v } = s, n = e.last ? lines.length - 1 - lines.indexOf(e.last) : lines.length;
+  for (const k of Object.keys(s)) delete s[k];
+  Object.assign(s, JSON.parse(e.was), { board, log: lines });
+  const turn = undoTurn(s);
+  s.undos = { p, turn, n: undos && undos.p === p && undos.turn === turn ? undos.n + 1 : 1 };
+  log(s, p, `${nm(s, p)} takes back the last move.`);
+  s.log[s.log.length - 1].undo = n; // how many lines it takes back (the bots' card counter reads it)
+  s.v = v + 1;
+  h.pop();
+  if (h.length) h[h.length - 1].v = s.v;
+  return OK;
+}
+
 export function applyAction(s, p, a) {
   if (!a || typeof a.type !== 'string') return err('Bad action');
   if (!Number.isInteger(p) || p < 0 || p >= s.players.length) return err('Not a player');
   if (s.phase === 'over') return err('The game is over');
+  if (a.type === 'undo') return undoMove(s, p);
+  if (s.players[p].isBot || !undoable(a)) { const r = play(s, p, a); if (!r.error) history.delete(s); return r; }
+  const { board, log: lines, ...rest } = s, e = { p, was: JSON.stringify(rest), boardV: s.boardV, last: lines[lines.length - 1] || null };
+  const real = Math.random; let drew = false, r;
+  Math.random = () => { drew = true; return real(); };
+  try { r = play(s, p, a); } finally { Math.random = real; }
+  if (r.error) return r;
+  if (drew || s.boardV !== e.boardV || s.phase === 'over') { history.delete(s); return r; } // chance or a discovery: it stands
+  e.v = s.v;
+  const h = history.get(s) || [], top = h[h.length - 1];
+  history.set(s, top && (top.p !== p || top.v !== s.v - 1) ? [e] : [...h, e].slice(-UNDO_DEEP));
+  return r;
+}
+
+function play(s, p, a) {
   let res;
   try { res = dispatch(s, p, a); } catch (e) { console.error('rule error', a.type, e); return err('Rule error: ' + e.message); }
   if (res && res.error) return res;
@@ -847,7 +892,7 @@ function stealFrom(s, p, victim) {
   const r = pool[Math.floor(Math.random() * pool.length)];
   vh[r]--; s.players[p].hand[r] = (s.players[p].hand[r] || 0) + 1;
   log(s, p, `${nm(s, p)} steals a card from ${nm(s, victim)}.`);
-  (s.stolen ||= []).push({ p, victim, r }); // told to the victim alone (viewFor), until they roll again
+  (s.stolen ||= []).push({ p, victim, r, turn: s.turn }); // told to the victim alone (viewFor), until they roll again
   return r;
 }
 
@@ -968,7 +1013,7 @@ export function viewFor(s, p, opts) {
   const me = p != null && s.players[p] ? p : null;
   const trades = tradesFor(s, me), focus = focusTrade(s, me);
   const v = {
-    v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ p, r }) => ({ p, r })), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
+    v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ p, r, turn }) => ({ p, r, turn })), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
     bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,
@@ -998,6 +1043,7 @@ export function viewFor(s, p, opts) {
     v.costs = Object.fromEntries(Object.keys(COSTS).map((k) => [k, costOf(s, me, k)]));
     v.handLimit = handLimit(s, me);
     v.rates = fullRates(s, me);
+    v.canUndo = canUndo(s, me);
   }
   return opts && opts.raw ? v : clone(v);
 }

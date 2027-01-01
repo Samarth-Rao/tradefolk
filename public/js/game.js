@@ -58,16 +58,16 @@ const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
 // Module stats on player cards: improvement tracks become 5-step bars, progress cards a card back, the rest chips.
 const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
-const NUDGE_MS = 20e3, NUDGE_SETUP_MS = 45e3, NUDGE_SHOWN_MS = 3e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
+const NUDGE_MS = 20e3, NUDGE_SETUP_MS = 45e3, NUDGE_SHOWN_MS = 3e3, ROB_SHOWN_MS = 10e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
-  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><div class="g-dice"></div><div class="g-stat"></div></div></main>
+  rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><button class="rb g-undo" data-a="undo" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${L('Undo')}</span></button><div class="g-dice"></div><div class="g-stat"></div></div></main>
   <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
   <footer class="g-bar"></footer><div class="g-over"></div>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), undo: $('.g-undo'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
   let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
@@ -151,7 +151,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       if (V.pending.step === 'settlement') { hl.vertices = legalSettlements(V, me); return { hl, on: c => c.type === 'vertex' && send({ type: 'placeSettlement', vertex: c.id }) }; }
       return eitherEdge(legalRoads(V, me), sea ? legalShips(V, me) : [], placeFirst);
     }
-    if (ph === 'robber' && myTurn()) { const lg = legalRobberHexes(V, me); if (rsel != null && !lg.includes(rsel)) rsel = null; hl.hexes = rsel != null ? [rsel] : lg; return { hl, on: c => { if (c.type === 'hex' && rsel == null && lg.includes(c.id)) { rsel = c.id; render(); } } }; }
+    if (ph === 'robber' && myTurn()) { const lg = legalRobberHexes(V, me); if (rsel != null && !lg.includes(rsel)) rsel = null; hl.hexes = lg; hl.picked = rsel; return { hl, on: c => { if (c.type === 'hex' && rsel !== c.id && lg.includes(c.id)) { rsel = c.id; render(); } } }; }
     if (ph === 'roadBuilding' && myTurn()) return eitherEdge(legalRoads(V, me), sea ? legalShips(V, me) : [], buildFree);
     if (mode && canBuildNow()) {
       if (mode.kind === 'move') {
@@ -289,7 +289,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       const aria = `${p.name}: ${L('Cards in hand')} ${p.handCount}${V.devEnabled ? `, ${low(N('devCard', 2))} ${p.devCount}, ${low(N('largestArmy'))} ${p.soldiers}` : ''}, ${low(N('longestRoad'))} ${p.roadLen || 0}, ${vp} ${N('vp')}`;
       const two = V.players.length > 4, cw = two ? 30 : 34, ch = two ? 42 : 46;
       const chips_base = `<span class="pc-chips">${V.devEnabled ? st(gicon('swords', { size: 20 }), p.soldiers, N('soldier', 2), hasA('largestArmy') ? 'gold' : '') : ''}${st(uiIcon('longestRoad', 20), p.roadLen || 0, N('longestRoad'), hasA('longestRoad') ? 'gold' : '')}${V.config.variants?.harbormaster && hasA('harbormaster') ? `<span class="aw on" title="${esc(N('harbormaster'))}">${uiIcon('anchor', 15)}</span>` : ''}</span>`;
-      return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" role="group" aria-label="${esc(aria)}">
+      return `<div class="pc ${V.current === i ? 'turn' : ''} ${i === me ? 'me' : ''} ${paleCol(pcol(i)) ? 'pale' : ''}" style="--pc:${esc(pcol(i))}" data-seat="${i}" role="group" aria-label="${esc(aria)}">
         <div class="pc-av"><span class="av ${s.connected === false && !s.isBot ? 'off' : ''}">${bot ? uiIcon('robot', 22) : esc((p.name || '?')[0].toUpperCase())}</span><span class="vpb" title="${esc(secret ? L('The others see {n}. Your hidden cards add {what}.', { n: vp - secret, what: secret }) : N('vp'))}" aria-label="${esc(N('victoryPoint', 2))}: ${vp}">${uiIcon('trophy', 18)}<b>${vp - secret}</b>${secret ? `<i>+${secret}</i>` : ''}</span></div>
         <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${s.botFor ? `<span class="tt bot" title="${esc(L('{who} is away. A bot plays until they are back.', { who: p.name }))}">${L('Bot playing')}</span>` : ''}</div>
         <div class="pc-st"><span class="pcd${overLimit(p) ? ' risk' : ''}" title="${esc(overLimit(p) ? riskText(p) : L('Cards in hand'))}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
@@ -302,14 +302,14 @@ export function mountGame(rootEl, { send: post, toast }) {
     // so you get a rough read like at a real table. Exact numbers only if the host turns them on for the whole table (gear menu).
     const bk = V.bank || {}, showCounts = !!P.room.bankCounts;
     const fallbackMax = V.players.length <= 4 ? 19 : V.players.length <= 6 ? 24 : 29;
-    const pile = (n, max, face, tip) => {
+    const pile = (n, max, face, tip, res = '') => {
       const k = n <= 0 ? 0 : Math.max(1, Math.min(3, Math.ceil((3 * n) / Math.max(max || 0, n, 1))));
       const cards = Array.from({ length: Math.max(k, 1) }, (_, x) => `<span class="bp" style="left:${x * 4}px;top:${(2 - x) * 3}px">${face(showCounts && x === k - 1 ? n : undefined)}</span>`).join('');
-      return `<span class="mc pile${k ? '' : ' empty'}" style="--k:${Math.max(k, 1)}" title="${esc(tip)}${n ? '' : ': ' + L('none left')}">${cards}</span>`;
+      return `<span class="mc pile${k ? '' : ' empty'}"${res ? ` data-res="${res}"` : ''} style="--k:${Math.max(k, 1)}" title="${esc(tip)}${n ? '' : ': ' + L('none left')}">${cards}</span>`;
     };
     // Row 1: base resources + action deck. Row 2: the expansion's own goods (commodities, fish, ...).
     const BASE_RES = ['wood', 'brick', 'wool', 'grain', 'stone'];
-    const resPile = r => pile(bk[r] ?? 0, V.bankMax?.[r] ?? fallbackMax, c => miniCard(r, c, { w: 34, h: 48 }), N(r));
+    const resPile = r => pile(bk[r] ?? 0, V.bankMax?.[r] ?? fallbackMax, c => miniCard(r, c, { w: 34, h: 48 }), N(r), r);
     const row1 = resTypes().filter(r => BASE_RES.includes(r)).map(resPile).join('') +
       (V.devEnabled ? pile(V.deckCount, V.deckMax ?? V.deckCount, c => card(null, { w: 34, h: 48, back: 'action', count: c }), N('devCard', 2)) : '');
     // Goods sit under the resource they come from (paper under wood, ...); others fill from the left.
@@ -409,10 +409,10 @@ export function mountGame(rootEl, { send: post, toast }) {
     playEl.timer = setTimeout(() => { mine.remove(); if (playEl === mine) playEl = null; }, PLAYED_SHOWN_MS); playEl.timer.unref?.();
   }
 
-  // ---------- the cards I just got, large, for a moment ----------
+  // ---------- the cards I just got, above my hand for a moment; they fly there from the bank or the player who gave them ----------
   let handWas = null, gainEl = null;
   function renderGain() {
-    const now = me != null && V.hand ? { of: `${P.room?.id} ${me}`, turn: V.turn, h: { ...V.hand } } : null, was = handWas;
+    const now = me != null && V.hand ? { of: `${P.room?.id} ${me}`, turn: V.turn, h: { ...V.hand }, bank: { ...V.bank }, counts: V.players.map(p => p.handCount) } : null, was = handWas;
     handWas = now;
     if (!now || !was || was.of !== now.of || now.turn < was.turn || V.phase === 'over') return;
     const got = Object.entries(now.h).map(([r, n]) => [r, n - (was.h[r] || 0)]).filter(([, n]) => n > 0);
@@ -421,8 +421,43 @@ export function mountGame(rootEl, { send: post, toast }) {
     gainEl = document.createElement('div'); gainEl.className = 'g-gain'; gainEl.setAttribute('role', 'status');
     gainEl.setAttribute('aria-label', `${L('You get')}: ${got.map(([r, n]) => `${n} ${N(r, n)}`).join(', ')}`);
     gainEl.innerHTML = `<b>${esc(L('You get'))}</b>${got.map(([r, n]) => `<span class="gn-c">${card(r, { w: 46, h: 64 })}<i>+${n}</i></span>`).join('')}`;
-    (el.board.parentNode || rootEl).appendChild(gainEl);
+    (el.board.parentNode || rootEl).appendChild(gainEl); // its foot is the top of the hand's bar
+    placeGain(); flyCards(got, was, now);
     const mine = gainEl; gainEl.timer = setTimeout(() => { mine.remove(); if (gainEl === mine) gainEl = null; }, GAIN_SHOWN_MS); gainEl.timer.unref?.();
+  }
+
+  // Over the first card of my hand, wherever the hand is in this layout; above the trade offers if they are there.
+  function placeGain() {
+    const w = gainEl.parentNode, first = el.hand?.firstElementChild;
+    if (!w?.getBoundingClientRect || !first?.getBoundingClientRect) return;
+    const W = w.getBoundingClientRect(), gw = gainEl.offsetWidth, gh = gainEl.offsetHeight;
+    const x = Math.max(8, Math.min(W.width - gw - 8, first.getBoundingClientRect().left - W.left));
+    gainEl.style.left = `${x}px`;
+    const F = el.float?.children?.length ? el.float.getBoundingClientRect() : null;
+    if (F && F.height && F.left - W.left < x + gw && F.right - W.left > x) gainEl.style.bottom = `${Math.max(8, Math.min(W.height - gh - 8, W.bottom - F.top + 8))}px`;
+  }
+  const fly = { get on() { try { return localStorage.getItem('hx_fly') !== '0'; } catch { return true; } }, set on(v) { try { localStorage.setItem('hx_fly', v ? '1' : '0'); } catch { /* not kept */ } } };
+  function flyCards(got, was, now) {
+    if (!fly.on || reduced() || document.hidden || typeof requestAnimationFrame !== 'function') return;
+    const gave = now.counts.map((n, i) => (i !== me && n < was.counts[i] ? i : -1)).filter(i => i >= 0);
+    requestAnimationFrame(() => { // the hand is drawn by then
+      if (!alive() || !el.hand) return;
+      const seen = b => b && b.width > 0 && b.right > 0 && b.left < innerWidth && b.bottom > 0 && b.top < innerHeight;
+      let k = 0;
+      for (const [r, n] of got) {
+        const pile = el.bank.querySelector(`[data-res="${r}"]`), seat = gave.length === 1 ? el.players.querySelector(`[data-seat="${gave[0]}"]`) : null;
+        const a = (now.bank[r] < was.bank[r] ? pile : seat)?.getBoundingClientRect(), b = el.hand.querySelector(`[data-res="${r}"]`)?.getBoundingClientRect();
+        if (!seen(a) || !seen(b)) continue; // the bank is in the closed drawer on a phone: the notice is enough
+        for (let i = 0; i < Math.min(n, 5); i++, k++) {
+          const c = document.createElement('div'); c.className = 'g-fly'; c.setAttribute('aria-hidden', 'true'); c.innerHTML = card(r, { w: 56, h: 80 });
+          rootEl.appendChild(c);
+          const at = (q, z) => `translate(${Math.round(q.left + q.width / 2 - 28)}px,${Math.round(q.top + q.height / 2 - 40)}px) scale(${z})`;
+          const mid = { left: (a.left + b.left) / 2, width: (a.width + b.width) / 2, top: Math.min(a.top, b.top) - 40, height: 80 };
+          const go = c.animate([{ transform: at(a, .6), opacity: 0 }, { transform: at(a, .75), opacity: 1, offset: .12 }, { transform: at(mid, 1.15), opacity: 1, offset: .55 }, { transform: at(b, 1), opacity: 1, offset: .92 }, { transform: at(b, 1), opacity: 0 }], { duration: 950, delay: k * 110, easing: 'ease-in-out', fill: 'both' });
+          go.onfinish = go.oncancel = () => c.remove();
+        }
+      }
+    });
   }
 
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -532,7 +567,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       else if (ph === 'discard' && pd.need?.[me]) { h = picker('discard' + pd.need[me], pd.need[me], resTypes().filter(r => hand()[r] > 0), L('Discard {n} cards', { n: pd.need[me] }), 'discard', 'hand', true); picking = true; }
       else if (ph === 'gold' && pd.need?.[me]) { h = picker('gold' + pd.need[me], pd.need[me], RES, `${N('gold')}: ${L('take {n}', { n: pd.need[me] })}`, 'gold', 'bank'); picking = true; }
       else if (ph === 'steal' && myTurn()) h = `<b>${L('Rob whom?')}</b> ${(pd.victims || []).map(v => `<button class="btn" data-a="steal" data-d="${v}" style="border-left:6px solid ${esc(pcol(v))}">${esc(nm(v))}</button>`).join('')}`;
-      else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b>${esc(L('Move the {robber} here?'))}</b> <button class="btn pri" data-a="rconfirm">${L('Confirm')}</button> <button class="btn" data-a="rcancel">${L('Cancel')}</button>` : `<b>${esc(pd.allowSea ? L('Click a highlighted hex to move the {robber} or {pirate}.') : L('Click a highlighted hex to move the {robber}.'))}</b>`;
+      else if (ph === 'robber' && myTurn()) h = rsel != null ? `<b class="sr">${esc(L('Move the {robber} here?'))}</b><button class="btn pri" data-a="rconfirm">${L('Confirm')}</button> <button class="btn" data-a="rcancel">${L('Cancel')}</button>` : `<b>${esc(pd.allowSea ? L('Click a highlighted hex to move the {robber} or {pirate}.') : L('Click a highlighted hex to move the {robber}.'))}</b>`;
       else if (ph === 'setup' && myTurn()) h = `<b>${esc(waitText(true))}${V.pending.kind === 'city' && V.pending.step !== 'road' ? ` (${esc(L('your second placement is {a:city} here'))})` : ''}</b>`;
       else if (ph === 'roadBuilding' && myTurn()) h = `<b>${esc(V.config.modules.seafarers ? L('Free {road+s} or {ship+s} to place: {n}', { n: pd.left }) : L('Free {road+s} to place: {n}', { n: pd.left }))}</b> <button class="btn" data-a="skip">${L('Skip')}</button>`;
       else if (ph === 'window' && builder() === me) h = `<b>${esc(N('specialBuild'))}:</b> ${L('build if you wish.')} <button class="btn pri" data-a="wdone">${L('Done')}</button>`;
@@ -546,7 +581,19 @@ export function mountGame(rootEl, { send: post, toast }) {
     }
     if (!picking) pick = { key: '', sel: {} };
     put(el.prompt, h); el.prompt.classList.toggle('on', !!h);
+    placePrompt();
   }
+  // The robber's questions sit right above the hex they are about (below it when there is no room).
+  function placePrompt() {
+    const id = !V || !myTurn() || pk || esel != null ? null : V.phase === 'robber' ? rsel : V.phase === 'steal' && el.prompt.classList.contains('on') ? V.robber : null;
+    const at = id != null ? board.hexAt(V.board, id) : null, st = el.prompt.style, w = at && el.prompt.parentNode?.getBoundingClientRect?.();
+    el.prompt.classList.toggle('at', !!w);
+    if (!w) { st.left = st.top = ''; return; }
+    const pw = el.prompt.offsetWidth, ph = el.prompt.offsetHeight, x = at.x - w.left - pw / 2, y = at.top - w.top - ph - 4;
+    st.left = `${Math.max(6, Math.min(w.width - pw - 6, x))}px`;
+    st.top = `${Math.max(6, Math.min(w.height - ph - 6, y >= 6 ? y : at.bottom - w.top + 4))}px`;
+  }
+  for (const t of ['wheel', 'pointermove', 'pointerup']) el.board.addEventListener(t, () => { if (el.prompt.classList.contains('at')) requestAnimationFrame(placePrompt); }, { passive: true }); // the board moved under it
 
   // ---------- bottom bar ----------
   const chev = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg>';
@@ -588,9 +635,9 @@ export function mountGame(rootEl, { send: post, toast }) {
     const pl = V.players[me].piecesLeft || {};
     const hs = handSel(), full = hs && hs.total != null && sum(hs.sel) >= hs.total, rates = V.rates || {};
     const handList = resTypes().filter(r => hd[r] > 0).map(r => {
-      if (!hs) return `<div class="stk" style="width:${56 + 6 * (Math.min(hd[r], 10) - 1)}px" title="${esc(N(r))}: ${hd[r]}" aria-label="${esc(N(r))}: ${hd[r]}">${fan(r, hd[r])}</div>`;
+      if (!hs) return V.phase !== 'over' ? `<button class="stk hs can" data-a="handgive" data-d="${r}" data-res="${r}" style="width:${56 + 6 * (Math.min(hd[r], 10) - 1)}px" title="${esc(N(r))}: ${hd[r]}" aria-label="${esc(N(r))}: ${hd[r]}">${fan(r, hd[r])}</button>` : `<div class="stk" data-res="${r}" style="width:${56 + 6 * (Math.min(hd[r], 10) - 1)}px" title="${esc(N(r))}: ${hd[r]}" aria-label="${esc(N(r))}: ${hd[r]}">${fan(r, hd[r])}</div>`;
       const left = hd[r] - (hs.sel[r] || 0), can = left > 0 && !full && (!hs.types || hs.types.includes(r));
-      return `<button class="stk hs ${can ? 'can' : ''}" style="width:${56 + 6 * (Math.max(1, Math.min(left, 10)) - 1)}px" data-a="hsel" data-d="${r}" ${can ? '' : 'disabled'} title="${esc(N(r))}: ${left}" aria-label="${esc(N(r))}: ${left}">${left > 0 ? fan(r, left) : '<span class="slot"></span>'}${hs.k === 'give' && rates[r] ? `<em class="rate">${rates[r]}:1</em>` : ''}</button>`;
+      return `<button class="stk hs ${can ? 'can' : ''}" data-res="${r}" style="width:${56 + 6 * (Math.max(1, Math.min(left, 10)) - 1)}px" data-a="hsel" data-d="${r}" ${can ? '' : 'disabled'} title="${esc(N(r))}: ${left}" aria-label="${esc(N(r))}: ${left}">${left > 0 ? fan(r, left) : '<span class="slot"></span>'}${hs.k === 'give' && rates[r] ? `<em class="rate">${rates[r]}:1</em>` : ''}</button>`;
     });
     const cardList = Object.entries(groups).map(([k, g]) => {
       const playable = k !== 'victoryPoint';
@@ -686,16 +733,48 @@ export function mountGame(rootEl, { send: post, toast }) {
   }
 
   // ---------- the cards stolen from me: they stay in a corner of the board until I roll again ----------
+  // It goes with the turn it happened in, but stays at least ROB_SHOWN_MS: a bot's turn can be over in a moment.
+  let robSeen = new Map(), robTimer = null;
   function renderRobbed() {
-    put(el.robbed, (V.robbed || []).slice(-3).map(({ p, r }) => `<div class="rob">${card(r, { w: 34, h: 48 })}<span>${esc(L('{who} stole this from you.', { who: nm(p) }))}</span></div>`).join(''));
+    const now = Date.now(), all = V.robbed || [], was = robSeen; robSeen = new Map();
+    clearTimeout(robTimer);
+    const list = all.filter(({ p, r, turn }, i) => {
+      const k = `${i}|${turn}|${p}|${r}`, at = was.get(k) ?? now; robSeen.set(k, at);
+      return turn == null || turn === V.turn || now - at < ROB_SHOWN_MS;
+    });
+    if (list.some(x => x.turn != null && x.turn !== V.turn)) robTimer = setTimeout(() => { if (alive() && V) renderRobbed(); }, 1000);
+    put(el.robbed, list.slice(-3).map(({ p, r }) => `<div class="rob">${card(r, { w: 34, h: 48 })}<span>${esc(L('{who} stole this from you.', { who: nm(p) }))}</span></div>`).join(''));
   }
 
   // ---------- every roll so far, newest first: evidence for complaints about the dice ----------
+  // The row scrolls sideways (wheel, drag or swipe). The button opens a table: how often each number came, how often it should have, and how long ago.
+  let rollsOpen = false;
   function renderRolls() {
-    const list = V.rolls || [];
+    const list = V.rolls || [], at = el.rolls.querySelector('.rl-l')?.scrollLeft || 0;
     el.rolls.hidden = !list.length;
-    if (put(el.rolls, `<b>${L('Dice rolls:')}</b><div class="rl-l" tabindex="0">${list.map(([p, n]) => `<span title="${esc(L('{who} rolls {n}.', { who: nm(p), n }))}">${n}</span>`).reverse().join(' ')}</div>`)) el.rolls.lastElementChild?.scrollTo?.(0, 0);
+    if (put(el.rolls, `<button class="rl-b" data-a="rolls" aria-expanded="${rollsOpen}" title="${L('Dice statistics')}"><b>${L('Dice rolls:')}</b><i aria-hidden="true"></i></button><div class="rl-l" tabindex="0">${list.map(([p, n]) => `<span title="${esc(L('{who} rolls {n}.', { who: nm(p), n }))}">${n}</span>`).reverse().join(' ')}</div>${rollsOpen && list.length ? rollTable(list) : ''}`)) {
+      const row = el.rolls.querySelector('.rl-l'); if (row && at > 0) row.scrollLeft = at;
+      const t = rollsOpen && el.rolls.querySelector('.rl-t'), H = window.innerHeight && el.bar.getBoundingClientRect().top; // what is above my hand's bar
+      if (t && H) { const b = el.rolls.getBoundingClientRect(); t.classList.toggle('up', b.bottom + t.offsetHeight > H && b.top > H - b.bottom); }
+    }
   }
+  function rollTable(list) {
+    const rows = Array.from({ length: 11 }, (_, i) => i + 2).map(n => {
+      const c = list.filter(x => x[1] === n).length, want = list.length * (6 - Math.abs(7 - n)) / 36, ago = c ? list.length - 1 - list.findLastIndex(x => x[1] === n) : null;
+      return `<tr><th scope="row"${n === 6 || n === 8 ? ' class="hot"' : ''}>${n}</th><td><b>${c}</b></td><td>${want.toFixed(1)}</td><td>${ago ?? '\u2013'}</td></tr>`;
+    });
+    return `<div class="rl-t"><table><thead><tr><th scope="col">${L('Number')}</th><th scope="col">${L('Times rolled')}</th><th scope="col">${L('Expected')}</th><th scope="col">${L('Rolls since')}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  }
+  el.rolls.addEventListener('wheel', e => {
+    const row = e.target.closest('.rl-l'); if (!row || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault(); row.scrollLeft += e.deltaY;
+  }, { passive: false });
+  el.rolls.addEventListener('pointerdown', e => {
+    const row = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('.rl-l'); if (!row) return; // a finger scrolls it by itself
+    const x0 = e.clientX + row.scrollLeft, move = m => { const r = el.rolls.querySelector('.rl-l'); if (r) r.scrollLeft = x0 - m.clientX; };
+    const end = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end); };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  });
 
   // ---------- side tabs ----------
   let chatShown = null;
@@ -825,11 +904,12 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'back': return send({ type: 'seat.back' });
       case 'gear': {
         const on = !!P.room.bankCounts, host = me != null && P.room.hostSeat === me;
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...botItems(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...botItems(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
       case 'overhide': overOff = !overOff; return render();
+      case 'rolls': rollsOpen = !rollsOpen; return renderRolls();
       case 'chatfold': chatOpen = !chatOpen; return render();
       case 'tab': tab = d; return render(true);
       case 'rematch': return send({ type: 'lobby.reset' });
@@ -839,6 +919,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'moveship': mode = mode?.kind === 'move' ? null : { kind: 'move', from: null }; return keep();
       case 'rconfirm': { const hx = rsel; rsel = null; return hx == null ? keep() : send({ type: 'moveRobber', hex: hx }); }
       case 'rcancel': rsel = null; return keep();
+      case 'undo': return undo();
       case 'edge': { const at = esel; esel = null; if (at != null) (V.phase === 'setup' ? placeFirst : buildFree)(d, at); return keep(); }
       case 'cancel': cancelAll(); return keep();
       case 'buydev': return send({ type: 'buyDev' });
@@ -864,6 +945,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'wdone': mode = null; return send({ type: 'windowDone' });
       case 'trade': tradeOpen = true; return keep();
       case 'tclose': dropCounter(); tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; return keep();
+      case 'handgive': tradeOpen = true; if ((hand()[d] || 0) > (pt.give[d] || 0)) pt.give[d] = (pt.give[d] || 0) + 1; return keep(); // a card in hand opens the trade with it on my side
       case 'hsel': {
         const hs = handSel(); if (!hs) return;
         const left = (hand()[d] || 0) - (hs.sel[d] || 0);
@@ -910,10 +992,13 @@ export function mountGame(rootEl, { send: post, toast }) {
   });
   document.addEventListener('keydown', function onKey(e) {
     if (!alive()) return document.removeEventListener('keydown', onKey);
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && V?.canUndo && !e.target.closest?.('input,textarea')) { e.preventDefault(); return undo(); }
     if (!rootEl.isConnected || e.key !== 'Escape') return;
     if (popK != null) popK = null; else if (drawerOpen()) setDrawer(false); else if (tradeOpen) { dropCounter(); tradeOpen = false; counterFor = null; pt = { give: {}, get: {} }; } else cancelAll();
     if (V) render();
   });
+
+  function undo() { if (!V?.canUndo) return; mode = null; esel = null; send({ type: 'undo' }); }
 
   function render(force) {
     if (!V) return;
@@ -930,7 +1015,8 @@ export function mountGame(rootEl, { send: post, toast }) {
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
     if (renderPlayers() || side || sideSig === null) { sideSig = 1; fitSide(); }
-    renderStatus(); armNudge(); renderAway(); renderRisk(); renderRobbed(); renderRolls(); renderGain(); renderPlayed(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); clearBoard();
+    el.undo.hidden = !V.canUndo;
+    renderStatus(); armNudge(); renderAway(); renderRisk(); renderRobbed(); renderRolls(); renderPlayed(); renderDice(); tick(); renderPrompt(); renderBar(); renderTrade(); renderGain(); clearBoard();
     board.render(V, ctx().hl);
     back();
   }

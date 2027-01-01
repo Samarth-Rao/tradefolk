@@ -19,7 +19,7 @@ import { createBots } from './server/bots.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
 import { fontCss, firstFonts } from './shared/fonts.js';
-import { think } from './shared/think.js';
+import { think, thinkLimit } from './shared/think.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = process.env.HEXSTEAD_ENGINE_DIR || './shared';
@@ -325,10 +325,14 @@ function kickBots(room) {
     } catch (e) { bs.pending = false; bs.fails++; console.error('bot step', e); }
   }, 700);
 }
+const botThought = new WeakMap(); // room -> how long its bots have thought in this turn
 // Asks the bot in seat p; gone() when the game has moved on meanwhile.
 function askBot(room, p, then, gone) {
-  const g = room.game, v0 = g.v;
-  bots.ask(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), then, gone);
+  const g = room.game, v0 = g.v, t0 = Date.now(), turn = decisionKey(g); // all bots together: those who answer an offer use the same turn's time
+  const spent = botThought.get(room) || {}; if (spent.turn !== turn) { spent.turn = turn; spent.ms = 0; } botThought.set(room, spent);
+  const limitMs = thinkLimit(spent.ms, t0 - clockStart(room), timeLimit(g, g.config?.timer ?? 'normal'));
+  const done = (f) => (...x) => { if (spent.turn === turn) spent.ms += Date.now() - t0; return f(...x); };
+  bots.ask(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId, limitMs }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), done(then), done(gone));
 }
 // Makes a bot's move; what came of it, or nothing when it only waits.
 function botPlays(room, bs, p, a) {

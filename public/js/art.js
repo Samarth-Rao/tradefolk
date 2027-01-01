@@ -180,7 +180,7 @@ function gable(x0, x1, base, eave, peak, T) {
     poly([[ax, peak], [x1, eave], [x1 + dx, eave + dy], [ax + dx, peak + dy]], T.top) +
     poly([[x0, base], [x1, base], [x1, eave], [ax, peak], [x0, eave]], T.front);
 }
-// An arched opening (door or window) on a front face.
+// An arched opening (door or window) on a front face. A door ends 0.01 above the base: on the outline's inner edge, not over it.
 const arch = (x, y, w, h, fill = INK) => `<path d="M${f(x)} ${f(y + h)} V${f(y + w / 2)} A${f(w / 2)} ${f(w / 2)} 0 0 1 ${f(x + w)} ${f(y + w / 2)} V${f(y + h)} Z" fill="${fill}"/>`;
 // A small window on the side face, slanted to match it.
 const sideWin = (x, y, w, h, fill) => { const k = DEPTH[1] / DEPTH[0]; return `<path d="M${f(x)} ${f(y)} L${f(x + w)} ${f(y + w * k)} V${f(y + w * k - h)} L${f(x)} ${f(y - h)} Z" fill="${fill}"/>`; };
@@ -191,15 +191,15 @@ function drawPiece(kind, color) {
     case 'settlement':
       return `<g transform="translate(0.003 0.028)">${shade(0, 0.098, 0.15, 0.04)}` +
         gable(-0.125, 0.035, 0.11, -0.005, -0.115, T) +
-        sideWin(0.062, 0.045, 0.032, 0.04, T.dark) + arch(-0.068, 0.042, 0.046, 0.068, T.dark) + '</g>';
+        sideWin(0.062, 0.045, 0.032, 0.04, T.dark) + arch(-0.068, 0.04, 0.046, 0.06, T.dark) + '</g>';
 
     case 'city':
-      // A tall gabled hall on the left joined to a lower house on the right.
+      // A tall gabled hall on the left joined to a lower house on the right, each with its door.
       return `<g transform="translate(-0.008 0.065)">${shade(0.005, 0.098, 0.2, 0.045)}` +
         gable(-0.17, -0.03, 0.11, -0.09, -0.19, T) +
         gable(-0.03, 0.1, 0.11, 0.005, -0.08, T) +
-        arch(-0.122, -0.06, 0.044, 0.07, T.dark) + arch(-0.122, 0.035, 0.044, 0.05, T.dark) +
-        arch(0.014, 0.045, 0.042, 0.065, T.dark) + sideWin(0.128, 0.06, 0.03, 0.04, T.dark) + '</g>';
+        arch(-0.122, -0.06, 0.044, 0.07, T.dark) + arch(-0.124, 0.03, 0.048, 0.07, T.dark) +
+        arch(0.014, 0.04, 0.042, 0.06, T.dark) + sideWin(0.128, 0.06, 0.03, 0.04, T.dark) + '</g>';
 
     case 'tower':
       return `<g transform="translate(0.14 -0.2)">${poly([[-0.06, 0.12], [0.04, 0.12], [0.04, -0.12], [-0.06, -0.12]], T.front)}` +

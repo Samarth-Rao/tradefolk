@@ -177,6 +177,26 @@ function newEntries(prev, cur) {
   return -1;
 }
 
+/** The same as apply, and a move taken back (a line with undo: how many lines) puts the hands and the bank back as they were. */
+function applyLine(mem, view, me, e) {
+  const back = (mem.back = mem.back || []);
+  if (e.undo) {
+    const gone = back.splice(Math.max(0, back.length - e.undo));
+    if (gone.length < e.undo) return; // from before I watched: the hand sizes and the bank correct it
+    mem.hands = gone[0].hands;
+    if (gone[0].devs) mem.devs = gone[0].devs;
+    for (const g of gone) for (const r in g.flow) mem.flow[r] = (mem.flow[r] || 0) - g.flow[r];
+    return;
+  }
+  const pl = view.players[e.p];
+  if (pl && pl.isBot) { back.length = 0; return apply(mem, view, me, e); } // bots take nothing back
+  const keep = { hands: structuredClone(mem.hands), devs: mem.devs && structuredClone(mem.devs), flow: {} }, was = { ...mem.flow };
+  apply(mem, view, me, e);
+  for (const r in mem.flow) if (mem.flow[r] !== (was[r] || 0)) keep.flow[r] = mem.flow[r] - (was[r] || 0);
+  back.push(keep);
+  if (back.length > 40) back.shift();
+}
+
 /** Apply one log line to the tracked hands. */
 function apply(mem, view, me, e) {
   const q = e.p;
@@ -734,7 +754,7 @@ function trackRun(view, me) {
     mem.wagonMoves = null;
     mem.discards = [];
     mem.flow = {};
-    for (let i = from; i < lines.length; i++) if (sim) applySim(mem, view, me, lines[i]); else apply(mem, view, me, lines[i]);
+    for (let i = from; i < lines.length; i++) if (sim) applySim(mem, view, me, lines[i]); else applyLine(mem, view, me, lines[i]);
     if (mem.gap) recoverGap(mem, view, me);
     if (FIX && mem.wagonMoves) for (const q in mem.wagonMoves) { // wagons: extra movement costs 1 grain and is not logged; charge what the hand count says went missing
       const pl = view.players[q], ex = pl ? total(H0(mem, q)) - (pl.handCount || 0) : 0, k = Math.min(mem.wagonMoves[q], Math.round(ex));

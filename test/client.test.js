@@ -215,6 +215,10 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   u.update();
   const h = u.html('.g-rolls');
   assert.deepEqual([...h.matchAll(/>(\d+)<\/span>/g)].map((m) => +m[1]), rolled);
+  u.click({ a: 'rolls' });
+  const rows = [...u.html('.g-rolls').matchAll(/<th scope="row"[^>]*>(\d+)<\/th><td><b>(\d+)<\/b><\/td><td>([\d.]+)<\/td><td>(\d+|\u2013)<\/td>/g)].map((m) => m.slice(1));
+  assert.deepEqual(rows, Array.from({ length: 11 }, (_, i) => i + 2).map((n) => [String(n), String(rolled.filter((x) => x === n).length), (90 * (6 - Math.abs(7 - n)) / 36).toFixed(1), rolled.includes(n) ? String(rolled.indexOf(n)) : '\u2013']));
+  u.click({ a: 'rolls' }); assert.doesNotMatch(u.html('.g-rolls'), /<table/);
   ok('every roll, to complain about');
 }
 { // the card stolen from me is shown to me alone, until I roll again
@@ -223,6 +227,11 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   for (const [p, n] of [[me, 1], [other, 0], [thief, 0], [null, 0]]) assert.equal(viewFor(s, p).robbed.length, n);
   assert.doesNotMatch(JSON.stringify(viewFor(s, other)), /"stolen"/);
   const u = screen(s, me); u.update(); assert.match(u.html('.g-robbed'), /data-res="grain"[\s\S]*stole this from you/);
+  { const real = Date.now; let t = real(); Date.now = () => t;
+    s.stolen[0].turn = s.turn; u.update(); t += 60e3; u.update(); assert.match(u.html('.g-robbed'), /stole/, 'all of that turn');
+    s.turn++; s.stolen[0].turn = s.turn; u.update(); s.turn++; t += 5e3; u.update(); assert.match(u.html('.g-robbed'), /stole/, 'ten seconds at least');
+    t += 6e3; u.update(); assert.equal(u.html('.g-robbed'), '', 'then it goes');
+    Date.now = real; }
   s.current = me; s.phase = 'roll'; s.pending = null; assert.ok(!applyAction(s, me, { type: 'roll' }).error); u.update(); assert.equal(u.html('.g-robbed'), '');
   ok('a card stolen from me');
 }
