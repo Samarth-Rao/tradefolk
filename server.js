@@ -24,7 +24,7 @@ import { think, thinkLimit } from './shared/think.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = process.env.HEXSTEAD_ENGINE_DIR || './shared';
 const engineDir = path.resolve(ROOT, ENGINE);
-const { createGame, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
+const { createGame, drawFirst, applyAction, viewFor, whoMustAct, fallbackAction, normalizeConfig, totalVp } = await import(path.join(engineDir, 'engine.js'));
 const { createRanked } = await import('./ranked/index.js');
 const { decisionKey, timeLimit, AFK_MS, missedTurn } = await import(path.join(engineDir, 'timers.js'));
 const { tradeTick, holdCancel, holdConfirm } = await import(path.join(engineDir, 'trade-clock.js'));
@@ -104,13 +104,20 @@ function addSeat(room, name, isBot, level = DEFAULT_BOT) {
 }
 const clocks = new Map();
 const SAFETY_MS = Number(process.env.SAFETY_MS) || AFK_MS;
+// Someone reads how the expansions work (the slides at the start): while it is their turn to place, their time waits, READ_MS at most in a game.
+const reading = new Map(), READ_MS = Number(process.env.READ_MS) || 3 * 60e3;
+function isRead(room) {
+  const h = reading.get(room.id), g = room.game;
+  return !!h && h.game === room.gameId && g?.phase === 'setup' && Date.now() < h.until && whoMustAct(g).some((p) => h.seats.has(p));
+}
 function clockStart(room) {
+  if (isRead(room)) { clocks.delete(room.id); reading.get(room.id).held = true; return Date.now(); }
   const key = decisionKey(room.game); let c = clocks.get(room.id);
   if (!c || c.key !== key) { c = { key, start: Date.now() }; clocks.set(room.id, c); }
   return c.start;
 }
 function clock(room) { // what the screen counts down (nothing when timers are off)
-  const g = room.game; if (!g) return null;
+  const g = room.game; if (!g || isRead(room)) return null;
   const start = clockStart(room), total = timeLimit(g, g.config?.timer ?? 'normal');
   return total ? { endsAt: start + total, total, now: Date.now() } : null;
 }
@@ -119,6 +126,7 @@ function clock(room) { // what the screen counts down (nothing when timers are o
 function timeout(r) {
   const g = r.game, preset = g.config?.timer ?? 'normal', lim = g.phase === 'over' ? null : timeLimit(g, preset) ?? SAFETY_MS;
   if (!lim) return;
+  const h = reading.get(r.id); if (h?.held && !isRead(r)) { h.held = false; clocks.delete(r.id); broadcast(r, true); } // their time starts now
   const late = Date.now() - (clockStart(r) + lim);
   if (late < 0) return;
   let acted = false;
@@ -408,8 +416,8 @@ function freshRoom(room) {
   endGame(room); room.seats = []; room.chat = [];
   clocks.delete(room.id); tradeClocks.delete(room.id); hostShown.delete(room.id); roomJson.delete(room); scheduleSave();
 }
-const endGame = (room) => { gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); };
-function forgetRoom(id) { const r = rooms.get(id); if (r) gameLog.finish(r); rooms.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
+const endGame = (room) => { gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); reading.delete(room.id); };
+function forgetRoom(id) { const r = rooms.get(id); if (r) gameLog.finish(r); rooms.delete(id); reading.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
 
 // ---- actions
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
@@ -434,6 +442,13 @@ function serverAction(room, seat, a) {
     }
     for (const st of room.seats) { delete st.missed; if (st.botFor) { st.isBot = false; delete st.botFor; } } // seats handed to bots go back to their people
     endGame(room); return { ok: true };
+  }
+  if (t === 'seat.reading') {
+    if (!room.game || room.game.phase !== 'setup') return { ok: true };
+    let h = reading.get(room.id);
+    if (h?.game !== room.gameId) reading.set(room.id, h = { game: room.gameId, seats: new Set(), until: Date.now() + READ_MS, held: false });
+    if (a.on) h.seats.add(seat); else h.seats.delete(seat);
+    return { ok: true };
   }
   if (t === 'seat.back') { if (room.seats[seat].botFor) giveBack(room, seat); return { ok: true }; } // "I'm back"
   if (t === 'seat.away') { // stepping out: a bot plays until they are back
@@ -501,7 +516,7 @@ function serverAction(room, seat, a) {
     if (room.seats.length < 2 || room.seats.length > 8) return { error: 'need 2-8 seats' };
     const rerr = ranked.lobbyCheck(room); if (rerr) return { error: rerr };
     room.seats.forEach((s, i) => { s.name = uniqueName(room, cleanName(s.name, 'Player ' + (i + 1)), i); }); // rooms saved before names were checked
-    try { room.game = createGame(room.config, room.seats.map(s => ({ name: s.name, color: s.color, isBot: s.isBot }))); }
+    try { room.game = createGame(room.config, room.seats.map(s => ({ name: s.name, color: s.color, isBot: s.isBot })), Math.random, { first: drawFirst(room.seats.length) }); }
     catch (e) { console.error(e); return { error: 'could not create game: ' + e.message }; }
     gameLog.start(room);
     room.gameId = room.id + ':' + Date.now().toString(36); // keeps SamBot's per-game memory apart

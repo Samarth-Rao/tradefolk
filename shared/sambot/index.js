@@ -1212,8 +1212,9 @@ function setupSettlement(bot, w) {
   scored.sort((a, b) => b[0] - a[0]);
   const n = w.players.length;
   const order = [];
-  for (let q = w.you + 1; q < n; q++) order.push(q);
-  for (let q = n - 1; q > w.you; q--) order.push(q);
+  const from = w.first ?? 0, at0 = (w.you - from + n) % n;
+  for (let k = at0 + 1; k < n; k++) order.push((from + k) % n);
+  for (let k = n - 1; k > at0; k--) order.push((from + k) % n);
   let best = scored[0][1], bv = -1;
   for (const [, act, x0] of scored.slice(0, bot.lookahead)) {
     let x = x0;

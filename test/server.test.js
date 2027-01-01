@@ -13,6 +13,7 @@ let n = 0;
 const ok = (name) => { n++; console.log('  ok', name); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const READ_MS = 4000;
 const port = 33000 + Math.floor(Math.random() * 7000);
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'srv-'));
 const B = `http://127.0.0.1:${port}`;
@@ -23,7 +24,7 @@ finished.phase = 'over'; finished.winner = 0;
 fs.writeFileSync(path.join(data, 'rooms.json'), JSON.stringify([
   saved('DONE', ['H', 'G'], { game: finished, ranked: true, rankedGame: { id: 'g1', format: 'base/2', done: true }, rankedResult: [{ pid: 'x', place: 1 }, null] }),
 ]));
-const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500', SAFETY_MS: '4000', ADSENSE_ID: 'ca-pub-1234567890123456' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: '0', DATA_DIR: data, NO_OPEN: '1', PUBLIC_URL: '', HOST_AWAY_MS: '1500', READ_MS: String(READ_MS), SAFETY_MS: '4000', ADSENSE_ID: 'ca-pub-1234567890123456' }, stdio: ['ignore', 'pipe', 'pipe'] });
 // Two people already signed in (the server keeps only a hash of the session cookie).
 const session = (sid) => crypto.createHash('sha256').update(sid).digest('base64url');
 const account = (id) => ({ id, provider: 'discord', sub: id, name: id, created: Date.now(), seen: Date.now() });
@@ -189,6 +190,15 @@ try {
     const back = await state(r); assert.deepEqual([back.room.started, back.room.seats.map((x) => !!x.isBot)], [false, [false, true, true]]);
     assert.equal((await act(r, { type: 'lobby.start' }))[0], 200, 'and a new one starts');
     ok('the host can end a running game and keep the room');
+    // Reading how the expansions work: the time to place waits, and not for ever.
+    const q = await post('/api/rooms', { name: 'Reader' }).then((x) => x[1]); await act(q, { type: 'lobby.addBot' });
+    assert.equal((await act(q, { type: 'lobby.start' }))[0], 200);
+    for (let i = 0; i < 40 && !(await state(q)).view.toAct?.includes?.(0) && (await state(q)).view.current !== 0; i++) await sleep(250);
+    assert.ok((await state(q)).timer, 'the time to place runs');
+    await act(q, { type: 'seat.reading', on: true }); assert.equal((await state(q)).timer, null, 'and waits while I read');
+    await act(q, { type: 'seat.reading', on: false }); const c = (await state(q)).timer; assert.ok(c && c.endsAt - c.now > c.total - 2000, 'then starts anew');
+    await act(q, { type: 'seat.reading', on: true }); await sleep(READ_MS + 1500); assert.ok((await state(q)).timer, 'not for ever');
+    ok('the time to place waits for a reader');
   }
 } finally { proc.kill(); }
 

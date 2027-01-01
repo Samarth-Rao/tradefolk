@@ -4,7 +4,7 @@ import { L } from './i18n.js';
 import { N as TN, say, rule } from './say.js';
 import { VARIANTS } from '/shared/constants.js';
 import { MODULE_LIST } from '/shared/mods/index.js';
-import { rulebookTabs, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
+import { rulebookTabs, introSlides, renderPage, modulePoints, RULEBOOK_CSS } from './rulebook.js';
 import { glyph } from './glyph.js';
 import { uiIcon } from './icons.js';
 
@@ -30,6 +30,9 @@ const CSS = `
 .mdl-main ul{padding-left:20px}
 .mdl-credit{margin-top:2em!important;font-size:.75rem;opacity:.6}
 @media(max-width:640px){.mdl-body{flex-direction:column}.mdl-nav{width:auto;display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid #b9a578;padding:0}.mdl-nav button{white-space:nowrap;width:auto}}
+.mdl-intro{z-index:70}.in-t{flex:1;color:#f6e7bd;font-size:1.15rem;padding-left:6px}.in-n{color:#d9c9a5;padding:0 8px}
+.mdl-intro .mdl-main h3:not(:first-child){margin-top:20px}
+.in-go{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#e8dfc4;border-top:1px solid #b9a578}.in-go span{flex:1}
 .pts{position:fixed;z-index:60;background:#f6f1e2;border:1px solid #2e2820;border-radius:10px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);min-width:210px;max-width:290px;color:#2e2820;font-size:.92rem}
 .pts b.h{display:block;margin-bottom:6px;font-size:1rem}
 .pts .r{display:flex;align-items:center;gap:8px;padding:3px 0}.pts .r span{flex:1}.pts .r em{font-style:normal;font-weight:bold;color:#8f4e0e}
@@ -71,6 +74,47 @@ export function openRules(V, startTab) {
   document.addEventListener('keydown', key);
   draw(); document.body.append(back); back.querySelector('.mdl-x')?.focus({ preventScroll: true });
   showTab();
+}
+
+// ---------- how the expansions of this game work: slides before the first game with them ----------
+const KNOWN = 'hx_known'; // expansions this person has read about or knows
+const known = () => { try { const x = JSON.parse(localStorage.getItem(KNOWN)); return Array.isArray(x) ? x : []; } catch { return []; } };
+/** Opens the slides inside root, for the expansions not known yet (all: every one). onClose runs once they are gone. False: nothing to show. */
+export function openIntro(V, root, { all = false, onClose } = {}) {
+  const list = introSlides(V, all ? [] : known());
+  if (!list.length) return false;
+  css();
+  let at = 0;
+  const back = document.createElement('div'); back.className = 'mdl-back mdl-intro';
+  const close = (learned) => {
+    if (learned) try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...known(), ...list.map((s) => s.id)])])); } catch { /* asked again next time */ }
+    back.remove(); document.removeEventListener('keydown', key, true); onClose?.();
+  };
+  const go = (n) => { at = Math.max(0, Math.min(list.length - 1, n)); draw(); };
+  const key = (e) => {
+    if (!back.isConnected) return document.removeEventListener('keydown', key, true);
+    if (e.key === 'Escape') close(false); else if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1);
+    else if (e.key === 'Tab') {
+      const f = [...back.querySelectorAll('button:not([disabled])')], i = f.indexOf(document.activeElement);
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+    } else return;
+    e.preventDefault(); e.stopPropagation();
+  };
+  const draw = () => {
+    const s = list[at], end = at === list.length - 1;
+    back.innerHTML = `<div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-h"><div class="mdl-top"><b class="in-t" id="mdl-h">${esc(L('How to play: {name}', { name: rule(s.label) }))}</b><span class="in-n">${at + 1} / ${list.length}</span><button class="mdl-x" data-in="x" aria-label="${L('Close')}" title="${L('Close')}">${ic('close', 22) || '&times;'}</button></div>
+      <div class="mdl-main">${s.pages.map((p) => `<h3>${glyph(p.g, 30)} ${esc(rule(p.title || ''))}</h3>${renderPage(p, s.ctx)}`).join('')}</div>
+      <div class="in-go"><button class="btn" data-in="know">${L('I know how to play')}</button><span></span><button class="btn" data-in="back" ${at ? '' : 'disabled'}>${L('Back')}</button><button class="btn pri" data-in="${end ? 'know' : 'next'}">${end ? L('Start playing') : L('Next')}</button></div></div>`;
+    back.querySelector('.btn.pri')?.focus?.({ preventScroll: true });
+  };
+  back.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const k = e.target.closest('[data-in]')?.dataset.in;
+    if (k === 'x') close(false); else if (k === 'know') close(true); else if (k === 'next') go(at + 1); else if (k === 'back') go(at - 1);
+  });
+  document.addEventListener('keydown', key, true);
+  root.append(back); draw();
+  return true;
 }
 
 function place(pop, anchor) {

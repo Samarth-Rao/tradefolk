@@ -666,7 +666,7 @@ function greedyPicks(bot, x, order) {
  * features of every seat, v the recipe's blend of pg and po.
  */
 function finalParts(bot, x, me) {
-  const feats = openingFeatures(x, { first: 0 });
+  const feats = openingFeatures(x, { first: x.first ?? 0 });
   const po = openingProbsOf(bot.openModel, feats)[me];
   const pg = bot.openW >= 1 && !bot.book ? po : value(bot, x.you === me ? x : asSeat(x, me), false);
   return { pg, po, feats, v: bot.openW >= 1 ? po : (1 - bot.openW) * pg + bot.openW * po };
@@ -684,10 +684,11 @@ function finalParts(bot, x, me) {
 function completions(bot, w, cands, settleOptions) {
   const second = (w.pending && w.pending.round) >= 2, me = w.you, n = w.players.length;
   const tail = []; // the seats that place their second settlement after mine (the snake's tail)
-  for (let q = me - 1; q >= 0; q--) tail.push(q);
+  const from = w.first ?? 0, mine0 = (me - from + n) % n, seat = (k) => (from + k) % n; // my place in the draft, and who is at place k
+  for (let k = mine0 - 1; k >= 0; k--) tail.push(seat(k));
   const order = []; // first pick: the seats after me place, then their second picks come before mine
-  for (let q = me + 1; q < n; q++) order.push(q);
-  for (let q = n - 1; q > me; q--) order.push(q);
+  for (let k = mine0 + 1; k < n; k++) order.push(seat(k));
+  for (let k = n - 1; k > mine0; k--) order.push(seat(k));
   const out = [];
   for (const [quick, act, x0] of cands) {
     if (second) { out.push({ act, quick, reply: null, x: null, ...finalParts(bot, greedyPicks(bot, x0, tail), me) }); continue; }

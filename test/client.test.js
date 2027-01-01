@@ -29,7 +29,7 @@ class El {
   appendChild(e) { e.parent = this; return e; } insertAdjacentHTML(_, h) { this.html += h; } remove() {}
   getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }
 }
-const store = {};
+const store = { hx_known: '["knights","seafarers","explorers"]' }; // the slides on the expansions are not opened
 Object.assign(globalThis, {
   window: globalThis, location: { pathname: '/r/ABCD' }, matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {},
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },

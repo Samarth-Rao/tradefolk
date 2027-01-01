@@ -208,6 +208,20 @@ export function rulebookTabs(V) {
   return tabs;
 }
 
+/** The pages shown before a game with expansions, grouped into slides: short pages that follow each other share one. Card lists and supply tables stay in the book. */
+export function introSlides(V, known = []) {
+  const size = (p) => (p.items?.length || 0) + (p.changes?.length || 0) + (p.columns ? 8 : 0), out = [];
+  for (const [id, label, pages, ctx] of rulebookTabs(V)) {
+    if (!V.config.modules[id] || known.includes(id)) continue;
+    let last = null;
+    for (const p of pages) {
+      if (p.brief === false || p.table) continue;
+      if (last && last.size + size(p) <= 10) { last.pages.push(p); last.size += size(p); } else out.push(last = { id, label, ctx, pages: [p], size: size(p) });
+    }
+  }
+  return out;
+}
+
 // Points popover rows from modules: [{ g, label, vp }]
 export function modulePoints(V) {
   const ctx = { n: V.players.length, cfg: V.config, N, t, vpTarget: V.vpTarget };

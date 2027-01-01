@@ -1,4 +1,9 @@
 {
+ "How to play: {name}": "玩法：{name}",
+ "I know how to play": "我会玩",
+ "Start playing": "开始游戏",
+ "Next": "下一页",
+ "How the expansions work": "扩展的玩法",
  "Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.": "三条路线，每条5级。按顺序用所示的牌购买。你至少需要一座城市。当事件骰显示某条路线的颜色，且红骰是你等级的数字之一时，你抽一张该路线的进步卡。",
  "Cards for building and harvests.": "用于建造和收成的牌。",
  "Cards for trading and taking from others.": "用于交易和拿别人牌的牌。",

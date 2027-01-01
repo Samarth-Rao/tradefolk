@@ -117,11 +117,13 @@ export function defaultVpTarget(cfg, players = 4) {
   return vp;
 }
 
-export function createGame(config, players, rng = Math.random) {
+/** first: the seat that places and rolls first. The caller draws it (drawFirst); the others follow around the table. */
+export const drawFirst = (n, rng = Math.random) => Math.floor(rng() * n);
+export function createGame(config, players, rng = Math.random, { first = 0 } = {}) {
   const n = players.length;
   if (n < 2 || n > 8) throw new Error('2-8 players');
   const cfg = normalizeConfig(config);
-  const sc = scaleFor(n);
+  const sc = scaleFor(n), around = Array.from({ length: n }, (_, i) => (first + i) % n);
   const pre = { config: cfg };
   let gen = null;
   if (cfg.map && !cfg.modules.explorers) { try { gen = layoutToGen(decodeMap(cfg.map)); } catch { gen = null; } }
@@ -169,7 +171,7 @@ export function createGame(config, players, rng = Math.random) {
     buildings: {}, roads: {}, ships: {}, vpieces: {}, eblocked: {}, vblocked: {}, noRoads: {},
     robber: desert ? desert.id : null, pirate: null,
     phase: 'setup', pending: null, stack: [], current: 0, turn: 0, dice: null,
-    setupOrder: [...Array(n).keys(), ...[...Array(n).keys()].reverse()], setupIdx: 0,
+    setupOrder: [...around, ...around.slice().reverse()], setupIdx: 0,
     bank, devDeck, trades: [], trade: null, tradeSeq: 0,
     awards: { longestRoad: null, largestArmy: null, harbormaster: null },
     turnFlags: freshFlags(), pairedFrom: null, log: [], winner: null, mod: {},
@@ -1015,7 +1017,7 @@ export function viewFor(s, p, opts) {
   const v = {
     v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ p, r, turn }) => ({ p, r, turn })), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
-    robber: s.robber, pirate: s.pirate, phase: s.phase, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
+    robber: s.robber, pirate: s.pirate, phase: s.phase, first: s.setupOrder?.[0] ?? 0, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
     bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,
     turnFlags: s.turnFlags, log: s.log.slice(-80), winner: s.winner, specialBuild: specialBuildOn(s), pairedOn: pairedOn(s), paired: s.pairedFrom != null ? { from: s.pairedFrom, to: s.current } : null,
     players: s.players.map((pl, i) => ({

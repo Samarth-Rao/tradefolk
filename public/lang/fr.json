@@ -1,4 +1,9 @@
 {
+ "How to play: {name}": "Comment jouer : {name}",
+ "I know how to play": "Je sais jouer",
+ "Start playing": "Commencer à jouer",
+ "Next": "Suivant",
+ "How the expansions work": "Comment marchent les extensions",
  "Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.": "Trois voies de 5 niveaux chacune. Achète les niveaux dans l’ordre, avec les cartes indiquées. Il te faut au moins une ville. Tu pioches une carte de progrès d’une voie quand le dé d’événement montre sa couleur et le dé rouge un des numéros de ton niveau.",
  "Cards for building and harvests.": "Cartes pour construire et récolter.",
  "Cards for trading and taking from others.": "Cartes pour échanger et prendre aux autres.",

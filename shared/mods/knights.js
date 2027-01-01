@@ -762,9 +762,9 @@ function helpPages(ctx) {
       { g: 'card:back', name: `Hand limit: ${HAND_CAP}`, text: `Hold at most ${HAND_CAP}. If you go over, discard down at once. {printer} and {constitution} are played at once and never count.` },
       { g: 'card:action', name: 'Playing', text: 'Any number per turn, on your own turn after the roll. {alchemist} is the only one played before the roll. Cards are not traded.' },
     ] },
-    { title: `{science} cards (${deckSize('science')})`, g: 'card:science', color: TRACK_COLOR.science, items: cardItems('science') },
-    { title: `{trade} cards (${deckSize('trade')})`, g: 'card:trade', color: TRACK_COLOR.trade, items: cardItems('trade') },
-    { title: `{politics} cards (${deckSize('politics')})`, g: 'card:politics', color: TRACK_COLOR.politics, items: cardItems('politics') },
+    { title: `{science} cards (${deckSize('science')})`, g: 'card:science', color: TRACK_COLOR.science, brief: false, items: cardItems('science') },
+    { title: `{trade} cards (${deckSize('trade')})`, g: 'card:trade', color: TRACK_COLOR.trade, brief: false, items: cardItems('trade') },
+    { title: `{politics} cards (${deckSize('politics')})`, g: 'card:politics', color: TRACK_COLOR.politics, brief: false, items: cardItems('politics') },
     { title: 'More players', g: 'ui:robot', table: { byCount: true, title: 'Supply', rows: [
       ...COMMODITIES.map((c) => ({ g: `res:${c}`, label: `{${c}} in the {bank}`, v: ['12', '18', '24'] })),
       { g: 'card:trade', label: '{progressCard+s}', v: ['54', '54', '54'] },

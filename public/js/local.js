@@ -1,5 +1,5 @@
 // Offline practice: the whole engine + bots run in the browser. Saved to localStorage so you can resume.
-import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '/shared/engine.js';
+import { createGame, drawFirst, applyAction, viewFor, whoMustAct, fallbackAction } from '/shared/engine.js';
 import { botStart, DEFAULT_BOT, isSam, samReady } from '/shared/bot-classic.js';
 import { think } from '/shared/think.js';
 import { PLAYER_COLORS } from '/shared/constants.js';
@@ -22,7 +22,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     const players = [{ name: me, color: PLAYER_COLORS[0].hex }];
     const names = BOT_NAMES.filter((n) => `bot ${n}`.toLowerCase() !== me.replace(/\s/g, ' ').toLowerCase()); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
     for (let i = 0; i < bots; i++) players.push({ name: 'Bot ' + (names[i] || 'Hal'), color: PLAYER_COLORS[i + 1].hex, isBot: true });
-    s = createGame(config, players);
+    s = createGame(config, players, Math.random, { first: sandbox ? 0 : drawFirst(players.length) });
     s.botLevel = level;
     if (sandbox) { // straight to my turn: the opening pieces are placed, and nothing runs out of time
       for (let i = 0; s.phase === 'setup' && i < 99; i++) { const p = whoMustAct(s)[0]; if (applyAction(s, p, fallbackAction(s, p)).error) break; }
@@ -48,6 +48,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
   };
   const render = () => { if (!dead) api.update({ room: room(), you: 0, view: viewFor(s, 0), timer: timerInfo() }); };
   const tclock = {};
+  let reading = false; // the slides on the expansions are open: my placement time waits
   const expiry = setInterval(() => {
     if (dead) return clearInterval(expiry);
     if (s.phase === 'over') return;
@@ -56,6 +57,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     for (const [p, a] of tradeTick(tclock, s)) if (!applyAction(s, p, a).error) moved = true;
     // The game never waits forever: your default move when time runs out (or after the safety net with timers off).
     timerInfo();
+    if (reading && s.phase === 'setup') clk.start = Date.now();
     const lim = deadline(s, s.config.timer ?? 'normal');
     if (!sandbox && lim && Date.now() >= clk.start + lim && whoMustAct(s).includes(0)) {
       const fb = fallbackAction(s, 0); if (fb && !applyAction(s, 0, fb).error) moved = true;
@@ -66,6 +68,7 @@ export function startPractice(root, { name, bots, config, resume, toast, level =
     if (a.type === 'host.bankCounts') { bankCounts = !!a.on; render(); return; }
     if (a.type === 'chat') { chat.push({ seat: 0, name: s.players[0].name, text: String(a.text).slice(0, 300), ts: Date.now() }); render(); return; }
     if (a.type === 'lobby.reset') { localStorage.removeItem(KEY); location.href = sandbox ? '/practice?sandbox' : '/practice'; return; }
+    if (a.type === 'seat.reading') { reading = a.on; clk.start = Date.now(); render(); return; }
     if (a.type.startsWith('host.') || a.type.startsWith('lobby.')) return;
     const r = applyAction(s, 0, a);
     if (r.error) toast(r.error);

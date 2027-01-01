@@ -1,9 +1,19 @@
 // Focused checks that core rules match the official base game + 5-6 extension + Seafaring.
 import assert from 'node:assert/strict';
-import { createGame, applyAction, whoMustAct, fallbackAction, totalVp } from '../shared/engine.js';
+import { createGame, drawFirst, viewFor, applyAction, whoMustAct, fallbackAction, totalVp } from '../shared/engine.js';
 import * as R from '../shared/rules.js';
 import { mulberry } from './helpers.js';
 import { scaleFor } from '../shared/constants.js';
+
+{ // the seat that starts is drawn: it places first and last, and rolls first; the others follow around the table
+  const seats = [0, 1, 2, 3].map((i) => ({ name: 'P' + i, color: '#aa0000' }));
+  const s = createGame({}, seats, mulberry(5), { first: 2 }), order = [];
+  assert.equal(viewFor(s, 0).first, 2);
+  while (s.phase === 'setup') { const p = whoMustAct(s)[0]; if (s.pending.step === 'settlement') order.push(p); applyAction(s, p, fallbackAction(s, p)); }
+  assert.deepEqual([order, s.current, s.turn], [[2, 3, 0, 1, 1, 0, 3, 2], 2, 1]);
+  const r = mulberry(9), n = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) n[drawFirst(4, r)]++;
+  assert.ok(n.every((x) => x > 850 && x < 1150), 'every seat starts about as often: ' + n);
+}
 
 const mk = (n, cfg = {}, seed = 3) => createGame(cfg, Array.from({ length: n }, (_, i) => ({ name: 'P' + i, color: '#000' })), mulberry(seed));
 function finishSetup(s) { let g = 0; while (s.phase === 'setup' || s.phase === 'gold') { const p = whoMustAct(s)[0]; const r = applyAction(s, p, fallbackAction(s, p)); assert.ok(r.ok, JSON.stringify(r)); if (++g > 200) throw new Error('setup loop'); } }

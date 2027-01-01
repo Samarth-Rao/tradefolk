@@ -56,5 +56,13 @@ for (const info of MODULE_LIST) {
     for (const r of (info.points ? info.points(ctx) : [])) { checkGlyph(r.g, `${info.id} points`); checkText(r.label, `${info.id} points`); }
   }
 }
+// The slides before a game: every expansion has some, none too long, and what is known already is left out.
+{ await import('../scripts/lang-keys.js'); // finds /shared/ for the page's files
+  const { introSlides } = await import('../public/js/rulebook.js');
+  const V = (modules) => ({ config: { modules, variants: {} }, players: [{}, {}, {}, {}], vpTarget: 13 });
+  for (const i of MODULE_LIST) { const s = introSlides(V({ [i.id]: true })); assert.ok(s.length >= 1 && s.length <= 12, `${i.id}: ${s.length} slides`); assert.equal(introSlides(V({ [i.id]: true }), [i.id]).length, 0); }
+  const k = introSlides(V({ knights: true })).flatMap((s) => s.pages.map((p) => t(p.title)));
+  for (const x of ['Barbarians', 'Knights', 'Knight actions', 'Improvements', 'Metropolis', 'Event die']) assert.ok(k.includes(x), `slides: ${x}`);
+  assert.equal(introSlides(V({})).length, 0, 'the base game has none'); }
 if (errs.length) { console.log(errs.map((e) => e.replace(/ n=\d+/, '')).filter((e, i, a) => a.indexOf(e) === i).join('\n')); process.exit(1); }
 console.log(`rulebook OK (${pages} pages checked)`);

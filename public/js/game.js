@@ -11,7 +11,7 @@ import { L } from './i18n.js';
 import { N, say, low, logParts, goodsOf, part, term } from './say.js';
 import { uiIcon, iconFor } from './icons.js';
 import { renderPanel } from './panels.js';
-import { openRules, togglePoints, openMenu } from './modals.js';
+import { openRules, openIntro, togglePoints, openMenu } from './modals.js';
 import { openChatRules, beforeChat } from './chat-rules.js';
 import { overHtml, confetti } from './winscreen.js';
 import { dieFace, eventFace } from './glyph.js';
@@ -409,6 +409,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   function waitNudge() {
     nudgeTimer = setTimeout(() => {
       if (!alive() || rootEl.hidden || nudgeKey == null || nudged === nudgeKey) return;
+      if (introOpen) return waitNudge(); // still reading how the expansions work
       if (document.hidden || Date.now() < nudgeAt) return waitNudge();
       nudged = nudgeKey; showNudge();
     }, Math.max(300, nudgeAt - Date.now()));
@@ -770,6 +771,12 @@ export function mountGame(rootEl, { send: post, toast }) {
       ...(others.length ? [{ label: L('Let a bot play for someone else'), onClick: () => setTimeout(() => openMenu(b, others.map(s => ({ label: s.name, onClick: () => send({ type: 'host.bot', seat: s.seat }) }))), 0) }] : [])];
   }
 
+  // Slides on how this game's expansions work, as the game opens; my placement time waits meanwhile (server: seat.reading).
+  let introAsked = false, introOpen = false;
+  function intro(all) {
+    introAsked = true;
+    if (openIntro(V, rootEl, { all, onClose: () => { introOpen = false; send({ type: 'seat.reading', on: false }); } })) { introOpen = true; send({ type: 'seat.reading', on: true }); }
+  }
   // The host can end a running game: everyone is back in the room with the same seats. Asked once more, because there is no way back.
   const endItem = (b) => (me != null && P.room.hostSeat === me && V.phase !== 'over' && !P.room.ranked ? [{ label: L('End the game, back to the room'), onClick: () => setTimeout(() => openMenu(b, [
     { label: L('Yes, end it for everyone'), onClick: () => send({ type: 'lobby.reset', stop: true }) }, { label: L('Keep playing'), onClick: () => {} }]), 0) }] : []);
@@ -948,7 +955,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'back': return send({ type: 'seat.back' });
       case 'gear': {
         const on = !!P.room.bankCounts, host = me != null && P.room.hostSeat === me;
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...botItems(b), ...endItem(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...(Object.values(V.config.modules).some(Boolean) ? [{ label: L('How the expansions work'), onClick: () => intro(true) }] : []), ...botItems(b), ...endItem(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
@@ -1078,5 +1085,5 @@ export function mountGame(rootEl, { send: post, toast }) {
       if (n && (text == null || n.textContent === text)) n.focus({ preventScroll: true });
     };
   }
-  return { update(payload) { P = payload; P.__rx = Date.now(); if (payload.view && payload.view.phase !== 'robber') rsel = null; V = payload.view; if (V) render(); } };
+  return { update(payload) { P = payload; P.__rx = Date.now(); if (payload.view && payload.view.phase !== 'robber') rsel = null; V = payload.view; if (V) render(); if (V && !introAsked) { introAsked = true; if (me != null && V.phase === 'setup') intro(false); } } };
 }
