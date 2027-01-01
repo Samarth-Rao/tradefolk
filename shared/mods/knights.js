@@ -683,6 +683,7 @@ const progSummary = (s, ctx, p) => {
 
 
 // ------------------------------------------------------------------ rulebook pages (docs/MODULES.md)
+const PATHS = 'Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.';
 const TRACK_COLOR = { science: '#4f9a4a', trade: '#d9a82b', politics: '#3f6fb5' };
 const TRACK_G = { science: 'ui:science', trade: 'ui:tradeTrack', politics: 'ui:politics' };
 function helpPages(ctx) {
@@ -747,7 +748,7 @@ function helpPages(ctx) {
     { title: '{wall+s}', g: 'mod:wall', items: [
       { g: 'mod:wall', name: '{wall}', cost: COST.wall, tag: `max ${WALL_MAX}`, text: [`On one of your {city+s}, one per {city}, at most ${WALL_MAX}.`, 'Each raises your discard limit by 2: with 3 you only discard when holding more than 13.', 'Lost if its {city} is pillaged by the {barbarians}.'] },
     ] },
-    { title: 'Improvements', g: 'ui:improve', intro: 'Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.',
+    { title: 'Improvements', g: 'ui:improve', intro: PATHS,
       columns: TRACKS.map((tr) => ({ name: `{${tr}}`, g: TRACK_G[tr], color: TRACK_COLOR[tr], text: { science: 'Cards for building and harvests.', trade: 'Cards for trading and taking from others.', politics: 'Cards for {knight+s} and hindering others.' }[tr],
         rows: [1, 2, 3, 4, 5].map((l) => ({ n: l, cost: { [TRACK_COM[tr]]: l }, draws: Math.min(6, l + 1), ...(l === 3 ? { name: `{${TRACK_LEVEL3[tr]}}`, text: LEVEL3[tr] } : l === 4 ? { name: '{metropolis}', text: 'The first to get here builds the {metropolis}: +2 {vp}.' } : l === 5 ? { name: 'Safe {metropolis}', text: 'Takes the {metropolis} from a player at level 4. Yours is then safe.' } : {}) })) })), items: [
       { g: 'card:science', color: TRACK_COLOR.science, name: '{crane}', text: '{A:science} card that makes one improvement cost 1 {commodity} less.' },
@@ -919,7 +920,7 @@ export default {
         })),
       };
     });
-    out.push({ title: 'Improvements', chart: { columns } });
+    out.push({ title: 'Improvements', chart: { columns, help: PATHS } });
     if (p != null) {
       const cards = progSummary(s, ctx, p);
       if (cards.length) out.push({ title: ctx.N('progressCard', 2), cards });

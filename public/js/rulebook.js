@@ -233,8 +233,8 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-items{display:flex;flex-direction:column;gap:8px}
 .hp-it{display:flex;gap:12px;align-items:flex-start;padding:8px 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px}
 .hp-it.tint{border-left:6px solid var(--c)}
-.hp-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 12px}
-.hp-col{background:#f6ecd4;border:2px solid var(--c);border-radius:8px;overflow:hidden}
+.hp-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(7,auto);gap:0 10px;margin:4px 0 12px}
+.hp-col{display:grid;grid-row:span 7;grid-template-rows:subgrid;background:#f6ecd4;border:2px solid var(--c);border-radius:8px;overflow:hidden}
 .hp-col h4{display:flex;align-items:center;gap:8px;margin:0;padding:6px 10px;font-size:1.05rem;background:color-mix(in srgb,var(--c) 45%,#f6ecd4)}
 .hp-col .hp-sub{margin:0!important;padding:5px 10px;font-size:.85rem}
 .hp-lv{display:flex;gap:8px;padding:7px 8px;border-top:1px solid #dccaa0}.hp-lv>div{flex:1;min-width:0}.hp-lv p{margin:4px 0 0!important;font-size:.85rem;line-height:1.3}
@@ -256,7 +256,7 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-tab th.hi,.hp-tab td.hi{background:#fff3cf;font-weight:bold}
 .hp-tab th small{display:block;font-weight:normal;color:#8f4e0e}
 .hp-tx{min-width:0;overflow-wrap:break-word;hyphens:auto}
-@media(max-width:760px){.hp-cols{grid-template-columns:1fr}}
+@media(max-width:760px){.hp-cols{grid-template-columns:1fr;grid-template-rows:none;gap:10px}.hp-col{grid-row:auto;grid-template-rows:none}}
 @media(max-width:640px){.hp-chg tr,.hp-tab tr{display:flex;flex-wrap:wrap;border-top:1px solid #dccaa0}.hp-chg thead tr,.hp-tab thead tr{border-top:0;background:#e8dfc4}
 .hp-chg td,.hp-tab td,.hp-chg th,.hp-tab th{flex:1 1 0;min-width:0;border-top:0;overflow-wrap:break-word;hyphens:auto}
 .hp-chg tr>:first-child,.hp-tab tr>:first-child{flex:0 0 100%;box-sizing:border-box}.hp-chg td.hp-lab,.hp-tab td.hp-lab{padding-bottom:0}.hp-chg th:empty:first-child,.hp-tab th:empty:first-child{display:none}

@@ -1,6 +1,7 @@
 // Renders module panel descriptors (rows, bars, cards, track, chart) to HTML.
 import { L } from './i18n.js';
-import { N, say, term } from './say.js';
+import { N, say, term, rule } from './say.js';
+import { card } from './cards.js';
 import { resourceIcon } from './art.js';
 import * as I from './icons.js';
 
@@ -27,24 +28,8 @@ const CSS = `
 .hx-card{width:62px;min-height:78px;border-radius:5px;border:2px solid #2e2820;padding:3px;font-size:10px;line-height:1.1;color:#1d1a12;position:relative;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:bold}
 .hx-card b{position:absolute;right:-5px;top:-6px;background:#2e2820;color:#fff;border-radius:8px;padding:0 5px;font-size:10px}
 .hx-card.plain{background:#efe3c1;width:auto;min-height:0;padding:3px 6px}
-.hx-chart{display:flex;gap:4px;align-items:flex-end;cursor:zoom-in;font-size:9px}
-.hx-col{flex:1;min-width:0;display:flex;flex-direction:column}
-.hx-roof{height:20px;clip-path:polygon(50% 0,100% 100%,0 100%);display:flex;align-items:flex-end;justify-content:center;padding-bottom:1px}
-.hx-body{border:2px solid #2e2820;border-top:0;padding:1px 2px;background:rgba(255,255,255,.35)}
-.hx-lv{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"n cm" "bx dc" "lb lb" "ow ow";align-items:center;gap:1px 2px;padding:2px 0;border-bottom:1px dotted #8a7650;min-width:0}
-.hx-lv:last-child{border:0}
-.hx-n{grid-area:n;font:bold 9px var(--font-body);color:#7a6240}
-.hx-cm{grid-area:cm;display:flex;flex-wrap:wrap;min-width:0}
-.hx-lv .box{grid-area:bx;width:11px;height:11px;border:1.5px solid #2e2820;background:#fff;border-radius:2px}.hx-lv .box.on{background:#2e2820}
-.hx-dice{grid-area:dc;display:flex;gap:1px;flex-wrap:wrap}
-.hx-lb{grid-area:lb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
-.hx-ow{grid-area:ow;display:flex;gap:2px;align-items:center;min-height:9px}
-.hx-die{width:10px;height:10px;border-radius:2px;background:#b3261e;color:#fff;font:bold 8px/10px var(--font-number);text-align:center}
 .hx-dot{width:8px;height:8px;border-radius:50%;border:1px solid #2e2820;display:inline-block}
 .hx-metro{border:1.5px solid #2e2820;border-radius:50%;width:10px;height:10px;display:inline-block;margin-left:auto}
-.hx-lb small{display:none}.big .hx-lb{white-space:normal}.big .hx-lb small{display:block;font-size:11px;line-height:1.25;color:#5a4a30}
-.hx-note{font-size:10px;text-align:center;margin-top:2px}
-.hx-name{font:bold 10px var(--font-body);text-align:center}
 .hx-mini{cursor:zoom-in}.hx-mr{display:flex;align-items:center;gap:6px;height:27px;font-size:13px}.hx-mi{flex:none;display:grid;place-items:center;width:24px;height:22px;border-radius:4px;background:var(--c)}
 .hx-mr b{width:64px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hx-ms{display:flex;gap:4px;flex:1;min-width:0}
 .hx-ms i{position:relative;flex:1;max-width:34px;height:20px;border:1.5px solid #2e2820;border-radius:4px;background:#fffaf0;font:700 12px/17px var(--font-number);text-align:center}.hx-ms i.on{background:var(--c);color:#fff;text-shadow:0 1px 2px #000a}
@@ -53,9 +38,17 @@ const CSS = `
 #hx-big{position:fixed;inset:0;background:#000a;z-index:60;display:flex;align-items:center;justify-content:center}
 .hx-bigbox{position:relative;background:#f6f1e2;border:3px solid #c9a24a;border-radius:10px;padding:22px 20px 16px;width:min(900px,94vw);max-height:92vh;overflow:auto;color:#2e2820}
 .hx-bigbox>button{position:absolute;top:6px;right:6px;background:none;border:0;cursor:pointer}
-.hx-chart.big{cursor:default;gap:14px;font-size:13px}.big .hx-roof{height:34px}.big .hx-name{font-size:15px}
-.big .hx-lv{grid-template-columns:auto auto 1fr auto;grid-template-areas:"n cm cm cm" "bx dc lb ow";gap:3px 6px;padding:6px 2px}
-.big .hx-n,.big .hx-lb{font-size:13px}.big .hx-lv .box{width:16px;height:16px}.big .hx-die{width:16px;height:16px;font-size:11px;line-height:16px}.big .hx-dot{width:12px;height:12px}.big .hx-metro{width:14px;height:14px}
+.hx-bigbox>button{min-width:44px;min-height:44px}.hx-bigbox h3{margin:0 44px 4px 0;font:bold 21px var(--font-heading)}.bg-help{margin:0 0 12px;font-size:14px;line-height:1.35}
+.bg-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(5,auto);gap:0 12px}
+.bg-col{display:grid;grid-row:span 6;grid-template-rows:subgrid;border:2px solid var(--c);border-radius:8px;overflow:hidden;background:#fbf5e4}
+.bg-col h4{display:flex;align-items:center;gap:8px;margin:0;padding:7px 10px;font:bold 17px var(--font-heading);background:color-mix(in srgb,var(--c) 45%,#fbf5e4)}
+.bg-col h4 em{margin-left:auto;font:bold 12px var(--font-body);display:flex;align-items:center;gap:5px}
+.bg-lv{display:flex;gap:10px;padding:9px 10px;border-top:1px solid #dccaa0}.bg-lv.on{background:color-mix(in srgb,var(--c) 20%,#fbf5e4)}.bg-lv.next{box-shadow:inset 0 0 0 2px var(--c)}
+.bg-n{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:6px;border:2px solid var(--c);font-size:16px;background:#fffaf0}.on .bg-n{background:var(--c);color:#fff;text-shadow:0 1px 2px #000a}
+.bg-tx{flex:1;min-width:0}.bg-pay{display:flex;align-items:center;gap:3px}.bg-ow{margin-left:auto;display:flex;gap:3px}.bg-col .hx-dot{width:15px;height:15px;border-width:1.5px}
+.bg-dr{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-top:6px;font-size:13px}.bg-dr i{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;background:#b3261e;color:#fff;font:bold 12px/1 var(--font-number)}.bg-dr i:first-of-type{margin-left:3px}
+.bg-tx p{margin:6px 0 0;font-size:13.5px;line-height:1.3}
+@media(max-width:700px){.bg-cols{grid-template-columns:1fr;grid-template-rows:none;gap:12px}.bg-col{grid-row:auto;grid-template-rows:none}.hx-bigbox{padding:14px 12px}}
 `;
 function injectCss() {
   if (typeof document === 'undefined' || document.getElementById('hx-panels')) return;
@@ -82,19 +75,18 @@ function chart(c) {
       + `<span class="hx-mn">${next ? `${next.cost}${resourceIcon(col.commodity, 18)}` : ''}</span>${col.metro ? `<span class="hx-metro" title="${esc(N('metropolis'))}" style="background:${esc(col.metro)}"></span>` : ''}</div>`;
   }).join('')}</div>`;
 }
+/** The chart in full: the paths side by side, level under level. The rows line up across the paths; the dots are the players who are at that level. */
 function chartCols(c) {
   return c.columns.map((col) => {
-    const lv = [...col.levels].sort((a, b) => b.n - a.n).map((l) => {
-      const metro = l.n >= 4 ? `<span class="hx-metro" title="${esc(N('metropolis'))}" style="${col.metro ? `background:${esc(col.metro)}` : ''}"></span>` : '';
-      return `<div class="hx-lv"><span class="hx-n">${l.n}</span><span class="hx-cm">${Array.from({ length: l.cost }, () => resourceIcon(col.commodity, 12)).join('')}</span>`
-        + `<span class="box${l.mine ? ' on' : ''}"></span><span class="hx-dice">${(l.dice || []).map((d) => `<span class="hx-die">${d}</span>`).join('')}</span>`
-        + `<span class="hx-lb">${esc(say(l.label))}${l.text?.length > 1 ? `<small>${esc(say(l.text[0]))}</small>` : ''}</span><span class="hx-ow">${(l.owners || []).map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}${metro}</span></div>`;
-    }).join('');
-    return `<div class="hx-col"><div class="hx-roof" style="background:${esc(col.color)}">${ico(col.icon, 18)}</div><div class="hx-name">${esc(term(col.name))}</div>`
-      + `<div class="hx-body" style="border-color:${esc(col.color)}">${lv}</div>${col.note ? `<div class="hx-note">${esc(term(col.note))}</div>` : ''}</div>`;
+    const mine = col.levels.filter((l) => l.mine).length;
+    const lv = [...col.levels].sort((a, b) => a.n - b.n).map((l) => `<div class="bg-lv${l.mine ? ' on' : l.n === mine + 1 ? ' next' : ''}"><b class="bg-n">${l.mine ? '\u2713' : l.n}</b><div class="bg-tx">`
+      + `<div class="bg-pay">${Array.from({ length: l.cost }, () => card(col.commodity, { w: 26, h: 36 })).join('')}<span class="bg-ow">${(l.owners || []).map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}</span></div>`
+      + `<div class="bg-dr">${esc(rule('Draws on'))} ${(l.dice || []).map((d) => `<i>${d}</i>`).join('')}</div>`
+      + `${l.text?.length > 1 ? `<p>${/^Level \d/.test(l.label) ? '' : `<b>${esc(say(l.label))}.</b> `}${esc(say(l.text[0]))}</p>` : ''}</div></div>`).join('');
+    return `<section class="bg-col" style="--c:${esc(col.color)}"><h4>${ico(col.icon, 24)}<span>${esc(term(col.name))}</span>${col.metro ? `<em>${esc(N('metropolis'))} <span class="hx-dot" style="background:${esc(col.metro)}"></span></em>` : ''}</h4>${lv}</section>`;
   }).join('');
 }
-let lastChart = null;
+let lastChart = null, lastTitle = '';
 function closeBig() { document.getElementById('hx-big')?.remove(); }
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBig(); });
@@ -104,7 +96,7 @@ if (typeof document !== 'undefined') {
     if (!el || !lastChart) return;
     closeBig();
     const o = document.createElement('div'); o.id = 'hx-big';
-    o.innerHTML = `<div class="hx-bigbox"><button data-hxclose>${ico('close', 16)}</button><div class="hx-chart big">${chartCols(lastChart)}</div></div>`;
+    o.innerHTML = `<div class="hx-bigbox"><button data-hxclose aria-label="${L('Close')}" title="${L('Close')}">${ico('close', 22)}</button><h3>${esc(say(lastTitle))}</h3>${lastChart.help ? `<p class="bg-help">${esc(rule(lastChart.help))}</p>` : ''}<div class="bg-cols">${chartCols(lastChart)}</div></div>`;
     document.body.appendChild(o);
   });
 }
@@ -115,7 +107,7 @@ export function renderPanel(pn) {
   if (pn.track) h += track(pn.track);
   for (const b of pn.bars || []) h += `<div class="hx-bar" title="${esc(say(b.label))}"><div><i style="width:${Math.min(100, 100 * b.value / (b.max || 1))}%"></i></div><small>${esc(say(b.label))} ${b.value}/${b.max}</small></div>`;
   if (pn.rows?.length) h += `<div class="hx-rows">${pn.rows.map((r) => `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(say(r.value))}</b></div>`).join('')}</div>`;
-  if (pn.chart) { lastChart = pn.chart; h += chart(pn.chart); }
+  if (pn.chart) { lastChart = pn.chart; lastTitle = pn.title || ''; h += chart(pn.chart); }
   if (pn.cards && pn.cards.length) {
     h += '<div class="hx-cards">' + pn.cards.map((c) => `<div class="hx-card${c.deck ? '' : ' plain'}" style="${c.deck ? `background:${DECK[c.deck] || '#efe3c1'}` : ''}" title="${esc(say(c.text || ''))}">${esc(say(c.name))}${c.count > 1 ? `<b>×${c.count}</b>` : ''}</div>`).join('') + '</div>';
   }
