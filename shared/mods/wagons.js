@@ -488,8 +488,8 @@ export default {
         out.actions.push({ label: ctx.t(`Upgrade {baggage} (card ${st.level[p] + 1})`), cost: c, enabled: ctx.R.canAfford(hand, c), action: { type: 'wagons.upgrade' }, text: ctx.t(`${MPS[st.level[p]]} movement, ${GOLD[st.level[p]]} {goldCoin} per delivery`) });
       } else off('wagons.upgrade', '{baggage}', 'Your {baggage} is complete');
       const gb = st.goldBuy[p];
-      if (st.gold[p] >= GOLD_COST && (gb.turn === s.turn ? gb.n : 0) < GOLD_PER_TURN) out.actions.push({ label: ctx.t(`${GOLD_COST} {goldCoin+s} for a card`), action: { type: 'wagons.goldRes' }, picks: [{ key: 'res', kind: 'choice', label: 'Which resource?', options: RES.map((x) => ({ value: x, label: ctx.N(x) })) }] });
-      else off('wagons.goldRes', `${GOLD_COST} {goldCoin+s} for a card`, st.gold[p] < GOLD_COST ? 'Not enough {goldCoin+s}' : 'Limit reached this turn');
+      if (st.gold[p] >= GOLD_COST && (gb.turn === s.turn ? gb.n : 0) < GOLD_PER_TURN && RES.some((x) => s.bank[x] > 0)) out.actions.push({ label: ctx.t(`${GOLD_COST} {goldCoin+s} for a card`), action: { type: 'wagons.goldRes' }, picks: [{ key: 'res', kind: 'choice', label: 'Which resource?', options: RES.filter((x) => s.bank[x] > 0).map((x) => ({ value: x, label: ctx.N(x) })) }] });
+      else off('wagons.goldRes', `${GOLD_COST} {goldCoin+s} for a card`, st.gold[p] < GOLD_COST ? 'Not enough {goldCoin+s}' : RES.some((x) => s.bank[x] > 0) ? 'Limit reached this turn' : 'None left');
       if (st.deck.length) out.actions.push({ label: ctx.t('Buy {devCard}'), cost: BUY, enabled: ctx.R.canAfford(hand, BUY), action: { type: 'wagons.buy' } });
       else off('wagons.buy', 'Buy {devCard}', 'No {devCard+s} left');
     }
