@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '../shared/engine.js';
 import { botAction } from '../shared/bot-classic.js';
-import { createGameLog, replay, unpack } from '../server/game-log.js';
+import { createGameLog, logKeyOk, replay, unpack } from '../server/game-log.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamelog-')), file = path.join(dir, 'ranked', 'moves.jsonl'), log = createGameLog({ file });
 const lines = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
@@ -35,5 +35,23 @@ for (const [name, config] of Object.entries(configs)) {
   console.log(`  ok ${name}: ${seen} moves, ${Math.round(JSON.stringify(line).length / 1000)} KB`);
 }
 fs.rmSync(dir, { recursive: true });
+{ // the records have an address of their own, with a key that opens nothing else
+  const { spawn } = await import('node:child_process'), { createHash } = await import('node:crypto'), key = 'k'.repeat(40), sha = createHash('sha256').update(key).digest('hex');
+  assert.ok(logKeyOk(key, sha)); for (const [k, w] of [['x'.repeat(40), sha], [key, ''], [undefined, sha], ['', createHash('sha256').update('').digest('hex')]]) assert.ok(!logKeyOk(k, w));
+  const serve = async (port, env) => {
+    const p = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT: port, ADMIN_PORT: '0', NO_OPEN: '1', DATA_DIR: dir, DATABASE_URL: '', PUBLIC_URL: '', ...env }, stdio: 'ignore' });
+    for (let i = 0; i < 100; i++) { try { await fetch(`http://localhost:${port}/api/info`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    return { p, get: (at, k) => fetch(`http://localhost:${port}${at}`, { headers: k ? { 'x-log-key': k, 'x-admin-token': k } : {} }) };
+  };
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, '{"v":1}\n');
+  const [a, b] = await Promise.all([serve(4971, { GAME_LOG_KEY_SHA256: sha }), serve(4972, {})]);
+  try {
+    const r = await a.get('/api/game-log', key); assert.equal(r.status, 200); assert.equal(await r.text(), fs.readFileSync(file, 'utf8'));
+    assert.equal((await a.get('/api/game-log', 'x'.repeat(40))).status, 404); assert.equal((await a.get('/api/game-log')).status, 404);
+    for (const at of ['/api/backup', '/api/report', '/api/game-log/../backup', '/api/game-log/x']) assert.equal((await a.get(at, key)).status, 404, at);
+    assert.equal((await b.get('/api/game-log', key)).status, 404, 'closed unless a key is set');
+  } finally { a.p.kill(); b.p.kill(); }
+}
+
 console.log(`game log OK (${n} games)`);
 process.exit(0);

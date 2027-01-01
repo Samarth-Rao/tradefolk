@@ -6,6 +6,7 @@
 //   { v, day, seats: [{ name, bot? }], start, moves, over, winner, vps }     start and moves: gzip + base64 of JSON
 //   a move: [seat, seconds since the move before, action, random numbers or 0, who?]     who: a bot's level, or 'clock'
 // While a game runs its moves are kept with the room (room.moves).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -17,6 +18,12 @@ export const unpack = (t) => JSON.parse(zlib.gunzipSync(Buffer.from(t, 'base64')
 const WORD = /^[\w:.,|/-]{0,40}$/;
 const clean = (v, d = 0) => (typeof v === 'string' ? (WORD.test(v) ? v : undefined) : v === null || typeof v !== 'object' ? v : d > 4 ? undefined
   : Array.isArray(v) ? v.slice(0, 40).map((x) => clean(x, d + 1)) : Object.fromEntries(Object.entries(v).slice(0, 40).filter(([k]) => WORD.test(k)).map(([k, x]) => [k, clean(x, d + 1)])));
+
+/** Whether key opens the records: compared with its SHA-256, in hex. Without a fingerprint nothing does. */
+export function logKeyOk(key, want) {
+  if (!/^[0-9a-f]{64}$/.test(want || '') || typeof key !== 'string' || key.length < 32) return false;
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(key).digest(), Buffer.from(want, 'hex'));
+}
 
 export function createGameLog({ file, now = Date.now, log = console.error }) {
   let full = false;

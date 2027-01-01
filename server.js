@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PLAYER_COLORS } from './shared/constants.js';
 import { nameOk, NAME_REFUSED } from './server/name-filter.js';
-import { createGameLog } from './server/game-log.js';
+import { createGameLog, logKeyOk } from './server/game-log.js';
 import { clientIp, fromEdge, aroundEdge, share, ipKey, allow, retryAfter, makeCounter, originOk, securityHeaders, cleanText, isHttps } from './server/security.js';
 import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
@@ -138,7 +138,11 @@ function timeout(r) {
   }
   if (acted) broadcast(r, true);
 }
-const gameLog = createGameLog({ file: path.join(DATA_DIR, 'ranked', 'moves.jsonl') }); // in ranked/ with the other records: the database and the backup keep it
+const MOVES = path.join(DATA_DIR, 'ranked', 'moves.jsonl');
+// GET /api/game-log hands out these records, and only these, to whoever has the key with this fingerprint (SHA-256). tradefolk.io has
+// one for training its bots; on any other server the address is closed unless GAME_LOG_KEY_SHA256 is set.
+const LOG_KEY = process.env.GAME_LOG_KEY_SHA256 ?? (/^https:\/\/(www\.)?tradefolk\.io\/?$/.test(process.env.PUBLIC_URL || '') ? 'a3c6e1383f60884ae03efe1b2b2a3e2bfb0314b57a74405bfb6c01ddee979f9d' : '');
+const gameLog = createGameLog({ file: MOVES }); // in ranked/ with the other records: the database and the backup keep it
 // A room's moves go through here: they are recorded, and a game that ends goes on the table's tally.
 const playIn = (room, apply, auto) => { const f = gameLog.wrap(room, apply, auto); return (...x) => { const r = f(...x); try { noteGame(room); } catch (e) { console.error('tally', e); } return r; }; };
 // Trade offers: silent players are declined after a few seconds; an offer nobody wants is withdrawn
@@ -759,7 +763,11 @@ const server = http.createServer(async (req, res) => {
       if (parts[1] === 'ranked') { if (await ranked.http(req, res, url)) return; return send(res, 404, { error: 'not found' }); }
       if (parts[1] === 'info') return send(res, 200, { publicUrl: publicUrl(), you: ip, edge: fromEdge(req) }); // you: to check that the host passes on visitors' addresses; edge: that Cloudflare sends the key
       if (parts[1] === 'health') { const h = health(); return send(res, h.ok ? 200 : 503, h); }
-      if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' });
+      if (parts[1] === 'game-log' && parts.length === 2 && req.method === 'GET' && logKeyOk(req.headers['x-log-key'], LOG_KEY)) {
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.existsSync(MOVES) ? fs.createReadStream(MOVES).on('error', () => res.destroy()).pipe(res) : res.end();
+      }
+      if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' }); // also for a wrong key
       if (req.method === 'POST' && parts.length === 2) {
         const b = await body(req);
         if (badName(b.name)) return send(res, 400, { error: NAME_REFUSED }); // before the limit, so trying another name costs nothing

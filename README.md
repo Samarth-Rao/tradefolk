@@ -80,7 +80,7 @@ Empty seats can be filled with bots. They are SamBot (`shared/sambot/`), a bot t
 
 Trade offers are timed. A player who hasn't answered after 10 seconds declines; starting a counteroffer gives 30 seconds to finish it, and a player without cards declines at once. A bot leaves its offer up until every person has answered, unless another deal has changed its cards. Once everyone has said no, the offer stays up 3 more seconds in case someone changes their mind. The player on turn can have up to 3 offers open at once. The host can also set turn timers (Off, Relaxed, Normal or Fast) in the lobby. When a player's time runs out on two turns in a row (once, after 5 minutes, with timers off), a bot plays for them until they press "I'm back" or make a move. It is weaker than the table is on average. The gear menu can also hand over a seat.
 
-The server keeps a record of every game's moves in `ranked/moves.jsonl` in its data folder (`server/game-log.js`), to test the game and train its bots. It holds no names of people, no chat and no room codes; bots keep their name and level. `replay()` plays a line again exactly.
+The server keeps a record of every game's moves in `ranked/moves.jsonl` in its data folder (`server/game-log.js`), to test the game and train its bots. It holds no names of people, no chat and no room codes; bots keep their name and level. `replay()` plays a line again exactly. `GET /api/game-log` with the header `x-log-key` downloads that file and nothing else. It is closed until you set `GAME_LOG_KEY_SHA256` to the SHA-256 of a long random key.
 
 ## Development
 
