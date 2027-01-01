@@ -293,7 +293,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
       const c = colorOf(v, bd.p);
-      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${bd.wall ? Art.cityWall('back') : ''}${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}${bd.wall ? `<g><title>${esc(say(N('wall')))}</title>${Art.cityWall('front')}</g>` : ''}</g>`; // the city stands inside its wall
+      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${bd.wall ? Art.cityWall('back') : ''}${bd.metro ? `<g transform="translate(0.012 0.15) scale(0.84)"><title>${esc(say(N('metropolis')))}</title>${haloed('metropolis', Art.modPiece('metropolis', '#888888'), 0.085)}${Art.modPiece('metropolis', c)}</g>` : ''}${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}${bd.wall ? `<g><title>${esc(say(N('wall')))}</title>${Art.cityWall('front')}</g>` : ''}</g>`; // the city stands inside its wall
     }
     const mh = B.hexes[v.robber];
     if (mh) pw += `<g transform="${tr(mh.x - 0.5, mh.y + 0.05, 0, 2.1)}"><ellipse cx="0" cy="0.03" rx="0.17" ry="0.21" fill="#f4ead0" opacity=".55" stroke="#fff" stroke-width="0.02"/><g style="filter:drop-shadow(0 0 0.012px #fff)">${Art.piece('robber', '#3a3a3a')}</g></g>`;
@@ -309,21 +309,20 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     set(glowG, g);
   }
 
-  const PIECE_Z = { fish: 'marks', boot: 'marks', castle: 'marks', barbarian: 'marks', lair: 'marks', spice: 'marks', camel: 'marks', bridge: 'marks', metropolis: 'under' };
-  const ON_CITY = { metropolis: 1 };   // drawn with the city on its corner, not stacked beside it
+  const PIECE_Z = { fish: 'marks', boot: 'marks', castle: 'marks', barbarian: 'marks', lair: 'marks', spice: 'marks', camel: 'marks', bridge: 'marks' };
   function drawPieces(v, layer = 'mods') {
     const B = v.board, list = v.pieces || [], seen = {};
     let o = '';
     for (const pc of list) {
       const at = pc.at || {};
-      if (pc.kind === 'wall') continue; // part of its city
+      if (pc.kind === 'wall' || pc.kind === 'metropolis') continue; // part of their city
       if ((at.h != null ? 'marks' : PIECE_Z[pc.kind] || 'mods') !== layer) continue;
       let x, y, key, sc = 1.3;
       if (at.v != null && B.vertices[at.v]) { x = B.vertices[at.v].x; y = B.vertices[at.v].y; key = 'v' + at.v; }
       else if (at.e != null && B.edges[at.e]) { x = B.edges[at.e].x; y = B.edges[at.e].y; key = 'e' + at.e; }
       else if (at.h != null && B.hexes[at.h]) { x = B.hexes[at.h].x - 0.58; y = B.hexes[at.h].y + 0.3; key = 'h' + at.h; sc = 1.5; }
       else continue;
-      const n = ON_CITY[pc.kind] ? 0 : (seen[key] = (seen[key] ?? -1) + 1);
+      const n = (seen[key] = (seen[key] ?? -1) + 1);
       x += (n % 3) * 0.22 - (n > 0 ? 0.11 : 0); y += Math.floor(n / 3) * 0.22 - (n > 0 ? 0.11 : 0);
       if (n > 0 && key[0] === 'h') x += 0.25;
       const col = (pc.p != null && v.players?.[pc.p]?.color) || '#9a9a9a';

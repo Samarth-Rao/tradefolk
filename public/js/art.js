@@ -308,15 +308,15 @@ function drawModPiece(kind, color, label, dim) {
       g = cityWall('back') + cityWall('front'); // on a button or in the book; the board puts the city in between
       break;
     case 'metropolis': {
-      // A tall tower with a gold dome; the board draws it behind the city, so it rises over the roofs.
-      const t2 = tones(GOLD);
-      g = `<g transform="translate(-0.03 -0.2) scale(1.35)">` +
-        poly([[-0.05, 0.12], [0.03, 0.12], [0.03, -0.15], [-0.05, -0.15]], T.front) +
-        poly([[0.03, 0.12], [0.075, 0.094], [0.075, -0.176], [0.03, -0.15]], T.side) +
-        arch(-0.03, -0.1, 0.04, 0.06, T.dark) +
-        P('M-0.058 -0.15 Q-0.058 -0.25 -0.01 -0.27 Q0.045 -0.25 0.083 -0.178 L0.075 -0.176 L0.03 -0.15 Z', GOLD) +
-        P('M0.03 -0.15 L0.075 -0.176 L0.083 -0.178 Q0.06 -0.23 0.012 -0.262 Q0.035 -0.21 0.03 -0.15 Z', t2.side, '') +
-        `<path d="M-0.01 -0.27 V-0.315" stroke="${INK}" stroke-width="0.016" stroke-linecap="round"/><circle cx="-0.01" cy="-0.32" r="0.014" fill="${GOLD}" ${thin}/></g>`;
+      // A tall tower with a round gold dome on a ledge; the board draws it behind the city, inside the wall, so it rises over the roofs.
+      const t2 = tones(GOLD), x0 = -0.055, x1 = 0.03, dx = 0.05, dy = -0.03, y = -0.15, cx = (x0 + x1 + dx) / 2, cy = y + dy / 2 - 0.022; // cx, cy: the middle of the tower's top
+      const box = (a, lo, hi, col) => poly([[x0 - a, lo], [x1 + a, lo], [x1 + a, hi], [x0 - a, hi]], col.front) + poly([[x1 + a, lo], [x1 + dx + a, lo + dy], [x1 + dx + a, hi + dy], [x1 + a, hi]], col.side);
+      g = `<g transform="translate(-0.03 -0.2) scale(1.35)">` + box(0, 0.12, y, T) + arch(-0.034, -0.1, 0.042, 0.062, T.dark) +
+        box(0.012, y + 0.012, y - 0.012, T) + poly([[x0 - 0.012, y - 0.012], [x1 + 0.012, y - 0.012], [x1 + dx + 0.012, y - 0.012 + dy], [x0 + dx - 0.012, y - 0.012 + dy]], T.top) +
+        P(`M${f(cx - 0.058)} ${f(cy)} C${f(cx - 0.066)} ${f(cy - 0.07)} ${f(cx - 0.03)} ${f(cy - 0.092)} ${f(cx)} ${f(cy - 0.112)} C${f(cx + 0.03)} ${f(cy - 0.092)} ${f(cx + 0.066)} ${f(cy - 0.07)} ${f(cx + 0.058)} ${f(cy)} Q${f(cx)} ${f(cy + 0.026)} ${f(cx - 0.058)} ${f(cy)} Z`, GOLD) +
+        P(`M${f(cx)} ${f(cy - 0.1)} C${f(cx + 0.026)} ${f(cy - 0.084)} ${f(cx + 0.056)} ${f(cy - 0.066)} ${f(cx + 0.049)} ${f(cy - 0.003)} Q${f(cx + 0.036)} ${f(cy + 0.004)} ${f(cx + 0.02)} ${f(cy + 0.005)} Q${f(cx + 0.034)} ${f(cy - 0.06)} ${f(cx)} ${f(cy - 0.1)} Z`, t2.side, '') +
+        `<path d="M${f(cx - 0.036)} ${f(cy - 0.022)} Q${f(cx - 0.038)} ${f(cy - 0.055)} ${f(cx - 0.02)} ${f(cy - 0.074)}" fill="none" stroke="${t2.top}" stroke-width="0.012" stroke-linecap="round"/>` +
+        `<path d="M${f(cx)} ${f(cy - 0.112)} V${f(cy - 0.145)}" stroke="${INK}" stroke-width="0.016" stroke-linecap="round"/><circle cx="${f(cx)}" cy="${f(cy - 0.152)}" r="0.014" fill="${GOLD}" ${thin}/></g>`;
       break;
     }
     case 'merchant':
