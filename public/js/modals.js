@@ -149,6 +149,16 @@ export function togglePoints(anchor, V) {
   place(pop, anchor); dismissable(pop, anchor);
 }
 
+/** A small note by what was clicked: a title and lines of text. The same click closes it. */
+export function openText(anchor, [title, ...lines]) {
+  css();
+  const key = title + lines.join(), again = openPop?.pop.dataset.key === key;
+  openPop?.close(); if (again) return;
+  const pop = document.createElement('div'); pop.className = 'pts'; pop.dataset.key = key;
+  pop.innerHTML = `<b class="h">${esc(title)}</b>${lines.map((x) => `<div>${esc(x)}</div>`).join('')}`;
+  place(pop, anchor); dismissable(pop, anchor);
+}
+
 export function openMenu(anchor, items) {
   css();
   const pop = document.createElement('div'); pop.className = 'dd';

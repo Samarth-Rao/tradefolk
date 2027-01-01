@@ -327,15 +327,24 @@ function publicVp(s, p) {
   for (const k in s.awards) if (s.awards[k] === p) vp += 2;
   return vp + s.players[p].islandVp + hookSum(s, 'vp', p);
 }
-/** Where p's points come from, hidden cards included: [{ k: name, n: how many, vp }], for the end of the game. */
-function vpParts(s, p) {
+/**
+ * Where p's points come from: [{ k: name, n: how many, vp }]. hidden: with the cards that only p knows of.
+ * An expansion may list its own sources (vpDetail: [[name, how many, points]]); what it does not list goes under its name.
+ */
+function vpParts(s, p, hidden = true) {
   const out = [], kinds = {}, add = (k, n, vp) => { if (vp) out.push({ k, n, vp }); };
   for (const v in s.buildings) if (s.buildings[v].p === p) kinds[s.buildings[v].kind] = (kinds[s.buildings[v].kind] || 0) + 1;
   for (const k in kinds) add(k, kinds[k], kinds[k] * kindInfo(s, k).vp);
   for (const k in s.awards) if (s.awards[k] === p) add(k, 1, 2);
-  add('victoryPoint', s.players[p].dev.filter((c) => c.type === 'victoryPoint').length, s.players[p].dev.filter((c) => c.type === 'victoryPoint').length);
+  const cards = hidden ? s.players[p].dev.filter((c) => c.type === 'victoryPoint').length + hookSum(s, 'hiddenVp', p) : 0;
+  add('victoryPoint', cards, cards);
   add('islandBonus', 1, s.players[p].islandVp);
-  for (const m of active(s)) add(m.id, 1, ['vp', 'hiddenVp'].reduce((a, h) => a + (typeof m[h] === 'function' ? Number(m[h](s, ctx, p)) || 0 : 0), 0));
+  for (const m of active(s)) {
+    if (typeof m.vp !== 'function') continue;
+    let left = Number(m.vp(s, ctx, p)) || 0;
+    for (const [k, n, vp] of m.vpDetail?.(s, ctx, p) || []) { add(k, n, vp); left -= vp; }
+    add(m.id, 1, left);
+  }
   return out;
 }
 export function totalVp(s, p) { return publicVp(s, p) + s.players[p].dev.filter((c) => c.type === 'victoryPoint').length + hookSum(s, 'hiddenVp', p); }
@@ -1026,7 +1035,7 @@ export function viewFor(s, p, opts) {
       name: pl.name, color: pl.color, isBot: pl.isBot, handCount: handSize(pl.hand), handLimit: handLimit(s, i), devCount: pl.dev.length,
       soldiers: pl.soldiers, vp: pl.vp, piecesLeft: R.piecesLeft(s, i), roadLen: pl.roadLen, islandVp: pl.islandVp,
       tags: hook(s, 'playerTags', i).flat().filter(Boolean),
-      vpTotal: s.phase === 'over' ? totalVp(s, i) : undefined, vpParts: s.phase === 'over' ? vpParts(s, i) : undefined,
+      vpTotal: s.phase === 'over' ? totalVp(s, i) : undefined, vpParts: vpParts(s, i, i === me || s.phase === 'over'), // the others' hidden cards stay hidden until the end
     })),
     ending: s.phase === 'over' ? { turns: s.vpTurns || [], before: s.lastParts || null } : undefined,
     mod: {}, pieces: hook(s, 'pieces').flat().filter(Boolean), panels: hook(s, 'panels', me).flat().filter(Boolean),

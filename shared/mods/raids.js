@@ -350,6 +350,7 @@ export default {
     ctx.log(s, w, `Stalemate: ${ctx.nm(s, w)} wins with the most ${N('vp')} (${tv[w]}).`);
   },
 
+  vpDetail: (s, ctx, p) => [['prisoner', st(s).prisoners[p], Math.floor(st(s).prisoners[p] / 2)]],
   vp(s, ctx, p) {
     let v = Math.floor(st(s).prisoners[p] / 2);
     for (const k in s.buildings) if (s.buildings[k].p === p && sideways(s, ctx, k)) v -= ctx.kindInfo(s, s.buildings[k].kind).vp;

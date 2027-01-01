@@ -4,7 +4,7 @@ import { N } from './say.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const signed = (n) => (n > 0 ? '+' : '\u2212') + Math.abs(n);
-const COUNTED = new Set(['settlement', 'city', 'victoryPoint']); // the others are held once, or are a sum
+const COUNTED = new Set(['settlement', 'city', 'victoryPoint', 'metropolis', 'progressCard', 'prisoner']); // the others are held once, or are a sum
 const totalOf = (parts) => parts.reduce((a, x) => a + x.vp, 0);
 
 /** What changed between two lists of parts: [{ k, n, vp }], gains first. */
@@ -19,7 +19,11 @@ export function gained(before, now) {
   if (c && s) { c.vp += s.vp; out.splice(out.indexOf(s), 1); }
   return out.filter((x) => x.vp).sort((x, y) => y.vp - x.vp);
 }
-const partHtml = (x) => `<span class="ov-p">${COUNTED.has(x.k) && Math.abs(x.n) !== 1 ? `${Math.abs(x.n)} ` : ''}${esc(N(x.k, COUNTED.has(x.k) ? Math.abs(x.n) : 1))} <b>${signed(x.vp)}</b></span>`;
+/** One source in words: "2 Cities". */
+export const partName = (x) => `${COUNTED.has(x.k) && Math.abs(x.n) !== 1 ? `${Math.abs(x.n)} ` : ''}${N(x.k, COUNTED.has(x.k) ? Math.abs(x.n) : 1)}`;
+/** Where a player's points come from, a line each: for the label of the points on the player's card. */
+export const partLines = (parts) => parts.map((x) => `${signed(x.vp)}  ${partName(x)}`);
+const partHtml = (x) => `<span class="ov-p">${esc(partName(x))} <b>${signed(x.vp)}</b></span>`;
 
 /** Everyone's points turn by turn, as steps. */
 function chart(V, rows, pcol) {

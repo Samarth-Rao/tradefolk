@@ -213,6 +213,13 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.ok(!applyAction(s, me, { ...cards, give: { wood: 2 } }).error, 'the counteroffer itself can be taken'); assert.equal(s.players[me].hand.wood, 0);
   ok('a yes shows how to make the deal');
 }
+{ // the trophy on a card says where the points come from; a hidden card shows to its owner only
+  const s = game(), me = s.current, o = (me + 1) % 3; s.players[me].dev.push({ type: 'victoryPoint', turn: 0 });
+  const sum = (x) => x.reduce((n, y) => n + y.vp, 0), mine = viewFor(s, me), theirs = viewFor(s, o);
+  assert.equal(sum(mine.players[me].vpParts), mine.vpTotal); assert.ok(mine.players[me].vpParts.some((x) => x.k === 'victoryPoint'));
+  assert.equal(sum(theirs.players[me].vpParts), theirs.players[me].vp); assert.ok(!theirs.players[me].vpParts.some((x) => x.k === 'victoryPoint'), 'not told to the others');
+  ok('points say where they come from');
+}
 { // an expansion's own section: the barbarians and the improvements are in view next to the log, without a tab
   const s = game(), u = screen(s, 0); u.update(); assert.equal(u.root.querySelector('.g-exp').hidden, true);
   const k = createGame({ modules: { knights: true } }, [0, 1, 2].map((i) => ({ name: 'P' + i, color: '#aa0000' }))), v = screen(k, 0); v.update();

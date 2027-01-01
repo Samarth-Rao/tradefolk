@@ -812,6 +812,10 @@ export default {
   robberLocked: (s) => !st(s).attacked,
   onSeven(s, ctx) { if (!st(s).attacked) ctx.log(s, null, ctx.t('Rolled 7: the {robber} stays put until the first attack.')); return false; },
   handLimit: (s, ctx, p) => 2 * wallsOf(s, p).length,
+  vpDetail(s, ctx, p) {
+    const m = st(s), k = Object.values(s.buildings).filter((b) => b.p === p && b.metro).length;
+    return [['metropolis', k, 2 * k], ['defender', m.defender[p], m.defender[p]], ['progressCard', m.vpCards[p], m.vpCards[p]], ['merchant', 1, m.merchant && m.merchant.p === p ? 1 : 0]];
+  },
   vp(s, ctx, p) {
     const m = st(s);
     return 2 * Object.values(s.buildings).filter((b) => b.p === p && b.metro).length + m.defender[p] + m.vpCards[p] + (m.merchant && m.merchant.p === p ? 1 : 0);

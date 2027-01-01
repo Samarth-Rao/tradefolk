@@ -195,6 +195,7 @@ export default {
     }
   },
 
+  vpDetail: (s, ctx, p) => [['oldBoot', 1, st(s) && st(s).boot === p ? -1 : 0]],
   vp(s, ctx, p) { return st(s) && st(s).boot === p ? -1 : 0; },
 
   actions: {
