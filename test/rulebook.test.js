@@ -49,6 +49,7 @@ for (const info of MODULE_LIST) {
       pages++;
       checkText(pg.title, w); checkText(pg.intro, w); checkText(pg.note, w); checkGlyph(pg.g, w);
       for (const c of pg.changes || []) { checkGlyph(c[0], w); c.slice(1).forEach((x) => checkText(x, w)); assert.equal(c.length, 4, `${w}: change row needs 4 fields`); }
+      for (const c of pg.columns || []) { checkGlyph(c.g, w); checkText(c.name, w); checkText(c.text, w); for (const r of c.rows) { checkText(r.name, w); checkText(r.text, w); } assert.equal(c.rows.length, 5, `${w}: five levels`); }
       for (const it of pg.items || []) { [].concat(it.g || []).forEach((g) => checkGlyph(g, w)); checkText(it.name, w); checkText(it.tag, w); [].concat(it.text || []).forEach((x) => checkText(x, w)); }
       if (pg.table) for (const r of pg.table.rows) { if (r.g) checkGlyph(r.g, w); checkText(r.label, w); r.v.forEach((x) => checkText(x, w)); if (pg.table.byCount) assert.equal(r.v.length, 3, `${w}: byCount row needs 3 values`); }
     }

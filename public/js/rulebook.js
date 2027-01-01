@@ -15,9 +15,11 @@ const countCol = (n) => (n <= 4 ? 0 : n <= 6 ? 1 : 2);
 const COUNT_HEAD = ['2-4', '5-6', '7-8'];
 const BIG_NOTE = '5-6 players follow the official 5-6 player rules. 7-8 players are our own extension, grown the same way.';
 /** Texts of renderPage itself, for the translations. */
-export const PAGE_TEXTS = [...COUNT_HEAD.map((x) => `${x} players`), 'your table', 'Base game', 'Now', BIG_NOTE];
+export const PAGE_TEXTS = [...COUNT_HEAD.map((x) => `${x} players`), 'your table', 'Base game', 'Now', 'Draws on', BIG_NOTE];
 
 const costCards = (cost) => `<span class="hp-cost">${Object.entries(cost || {}).flatMap(([r, k]) => Array(k).fill(r)).map((r) => card(r, { w: 18, h: 25 })).join('')}</span>`;
+
+const tint = (x) => (x.color ? ` style="--c:${esc(x.color)}"` : '');
 
 // One page -> HTML. See docs/MODULES.md for the fields.
 export function renderPage(pg, ctx) {
@@ -27,11 +29,16 @@ export function renderPage(pg, ctx) {
     h += `<table class="hp-chg"><thead><tr><th></th><th>${T(ctx.before || 'Base game')}</th><th></th><th>${T(ctx.after || 'Now')}</th></tr></thead><tbody>` +
       pg.changes.map(([g, label, from, to]) => `<tr><td class="hp-lab">${glyph(g, 30)}<b>${T(label)}</b></td><td class="hp-from">${T(from)}</td><td class="hp-arr">\u2192</td><td class="hp-to">${T(to)}</td></tr>`).join('') + '</tbody></table>';
   }
+  if (pg.columns) {
+    h += '<div class="hp-cols">' + pg.columns.map((c) => `<section class="hp-col"${tint(c)}><h4>${glyph(c.g, 26)}<span>${T(c.name)}</span></h4><p class="hp-sub">${T(c.text)}</p>` +
+      c.rows.map((r) => `<div class="hp-lv"><b class="hp-n">${r.n}</b><div><div class="hp-pay">${costCards(r.cost)}</div>` +
+        `<div class="hp-dr">${T('Draws on')} <span role="img" aria-label="1-${r.draws}">${Array.from({ length: r.draws }, (_, i) => `<i>${i + 1}</i>`).join('')}</span></div>${r.name ? `<p><b>${T(r.name)}.</b> ${T(r.text)}</p>` : ''}</div></div>`).join('') + '</section>').join('') + '</div>';
+  }
   if (pg.items && pg.items.length) {
     h += '<div class="hp-items">' + pg.items.map((it) => {
       const txt = [].concat(it.text || []).map((x) => `<p>${T(x)}</p>`).join('');
       const gs = [].concat(it.g || []).map((g) => glyph(g, 40)).join('');
-      return `<div class="hp-it"><span class="hp-g">${gs}</span><div class="hp-tx"><div class="hp-nm"><b>${T(it.name)}</b>${it.tag ? `<span class="hp-tag">${T(it.tag)}</span>` : ''}${it.cost ? costCards(it.cost) : ''}</div>${txt}</div></div>`;
+      return `<div class="hp-it${it.color ? ' tint' : ''}"${tint(it)}><span class="hp-g">${gs}</span><div class="hp-tx"><div class="hp-nm"><b>${T(it.name)}</b>${it.tag ? `<span class="hp-tag">${T(it.tag)}</span>` : ''}${it.cost ? costCards(it.cost) : ''}</div>${txt}</div></div>`;
     }).join('') + '</div>';
   }
   if (pg.table) {
@@ -211,6 +218,15 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-intro{font-size:1rem;margin:0 0 10px!important}
 .hp-items{display:flex;flex-direction:column;gap:8px}
 .hp-it{display:flex;gap:12px;align-items:flex-start;padding:8px 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px}
+.hp-it.tint{border-left:6px solid var(--c)}
+.hp-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 12px}
+.hp-col{background:#f6ecd4;border:2px solid var(--c);border-radius:8px;overflow:hidden}
+.hp-col h4{display:flex;align-items:center;gap:8px;margin:0;padding:6px 10px;font-size:1.05rem;background:color-mix(in srgb,var(--c) 45%,#f6ecd4)}
+.hp-col .hp-sub{margin:0!important;padding:5px 10px;font-size:.85rem}
+.hp-lv{display:flex;gap:8px;padding:7px 8px;border-top:1px solid #dccaa0}.hp-lv>div{flex:1;min-width:0}.hp-lv p{margin:4px 0 0!important;font-size:.85rem;line-height:1.3}
+.hp-n{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;background:color-mix(in srgb,var(--c) 45%,#f6ecd4)}
+.hp-dr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;margin-top:3px;font-size:.8rem}.hp-dr span{display:inline-flex;gap:2px}
+.hp-dr i{display:grid;place-items:center;width:15px;height:15px;border-radius:3px;background:#b3261e;color:#fff;font:700 11px/1 var(--font-button)}
 .hp-g{display:flex;gap:4px;flex:none;min-width:44px;justify-content:center;padding-top:2px}
 .hp-tx{flex:1;min-width:0}.hp-tx p{margin:.15em 0!important}
 .hp-nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -226,6 +242,7 @@ export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-tab th.hi,.hp-tab td.hi{background:#fff3cf;font-weight:bold}
 .hp-tab th small{display:block;font-weight:normal;color:#8f4e0e}
 .hp-tx{min-width:0;overflow-wrap:break-word;hyphens:auto}
+@media(max-width:760px){.hp-cols{grid-template-columns:1fr}}
 @media(max-width:640px){.hp-chg tr,.hp-tab tr{display:flex;flex-wrap:wrap;border-top:1px solid #dccaa0}.hp-chg thead tr,.hp-tab thead tr{border-top:0;background:#e8dfc4}
 .hp-chg td,.hp-tab td,.hp-chg th,.hp-tab th{flex:1 1 0;min-width:0;border-top:0;overflow-wrap:break-word;hyphens:auto}
 .hp-chg tr>:first-child,.hp-tab tr>:first-child{flex:0 0 100%;box-sizing:border-box}.hp-chg td.hp-lab,.hp-tab td.hp-lab{padding-bottom:0}.hp-chg th:empty:first-child,.hp-tab th:empty:first-child{display:none}

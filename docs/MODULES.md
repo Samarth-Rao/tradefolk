@@ -105,6 +105,7 @@ The book (book button in game) shows one tab per active module, built from `info
   intro: 'One or two sentences.',
   changes: [[glyph, 'Rule', 'base value', 'value with this module']],   // drawn "base -> now"
   items: [{ g: glyph | [glyph, glyph], name: '{knight}', tag: '2 {vp}', cost: { wool: 1, stone: 1 }, text: 'line' | ['line', 'line'] }],
+  columns: [{ name, g, color, text, rows: [{ n: 1, cost, draws: 2, name, text }] }],   // paths side by side, one row a level
   table: { byCount: true, title: 'Supply', rows: [{ g, label, v: ['2-4 value', '5-6 value', '7-8 value'] }] },
   note: 'Small print.' }
 ```

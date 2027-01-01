@@ -36,6 +36,7 @@ for (const info of MODULE_LIST) {
     const w = `${info.id} book "${t(pg.title)}"`;
     [pg.title, pg.intro, pg.note].forEach((x) => check(x, w));
     for (const c of pg.changes || []) c.slice(1).forEach((x) => check(x, w));
+    for (const c of pg.columns || []) [c.name, c.text, ...c.rows.flatMap((r) => [r.name, r.text])].forEach((x) => check(x, w));
     for (const it of pg.items || []) [it.name, it.tag, ...[].concat(it.text || [])].forEach((x) => check(x, w));
     for (const r of pg.table?.rows || []) [r.label, ...r.v].forEach((x) => check(x, w));
   }

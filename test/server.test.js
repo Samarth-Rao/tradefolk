@@ -181,6 +181,14 @@ try {
     const after = await state(room);
     assert.deepEqual([after.room.started, after.room.ranked.result], [false, null], 'the last result does not follow into the next game');
     ok('a rematch starts clean');
+    // The host ends a running game: back in the room with the same seats, the bots still bots.
+    const r = await post('/api/rooms', { name: 'Host' }).then((x) => x[1]); await act(r, { type: 'lobby.addBot' }); await act(r, { type: 'lobby.addBot' });
+    const go = await act(r, { type: 'lobby.start' }); assert.equal(go[0], 200, JSON.stringify(go)); assert.equal((await state(r)).room.started, true);
+    assert.notEqual((await act(r, { type: 'lobby.reset' }))[0], 200, 'not by accident');
+    assert.equal((await act(r, { type: 'lobby.reset', stop: true }))[0], 200);
+    const back = await state(r); assert.deepEqual([back.room.started, back.room.seats.map((x) => !!x.isBot)], [false, [false, true, true]]);
+    assert.equal((await act(r, { type: 'lobby.start' }))[0], 200, 'and a new one starts');
+    ok('the host can end a running game and keep the room');
   }
 } finally { proc.kill(); }
 

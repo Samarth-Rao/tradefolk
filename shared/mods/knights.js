@@ -683,11 +683,12 @@ const progSummary = (s, ctx, p) => {
 
 
 // ------------------------------------------------------------------ rulebook pages (docs/MODULES.md)
+const TRACK_COLOR = { science: '#4f9a4a', trade: '#d9a82b', politics: '#3f6fb5' };
 const TRACK_G = { science: 'ui:science', trade: 'ui:tradeTrack', politics: 'ui:politics' };
 function helpPages(ctx) {
   const n = ctx.n, col = n <= 4 ? 0 : n <= 6 ? 1 : 2;
   const deckSize = (c) => sum(Object.values(CARDS[c]));
-  const cardItems = (c) => Object.entries(CARDS[c]).map(([id, k]) => ({ g: `card:${c}`, name: `{${NAME_KEY[id] || id}}`, tag: `${k} in deck`, text: CARD_TEXT[id] }));
+  const cardItems = (c) => Object.entries(CARDS[c]).map(([id, k]) => ({ g: `card:${c}`, color: TRACK_COLOR[c], name: `{${NAME_KEY[id] || id}}`, tag: `${k} in deck`, text: CARD_TEXT[id] }));
   return [
     { title: 'What changes', g: 'ui:info', changes: [
       ['ui:crown', '{vp} to win', '10', '13'],
@@ -710,9 +711,9 @@ function helpPages(ctx) {
       { g: 'card:politics', name: '{constitution}', tag: '1 {vp}', text: 'Played face up the moment you draw it. Kept for good.' },
     ] },
     { title: '{commodity+s}', g: 'res:paper', intro: '{A:city} next to these tiles gives 1 resource and 1 {commodity} instead of 2 resources.', items: [
-      { g: ['tile:forest', 'res:wood', 'res:paper'], name: '{paper}', text: '{forest}: 1 {wood} + 1 {paper}. Buys {science} improvements.' },
-      { g: ['tile:pasture', 'res:wool', 'res:cloth'], name: '{cloth}', text: '{pasture}: 1 {wool} + 1 {cloth}. Buys {trade} improvements.' },
-      { g: ['tile:mountains', 'res:stone', 'res:coin'], name: '{coin}', text: '{mountains}: 1 {stone} + 1 {coin}. Buys {politics} improvements.' },
+      { g: ['tile:forest', 'res:wood', 'res:paper'], color: TRACK_COLOR.science, name: '{paper}', text: '{forest}: 1 {wood} + 1 {paper}. Buys {science} improvements.' },
+      { g: ['tile:pasture', 'res:wool', 'res:cloth'], color: TRACK_COLOR.trade, name: '{cloth}', text: '{pasture}: 1 {wool} + 1 {cloth}. Buys {trade} improvements.' },
+      { g: ['tile:mountains', 'res:stone', 'res:coin'], color: TRACK_COLOR.politics, name: '{coin}', text: '{mountains}: 1 {stone} + 1 {coin}. Buys {politics} improvements.' },
       { g: ['tile:fields', 'tile:hills'], name: '{fields} and {hills}', text: '{A:city} still gives 2 {grain} or 2 {brick}.' },
       { g: 'card:back', name: 'In your hand', text: '{commodity+s} count toward the discard limit, can be stolen, and trade like resources: 4:1 with the {bank}, 3:1 at a 3:1 {harbor}. A 2:1 {harbor} only takes its own resource.' },
     ] },
@@ -746,12 +747,10 @@ function helpPages(ctx) {
     { title: '{wall+s}', g: 'mod:wall', items: [
       { g: 'mod:wall', name: '{wall}', cost: COST.wall, tag: `max ${WALL_MAX}`, text: [`On one of your {city+s}, one per {city}, at most ${WALL_MAX}.`, 'Each raises your discard limit by 2: with 3 you only discard when holding more than 13.', 'Lost if its {city} is pillaged by the {barbarians}.'] },
     ] },
-    { title: 'Improvements', g: 'ui:improve', intro: `Three tracks of ${5} levels. Level N costs N {commodity+s} of the track's kind. You need at least one {city} to buy any level.`, items: [
-      ...TRACKS.map((tr) => ({ g: [TRACK_G[tr], `res:${TRACK_COM[tr]}`], name: `{${tr}}`, text: `Pays with {${TRACK_COM[tr]}}: 1, 2, 3, 4, 5 for levels 1 to 5.` })),
-      { g: ['ui:science', 'res:gold'], name: `{aqueduct} ({science} 3)`, text: 'When a roll other than 7 gives you nothing, take 1 resource of your choice.' },
-      { g: ['ui:tradeTrack', 'res:cloth'], name: `{tradingHouse} ({trade} 3)`, text: 'Trade any {commodity} 2:1 with the {bank}.' },
-      { g: ['ui:politics', 'mod:knight:3'], name: `{fortress} ({politics} 3)`, text: 'Lets you promote {strongKnight+s} to {mightyKnight+s}.' },
-      { g: 'card:science', name: '{crane}', text: '{A:science} card that makes one improvement cost 1 {commodity} less.' },
+    { title: 'Improvements', g: 'ui:improve', intro: 'Three paths with 5 levels each. Buy the levels in order, with the cards shown. You need at least one {city}. You draw {a:progressCard} of a path when the event die shows its color and the red die one of the numbers at your level.',
+      columns: TRACKS.map((tr) => ({ name: `{${tr}}`, g: TRACK_G[tr], color: TRACK_COLOR[tr], text: { science: 'Cards for building and harvests.', trade: 'Cards for trading and taking from others.', politics: 'Cards for {knight+s} and hindering others.' }[tr],
+        rows: [1, 2, 3, 4, 5].map((l) => ({ n: l, cost: { [TRACK_COM[tr]]: l }, draws: Math.min(6, l + 1), ...(l === 3 ? { name: `{${TRACK_LEVEL3[tr]}}`, text: LEVEL3[tr] } : l === 4 ? { name: '{metropolis}', text: 'The first to get here builds the {metropolis}: +2 {vp}.' } : l === 5 ? { name: 'Safe {metropolis}', text: 'Takes the {metropolis} from a player at level 4. Yours is then safe.' } : {}) })) })), items: [
+      { g: 'card:science', color: TRACK_COLOR.science, name: '{crane}', text: '{A:science} card that makes one improvement cost 1 {commodity} less.' },
     ] },
     { title: '{metropolis}', g: 'mod:metropolis', items: [
       { g: 'mod:metropolis', name: 'Founding', text: 'The first player to reach level 4 in a track places that track\'s {metropolis} on one of their {city+s}. One {metropolis} per track, so 3 in total.' },
@@ -763,9 +762,9 @@ function helpPages(ctx) {
       { g: 'card:back', name: `Hand limit: ${HAND_CAP}`, text: `Hold at most ${HAND_CAP}. If you go over, discard down at once. {printer} and {constitution} are played at once and never count.` },
       { g: 'card:action', name: 'Playing', text: 'Any number per turn, on your own turn after the roll. {alchemist} is the only one played before the roll. Cards are not traded.' },
     ] },
-    { title: `{science} cards (${deckSize('science')})`, g: 'card:science', items: cardItems('science') },
-    { title: `{trade} cards (${deckSize('trade')})`, g: 'card:trade', items: cardItems('trade') },
-    { title: `{politics} cards (${deckSize('politics')})`, g: 'card:politics', items: cardItems('politics') },
+    { title: `{science} cards (${deckSize('science')})`, g: 'card:science', color: TRACK_COLOR.science, items: cardItems('science') },
+    { title: `{trade} cards (${deckSize('trade')})`, g: 'card:trade', color: TRACK_COLOR.trade, items: cardItems('trade') },
+    { title: `{politics} cards (${deckSize('politics')})`, g: 'card:politics', color: TRACK_COLOR.politics, items: cardItems('politics') },
     { title: 'More players', g: 'ui:robot', table: { byCount: true, title: 'Supply', rows: [
       ...COMMODITIES.map((c) => ({ g: `res:${c}`, label: `{${c}} in the {bank}`, v: ['12', '18', '24'] })),
       { g: 'card:trade', label: '{progressCard+s}', v: ['54', '54', '54'] },
@@ -906,11 +905,10 @@ export default {
         { label: 'Event die', value: m.event ? (m.event === 'ship' ? ctx.t('{ship}: {barbarians} move 1') : `${ctx.N(m.event)}: cards for low dice`) : 'Not rolled' },
       ],
     }];
-    const COLORS = { science: '#4f9a4a', trade: '#d9a82b', politics: '#3f6fb5' };
     const columns = TRACKS.map((tr) => {
       const h = metroOwner(s, tr);
       return {
-        name: ctx.N(tr), icon: tr, color: COLORS[tr], commodity: TRACK_COM[tr],
+        name: ctx.N(tr), icon: tr, color: TRACK_COLOR[tr], commodity: TRACK_COM[tr],
         note: `${ctx.N(TRACK_COM[tr])}`,
         metro: h ? s.players[h.p].color : null,
         levels: [1, 2, 3, 4, 5].map((n) => ({

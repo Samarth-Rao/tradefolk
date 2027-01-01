@@ -428,7 +428,10 @@ function serverAction(room, seat, a) {
   }
   if (t === 'lobby.reset') { // rematch: back to the lobby with the same seats
     if (!host) return { error: 'host only' };
-    if (room.game && room.game.phase !== 'over') return { error: 'finish the current game first' };
+    if (room.game && room.game.phase !== 'over') { // the host ends a running game (the menu asks first); a ranked one is played out
+      if (rankedOn(room)) return { error: 'not in a ranked game' };
+      if (a.stop !== true) return { error: 'finish the current game first' };
+    }
     for (const st of room.seats) { delete st.missed; if (st.botFor) { st.isBot = false; delete st.botFor; } } // seats handed to bots go back to their people
     endGame(room); return { ok: true };
   }

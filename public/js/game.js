@@ -770,6 +770,10 @@ export function mountGame(rootEl, { send: post, toast }) {
       ...(others.length ? [{ label: L('Let a bot play for someone else'), onClick: () => setTimeout(() => openMenu(b, others.map(s => ({ label: s.name, onClick: () => send({ type: 'host.bot', seat: s.seat }) }))), 0) }] : [])];
   }
 
+  // The host can end a running game: everyone is back in the room with the same seats. Asked once more, because there is no way back.
+  const endItem = (b) => (me != null && P.room.hostSeat === me && V.phase !== 'over' && !P.room.ranked ? [{ label: L('End the game, back to the room'), onClick: () => setTimeout(() => openMenu(b, [
+    { label: L('Yes, end it for everyone'), onClick: () => send({ type: 'lobby.reset', stop: true }) }, { label: L('Keep playing'), onClick: () => {} }]), 0) }] : []);
+
   // ---------- a bot has my seat: I was away ----------
   function renderAway() {
     const on = me != null && !!P.room.seats?.[me]?.botFor && V.phase !== 'over';
@@ -944,7 +948,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'back': return send({ type: 'seat.back' });
       case 'gear': {
         const on = !!P.room.bankCounts, host = me != null && P.room.hostSeat === me;
-        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...botItems(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
+        return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...botItems(b), ...endItem(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
       case 'info': return togglePoints(b, V);
