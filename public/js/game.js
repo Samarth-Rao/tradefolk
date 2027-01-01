@@ -58,7 +58,7 @@ const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
 // Module stats on player cards: improvement tracks become 5-step bars, progress cards a card back, the rest chips.
 const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
-const NUDGE_MS = 10e3, NUDGE_SHOWN_MS = 3e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
+const NUDGE_MS = 20e3, NUDGE_SETUP_MS = 45e3, NUDGE_SHOWN_MS = 3e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
@@ -359,16 +359,17 @@ export function mountGame(rootEl, { send: post, toast }) {
     return forMe ? L('Your turn') : L('{who}\u2019s turn', { who });
   }
   // ---------- "Your turn", large, for a player who has not noticed ----------
-  // Shown once a turn, after 10 seconds without a click, a key or a scroll, and only if they have done nothing in it yet.
+  // Shown once a turn, after 20 seconds (45 while placing at the start) without a click, a key, a scroll or the mouse moving, and only if they have done nothing in it yet.
   // It waits until the page is in view, and goes after 3 seconds or at a click anywhere (which does nothing else).
   let nudgeKey = null, nudged = null, nudgeAt = 0, nudgeTimer = null, nudgeEl = null;
   function hideNudge() { if (nudgeEl) { clearTimeout(nudgeEl.timer); nudgeEl.remove(); nudgeEl = null; } }
+  const nudgeWait = () => (V.phase === 'setup' ? NUDGE_SETUP_MS : NUDGE_MS);
   function armNudge() { // after every change: a new moment of mine starts the wait
     const mine = me != null && V.phase !== 'over' && !V.players[me]?.isBot && !P.room.seats?.[me]?.botFor && (myTurn() || !!(V.phase === 'discard' && V.pending?.need?.[me]) || builder() === me);
     const key = mine ? [V.turn, V.current, V.paired ? 'paired' : '', V.phase === 'discard' || V.phase === 'window' ? V.phase : ''].join(' ') : null;
     if (key === nudgeKey) return;
     nudgeKey = key; hideNudge(); clearTimeout(nudgeTimer);
-    if (key != null) { nudgeAt = Date.now() + NUDGE_MS; waitNudge(); }
+    if (key != null) { nudgeAt = Date.now() + nudgeWait(); waitNudge(); }
   }
   function waitNudge() {
     nudgeTimer = setTimeout(() => {
@@ -386,8 +387,9 @@ export function mountGame(rootEl, { send: post, toast }) {
     rootEl.appendChild(nudgeEl);
     nudgeEl.timer = setTimeout(hideNudge, NUDGE_SHOWN_MS); nudgeEl.timer.unref?.();
   }
-  const touched = e => { if (!alive()) return ['pointerdown', 'keydown', 'wheel'].forEach(t => document.removeEventListener(t, touched)); nudgeAt = Date.now() + NUDGE_MS; if (e.type === 'keydown') hideNudge(); };
-  for (const t of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(t, touched, { passive: true });
+  const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
+  const touched = e => { if (!alive()) return TOUCHES.forEach(t => document.removeEventListener(t, touched)); nudgeAt = Date.now() + nudgeWait(); if (e.type === 'keydown') hideNudge(); };
+  for (const t of TOUCHES) document.addEventListener(t, touched, { passive: true });
 
   // ---------- a card someone else played, large, for a moment ----------
   let playsWas = null, playEl = null, overOff = false, cheered = false;
