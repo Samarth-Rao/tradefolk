@@ -121,6 +121,9 @@ function makeBot(opts, w) {
     wnRobber: opts.wnRobber === true, // rob a player who could win next turn (lab: wr)
     pairedFix: opts.pairedFix === true, // paired turns: who rolls next, paired phases in the forecast (lab: pt)
     sbForecast: opts.sbForecast === true, // special build: the forecast lets seats build between turns (lab: sbf)
+    // how much of an answer's worth comes from the next two rounds (foresee, answerOffer): +1.4 ±0.6 with 4 players (32,000 boards), +2.6 ±0.8 with 3 (20,000).
+    // Measured in the base game at the top level, so only there; max mode has its own forecast, and playouts stay as they were.
+    foresee: opts.foresee ?? (level === LEVELS.length && !max && opts.gameId !== SIM && !variantKey(w) ? 0.25 : 0),
     robDots: opts.robdots ?? (opts.gameId === SIM ? 0 : 1), // (not in playouts: those stay as the C++ plays them)
     // the robber goes to no hex that plainly blocks less than another (robberHexes); 0: off
     longShots: !!opts.longshots, // lab: offers with hardly a chance also go to people (worthAsking)
@@ -1031,16 +1034,26 @@ function settleOffer(bot, w) {
   return best;
 }
 
+/**
+ * What a deal offered to me is worth: u as the win model sees it now, and for bot.foresee of it the next two rounds
+ * played out with and without the deal (trade.js tradeGain, until now only in max mode).
+ */
+function foresee(bot, w, from, give, get, u) {
+  if (!(bot.foresee > 0)) return u;
+  const g = tradeGain({ ...bot, race: null }, w, from, w.you, give, get, { rounds: bot.rootRounds || 2, samples: bot.rootSamples || 120, mix: 1, seed: w.turn });
+  return (1 - bot.foresee) * u + bot.foresee * g.forecastGain;
+}
+
 function answerOffer(bot, w) {
   const t = w.trade, me = w.you;
   if (refuses(bot, w, t.from)) return { type: 'respondTrade', accept: false };
   if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get) && !awardGift(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
     const u = tradeUtility(bot, w, t.from, playerTrade(w, t.from, me, t.give, t.get));
-    if (u != null && u > bot.persona.margin + bot.pickAns) return { type: 'respondTrade', accept: true };
+    if (u != null && foresee(bot, w, t.from, t.give, t.get, u) > bot.persona.margin + bot.pickAns) return { type: 'respondTrade', accept: true };
   }
   if (bot.counter && countersOn(t)) {
     const c = bestCounter(bot, w, t, (after) => tradeUtility(bot, w, t.from, after));
-    if (c) return { type: 'counterTrade', give: c.c.give, get: c.c.get };
+    if (c && (!(bot.foresee > 0) || foresee(bot, ensureHas(w, t.from, t.give), t.from, c.c.get, c.c.give, c.g) > bot.persona.margin + bot.pickAns)) return { type: 'counterTrade', give: c.c.give, get: c.c.get };
   }
   return { type: 'respondTrade', accept: false };
 }
