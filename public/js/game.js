@@ -64,7 +64,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   rootEl.classList.add('hx-game');
   const grip = k => `<div class="g-hdl g-hdl-${k}" data-h="${k}" role="separator" aria-orientation="horizontal" tabindex="0" title="${L('Drag to resize, double-click to reset')}" aria-label="${L('Drag to resize, double-click to reset')}"></div>`;
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><button class="rb g-undo" data-a="undo" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${L('Undo')}</span></button><div class="g-dice"></div><div class="g-stat"></div></div></main>
-  <aside class="g-right"><div class="g-exp" role="region" aria-label="${L('Expansions')}" hidden></div>${grip('exp')}<div class="g-tabbody panel" role="region" aria-label="${L('Log')}"></div>${grip('chat')}<section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
+  <aside class="g-right"><div class="g-exp" role="region" aria-label="${L('Expansions')}" hidden></div>${grip('exp')}<div class="g-tabbody panel" role="region" aria-label="${L('Log')}"></div>${grip('chat')}<section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div>${grip('pl')}${grip('bk')}${grip('rl')}</aside>
   <footer class="g-bar"></footer><div class="g-over"></div>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
@@ -326,27 +326,52 @@ export function mountGame(rootEl, { send: post, toast }) {
 
   // Fall back to compact sizes when the roomy cards would squeeze the log under its minimum, then to two columns of players.
   // Measured again only when the column's content or the window changes.
-  // The side column's sections: the bar under the players, under the expansions and above the chat is dragged (or moved with
-  // the arrow keys) to give a section more or less room; the log takes what is left. Kept in this browser, as shares of the column.
-  const PANES = { exp: () => el.exp, chat: () => el.msgs }, PANE_MIN = { exp: 100, chat: 56 }, // the barbarians' track stays in view
-     LOG_MIN = 64;
+  // The side column's sections: the bar under each one (above the chat) is dragged, or moved with the arrow keys, within that
+  // section's limits; the log takes what is left. Kept in this browser.
+  //   pl: the player cards: 0 one line each, 1 two columns, 2 full cards. bk: the size of the bank's piles. rl: the rolls, more than one line.
+  //   exp, chat: shares of the column. The expansions are never taller than what is in them, and the barbarians' track stays in view.
+  const PANES = { exp: () => el.exp, chat: () => el.msgs }, PANE_MIN = { exp: 100, chat: 56 }, LOG_MIN = 64, BANK_MIN = 0.6, ROLLS_MIN = 34;
   let panes = {}; try { panes = JSON.parse(localStorage.getItem('hx_panes')) || {}; } catch { /* as they come */ }
   const wide = () => getComputedStyle(el.right.querySelector('.g-hdl-chat')).display !== 'none'; // no bars, no sizes (the drawer on phones)
-  // The player cards, the bank and the rolls keep their size; the expansions are never taller than what is in them, and the log takes what is left.
+  const layPlayers = lv => { el.players.classList.toggle('two', lv < 2); el.players.classList.toggle('slim', lv === 0); };
+  const high = x => x.getBoundingClientRect().height;
   function sizePanes() {
-    const H = el.right.clientHeight;
+    const H = el.right.clientHeight, w = H > 0 && wide();
     for (const k in PANES) {
-      const on = panes[k] > 0 && H > 0 && wide(), st = PANES[k]().style;
+      const on = panes[k] > 0 && w, st = PANES[k]().style;
       PANES[k]().classList.toggle('sized', on);
       st.height = on ? `${Math.max(PANE_MIN[k], Math.round(panes[k] * H))}px` : '';
     }
+    layPlayers(w && panes.pl != null ? panes.pl : V.players.length > 4 ? 1 : 2);
+    el.bank.style.zoom = w && panes.bk ? panes.bk : '';
+    el.rolls.classList.toggle('tall', !!(w && panes.rl)); el.rolls.style.height = w && panes.rl ? `${panes.rl}px` : '';
   }
-  function movePane(k, from, by) { // by: pixels down
-    const H = el.right.clientHeight, room = Math.max(0, from.log - LOG_MIN); if (!H) return;
-    const px = Math.max(PANE_MIN[k], Math.min(from.px + room, k === 'exp' ? el.exp.scrollHeight : H, from.px + (k === 'chat' ? -by : by)));
-    panes[k] = px / H; sizePanes(); if (logPinned) el.body.scrollTop = el.body.scrollHeight;
+  function paneNow(k) { // where a drag starts from
+    const from = { px: high({ pl: el.players, bk: el.bank, rl: el.rolls }[k] || PANES[k]()), log: high(el.body) };
+    from.room = Math.max(0, from.log - LOG_MIN) + (k !== 'exp' && el.right.classList.contains('has-exp') ? Math.max(0, high(el.exp) - PANE_MIN.exp) : 0);
+    if (k === 'pl') {
+      const lv = el.players.classList.contains('slim') ? 0 : el.players.classList.contains('two') ? 1 : 2;
+      from.lv = lv; from.hs = [0, 1, 2].map(l => { layPlayers(l); return high(el.players); });
+      const r = el.right, was = r.classList.contains('compact'); r.classList.add('compact'); // what fits once the column is compact
+      from.fits = [0, 1, 2].filter(l => { layPlayers(l); return l === 0 || r.scrollHeight <= r.clientHeight + 1; });
+      r.classList.toggle('compact', was); layPlayers(lv);
+    }
+    if (k === 'bk') from.full = from.px / (+getComputedStyle(el.bank).zoom || 1);
+    if (k === 'rl') { const was = el.rolls.classList.contains('tall'); el.rolls.classList.add('tall'); from.max = (el.rolls.querySelector('.rl-l')?.scrollHeight || 0) + 14; el.rolls.classList.toggle('tall', was); }
+    return from;
   }
-  const paneNow = k => ({ px: PANES[k]().getBoundingClientRect().height, log: el.body.getBoundingClientRect().height });
+  function movePane(k, from, by, key) { // by: pixels down; key: one step of the arrow keys
+    const H = el.right.clientHeight; if (!H) return;
+    const to = from.px + (k === 'chat' ? -by : by), want = Math.min(from.px + from.room, to);
+    if (k === 'pl') {
+      const { fits, hs } = from, was = panes.pl;
+      panes.pl = key ? Math.max(0, Math.min(fits.at(-1), from.lv + Math.sign(by))) : fits.reduce((a, l) => (Math.abs(hs[l] - to) < Math.abs(hs[a] - to) ? l : a));
+      if (panes.pl !== was) return fitSide();
+    } else if (k === 'bk') panes.bk = +Math.max(BANK_MIN, Math.min(1, want / from.full)).toFixed(3);
+    else if (k === 'rl') { const px = Math.round(Math.min(from.max, want)); if (px > ROLLS_MIN + 8) panes.rl = px; else delete panes.rl; }
+    else panes[k] = Math.max(PANE_MIN[k], Math.min(want, k === 'exp' ? el.exp.scrollHeight : H)) / H;
+    sizePanes(); if (logPinned) el.body.scrollTop = el.body.scrollHeight;
+  }
   const keepPanes = () => { try { localStorage.setItem('hx_panes', JSON.stringify(panes)); } catch { /* not kept */ } fitSide(); };
   el.right.addEventListener('pointerdown', e => {
     const h = e.target.closest?.('.g-hdl'); if (!h || e.button > 0) return;
@@ -359,15 +384,15 @@ export function mountGame(rootEl, { send: post, toast }) {
   el.right.addEventListener('dblclick', e => { const h = e.target.closest?.('.g-hdl'); if (h) { delete panes[h.dataset.h]; sizePanes(); keepPanes(); } });
   el.right.addEventListener('keydown', e => {
     const h = e.target.closest?.('.g-hdl'), by = { ArrowUp: -16, ArrowDown: 16 }[e.key]; if (!h || !by) return;
-    e.preventDefault(); movePane(h.dataset.h, paneNow(h.dataset.h), by); keepPanes();
+    e.preventDefault(); movePane(h.dataset.h, paneNow(h.dataset.h), by, true); keepPanes();
   });
 
   function fitSide() {
     sizePanes();
     const r = el.right, body = el.body, was = r.classList.contains('compact');
-    r.classList.remove('compact'); el.players.classList.toggle('two', V.players.length > 4);
+    r.classList.remove('compact'); // sizePanes has put the players as chosen, or as they come
     requestAnimationFrame(() => {
-      if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
+      if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (panes.pl == null && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
       if (body.offsetParent && r.scrollHeight > r.clientHeight + 1) el.players.classList.add('two');
       if (r.classList.contains('compact') !== was && logPinned) body.scrollTop = body.scrollHeight;
     });
@@ -902,17 +927,19 @@ export function mountGame(rootEl, { send: post, toast }) {
       return `<div class="tr-clock ${tw.kind}" style="animation-duration:${tw.total}ms;animation-delay:${CLOCK(tr.id)}"></div>`;
     };
     const cost = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 34, h: 48 })).join('');
+    const small = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 22, h: 31 })).join('');
+    // Every row of my offer has its place and size from the start: an answer must not move another one under the pointer.
     if (me != null) for (const tr of mineOut) {
       const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
         const r = tr.responses?.[i], c = r === 'counter' && tr.counters?.[i];
         const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
         const lab = { yes: L('Yes'), no: L('No'), ctr: L('Counter-offer'), wait: '\u2026' }[st];
         const can = st === 'yes' || st === 'ctr';
-        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b><span class="st">${lab}</span>${can ? `<span class="go">${L('Trade')}</span>` : ''}${c ? `<span class="ctr">${cost(c.give)} \u2192 ${cost(c.get)}</span>` : ''}</button>`;
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b>${c ? `<span class="ctr" aria-label="${L('Counter-offer')}">${small(c.give)} \u2192 ${small(c.get)}</span>` : `<span class="st">${lab}</span>`}<span class="go"${can ? '' : ' hidden'}>${L('Trade')}</span></button>`;
       }).join('');
       const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
       f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
-        <div class="who-list">${rows}</div>${anyYes ? `<p class="lock">${L('Press “{what}” to make the deal.', { what: L('Trade') })}</p>` : ''}</div>`);
+        <div class="who-list">${rows}</div>${`<p class="lock${anyYes ? '' : ' off'}">${L('Press “{what}” to make the deal.', { what: L('Trade') })}</p>`}</div>`);
     }
     if (!incoming.length) heard.clear();
     const said = [];
@@ -929,7 +956,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       const id = `data-id="${tr.id}"`;
       f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><div class="oh"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${cost(tr.give)} <span>${L('for')}</span> ${cost(tr.get)}</div></div>${clockOf(tr)}
         <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>${L('Accept')}</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>${L('Decline')}</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>${L('Counter-offer')}</button></div>
-        ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : r && incoming.length === 1 ? `<p class="dim">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
+        ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : incoming.length === 1 ? `<p class="dim${r ? '' : ' off'}">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
     }
     if (said.length) el.say.textContent = said.join(' ');
     let over = '';
@@ -943,7 +970,22 @@ export function mountGame(rootEl, { send: post, toast }) {
     put(el.over, over); // above everything, the bar too
     // The clock's delay changes every update; the panel is rebuilt (and the delay recomputed) only when something else changed.
     const h = f.join('');
-    if (el.float.__k !== h) { el.float.__k = h; put(el.float, h.replace(/\u0000clock(\d+)\u0000/g, (_, id) => delays[id] || '0s')); }
+    if (el.float.__k !== h) { const was = tradeSpots(); el.float.__k = h; put(el.float, h.replace(/\u0000clock(\d+)\u0000/g, (_, id) => delays[id] || '0s')); noteMoved(was); }
+  }
+  // A trade button that has just moved, or that came up where another one was, takes no click for a moment: the click was meant for what was there before.
+  const MOVED_MS = 600, moved = new Map();
+  const spotKey = b => `${b.dataset.a}|${b.dataset.id}|${b.dataset.d}`;
+  function tradeSpots() {
+    const m = new Map();
+    for (const b of el.float.querySelectorAll('.offer-out [data-a],.offer-in [data-a]')) { const r = b.getBoundingClientRect(); m.set(spotKey(b), { l: r.left, t: r.top, r: r.right, b: r.bottom, live: !b.disabled }); }
+    return m;
+  }
+  function noteMoved(was) {
+    const now = Date.now();
+    for (const [k, t] of moved) if (now - t > MOVED_MS) moved.delete(k);
+    for (const [k, p] of tradeSpots()) for (const [o, q] of was) {
+      if (o !== k && q.live && p.l < q.r - 1 && q.l < p.r - 1 && p.t < q.b - 1 && q.t < p.b - 1) { moved.set(k, now); break; }
+    }
   }
 
   // ---------- events ----------
@@ -953,6 +995,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     if (popK != null && !e.target.closest('.pop,[data-a="pop"]')) { popK = null; render(); }
     if (e.target.classList.contains('g-center') && drawerOpen()) return setDrawer(false);
     const b = e.target.closest('[data-a]'); if (!b || b.disabled || !V) return;
+    if (Date.now() - (moved.get(spotKey(b)) || 0) < MOVED_MS) return;
     const a = b.dataset.a, d = b.dataset.d, keep = render, tid = b.dataset.id != null ? +b.dataset.id : undefined;
     switch (a) {
       case 'drawer': return setDrawer(!drawerOpen());

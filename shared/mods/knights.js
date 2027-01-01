@@ -303,7 +303,7 @@ function fallbackAnswer(s, ctx, p) {
     case 'cap': return { ...A, card: m.prog[p][0] };
     case 'tie': return { ...A, color: TRACKS.find((c) => m.decks[c].length || m.discard[c].length) || 'science' };
     case 'wedding': { const c = {}, pool = RES.concat(COMMODITIES).flatMap((r) => Array(hand[r] || 0).fill(r)); for (const r of pool.slice(0, 2)) c[r] = (c[r] || 0) + 1; return { ...A, cards: c }; }
-    case 'harbor': return { ...A, give: COMMODITIES.find((r) => hand[r] > 0) };
+    case 'harbor': { const pool = COMMODITIES.flatMap((r) => Array(hand[r] || 0).fill(r)); return { ...A, give: pool[Math.floor(Math.random() * pool.length)] }; } // drawn at random, as the question says
     case 'deserter': return { ...A, at: knightsOf(s, p).sort((x, y) => s.vpieces[x].level - s.vpieces[y].level)[0] };
     case 'displaced': return { ...A, at: d.options.find((v) => emptyV(s, v)) };
     case 'mm': { const vh = s.players[d.victim].hand, t = RES.concat(COMMODITIES).flatMap((r) => Array(vh[r] || 0).fill(r)); return { ...A, a: t[0], b: t[1] }; }
@@ -615,7 +615,7 @@ function promptFor(s, ctx, p) {
     case 'cap': return one(ctx.t(`Too many {progressCard+s}: discard one (max ${HAND_CAP}).`), [{ key: 'card', kind: 'choice', label: 'Discard', options: choice([...new Set(m.prog[p])], (c) => cname(ctx, c)) }], 'Discard');
     case 'tie': return one(ctx.t('Tied {defender}: draw {a:progressCard}.'), [{ key: 'color', kind: 'choice', label: 'Which deck?', options: choice(TRACKS, (c) => ctx.N(c)) }], 'Draw');
     case 'wedding': return one(`${ctx.nm(s, d.to)} gets married: give ${Math.min(2, handN(s.players[p].hand))} cards.`, [{ key: 'cards', kind: 'cards', count: Math.min(2, handN(s.players[p].hand)), from: 'hand', types: s.res, label: 'Cards to give' }], 'Give');
-    case 'harbor': return one(`${ctx.nm(s, d.to)} offers 1 ${ctx.N(d.res)}: give 1 ${ctx.N('commodity')} for it.`, [{ key: 'give', kind: 'choice', label: 'Give', options: choice(COMMODITIES.filter((c) => s.players[p].hand[c] > 0), (c) => ctx.N(c)) }], 'Trade');
+    case 'harbor': return one(`${ctx.nm(s, d.to)} plays ${ctx.N('commercialHarbor')}. You must give 1 ${ctx.N('commodity')} and get 1 ${ctx.N(d.res)}.${s.config.timer === 'off' ? '' : ' If your time runs out, one is drawn at random.'}`, [{ key: 'give', kind: 'choice', label: 'Give', options: choice(COMMODITIES.filter((c) => s.players[p].hand[c] > 0), (c) => ctx.N(c)) }], 'Give');
     case 'deserter': return one(ctx.t('A deserter! Remove one of your {knight+s}.'), [{ key: 'at', kind: 'vertex', label: ctx.t('Your {knight}'), options: knightsOf(s, p) }], 'Remove');
     case 'displaced': return one(ctx.t('Your {knight} was displaced: move it to a free spot.'), [{ key: 'at', kind: 'vertex', label: 'New spot', options: d.options.filter((v) => emptyV(s, v)) }], 'Move');
     case 'mm': {

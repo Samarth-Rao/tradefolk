@@ -203,9 +203,10 @@ const ok = (what) => { checks++; console.log('     ' + what); };
 { // a yes to my offer comes with a Trade button, since nothing changes hands until I press it
   const s = game(), me = s.current, o = (me + 1) % 3; s.phase = 'main'; s.players.forEach((p) => { for (const r in p.hand) p.hand[r] = 2; });
   assert.ok(!applyAction(s, me, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }).error);
-  const u = screen(s, me); u.update(); assert.doesNotMatch(u.html('.g-float'), /class="go"/);
+  const u = screen(s, me); u.update(); assert.doesNotMatch(u.html('.g-float'), /class="go">/); // its place is kept, unseen
+  assert.equal(u.html('.g-float').match(/class="go" hidden>/g)?.length, s.players.length - 1);
   assert.ok(!applyAction(s, o, { type: 'respondTrade', accept: true, id: s.trades?.[0]?.id }).error); u.update();
-  assert.equal(u.html('.g-float').match(/class="go"/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
+  assert.equal(u.html('.g-float').match(/class="go">/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
   ok('a yes shows how to make the deal');
 }
 { // an expansion's own section: the barbarians and the improvements are in view next to the log, without a tab

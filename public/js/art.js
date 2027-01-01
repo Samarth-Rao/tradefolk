@@ -241,6 +241,28 @@ function drawPiece(kind, color) {
   }
 }
 
+/**
+ * A stone wall around a city, seen from the same side and drawn to the same size as the city (piece('city')):
+ * 'back' goes behind the city (the ground inside and the far walls), 'front' before it (the near wall with its gate, and the right side).
+ */
+export function cityWall(part) {
+  const S = tones('#aaa294'), [ux, uy] = DEPTH, K = 2.35, H = 0.072, M = 0.03; // K: how deep the yard is, H: how high the wall, M: its battlements
+  const x0 = -0.268, x1 = 0.13, y = 0.178, dx = ux * K, dy = uy * K;
+  const teeth = (ax, ay, bx, by, n) => { // the top edge from a to b, with n battlements
+    const q = []; for (let i = 0; i < n * 2 - 1; i++) { const a = i / (n * 2 - 1), b = (i + 1) / (n * 2 - 1), up = i % 2 ? 0 : M; q.push([ax + (bx - ax) * a, ay + (by - ay) * a - up], [ax + (bx - ax) * b, ay + (by - ay) * b - up]); }
+    return q;
+  };
+  const side = (ax, ay, bx, by, n, fill) => poly([[bx, by], [ax, ay], ...teeth(ax, ay - H, bx, by - H, n)], fill);
+  const body = part === 'back'
+    ? `<path d="M${f(x0)} ${f(y)} L${f(x1)} ${f(y)} L${f(x1 + dx)} ${f(y + dy)} L${f(x0 + dx)} ${f(y + dy)} Z" fill="#000" opacity="0.28" transform="translate(0.02 0.022)"/>` +
+      poly([[x0, y], [x1, y], [x1 + dx, y + dy], [x0 + dx, y + dy]], '#8d8470') +
+      side(x0 + dx, y + dy, x1 + dx, y + dy, 6, S.side) + side(x0, y, x0 + dx, y + dy, 4, S.dark)
+    : side(x1, y, x1 + dx, y + dy, 4, S.side) + side(x0, y, x1, y, 7, S.front) +
+      `<path d="M${f(x0 + 0.02)} ${f(y - 0.037)} H${f(x1 - 0.02)}" stroke="${S.side}" stroke-width="0.012" stroke-dasharray="0.05 0.022"/>` +
+      arch(-0.1, y - 0.06, 0.062, 0.05);
+  return `<g transform="translate(-0.008 0.065)">${body}</g>`;
+}
+
 // Extra pieces from expansions. Drawn around (0,0), roughly 0.4 wide, like piece().
 const modMemo = memo(drawModPiece, 400);
 export function modPiece(kind, color = '#9a9a9a', { label, dim } = {}) {
@@ -282,16 +304,9 @@ function drawModPiece(kind, color, label, dim) {
         (label != null ? C(0.115, 0.09, 0.048, CANVAS) + T2(lv, 0.115, 0.113, 0.07) : '');
       break;
     }
-    case 'wall': {
-      // A stone ring under the city, in the owner's colour, with battlements on the front rim.
-      const rx = 0.28, ry = 0.12, cy = 0.06, h = 0.055;
-      const merlons = [-0.2, -0.1, 0, 0.1, 0.2].map((x) => { const y = cy + ry * Math.sqrt(1 - (x / rx) ** 2); return `<rect x="${f(x - 0.026)}" y="${f(y - 0.03)}" width="0.052" height="0.04" fill="${T.front}" ${thin}/>`; }).join('');
-      g = shade(0, cy + h + 0.03, 0.3, 0.07) +
-        P(`M${-rx} ${cy} V${f(cy + h)} A${rx} ${ry} 0 0 0 ${rx} ${f(cy + h)} V${cy} Z`, T.side) +
-        [-0.14, 0, 0.14].map((x) => { const y = cy + ry * Math.sqrt(1 - (x / rx) ** 2); return `<path d="M${f(x)} ${f(y + 0.012)} V${f(y + h)}" stroke="${T.dark}" stroke-width="0.012"/>`; }).join('') +
-        E(0, cy, rx, ry, T.top) + E(0, cy - 0.006, 0.19, 0.075, T.side, thin) + merlons;
+    case 'wall':
+      g = cityWall('back') + cityWall('front'); // on a button or in the book; the board puts the city in between
       break;
-    }
     case 'metropolis': {
       // A tall tower with a gold dome; the board draws it behind the city, so it rises over the roofs.
       const t2 = tones(GOLD);

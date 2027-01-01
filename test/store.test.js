@@ -47,8 +47,8 @@ else try {
   const pool = new pg.Pool({ connectionString: url }); pool.on('error', () => {});
   await until('postgres', () => pool.query('select 1'));
 
-  const start = (port, data = tmp(), admin = port + 1) => {
-    const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: String(admin), DATA_DIR: data, DATABASE_URL: url, PUBLIC_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const start = (port, data = tmp(), admin = port + 1, rev = '') => {
+    const p = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ADMIN_PORT: String(admin), DATA_DIR: data, DATABASE_URL: url, PUBLIC_URL: '', K_REVISION: rev }, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(p); p.out = ''; p.data = data; p.admin = admin;
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d; });
     p.done = new Promise((r) => p.on('exit', (code) => { procs.delete(p); r(code); }));
@@ -118,6 +118,27 @@ else try {
     const { body } = (await pool.query('select body from tf_rooms')).rows[0];
     assert.ok(body.includes('new owner') && !body.includes('after the backup'));
     ok('health, backup and restore');
+  }
+  // The host sends visitors to the newest release. An older one that starts again must not take the game from it.
+  {
+    const on = async (rev) => { const p = await freePort(); return start(p, tmp(), p + 1, `tradefolk-${rev}`); };
+    const v30 = await on('00030'); await v30.up();
+    const v29 = await on('00029');
+    await until('the older one waits', () => /waiting for the running server/.test(v29.out)); await sleep(3000);
+    assert.ok(!/running on/.test(v29.out), 'the older release waits'); assert.equal((await v30.call('/api/health'))[0], 200, 'the newest one keeps the game');
+    // Both new at once, the older one first: the newest ends up with it.
+    const v31 = await on('00031'); await v31.up();
+    assert.equal((await v31.call('/api/health'))[0], 200); await sleep(1500);
+    assert.ok(!/running on/.test(v29.out)); assert.equal((await v31.call('/api/health'))[0], 200);
+    v30.kill('SIGKILL'); await v30.done;
+    ok('an older release never takes the game from a newer one');
+    // Another copy has the data, but the visitors still come to this one: it starts again and takes it back.
+    const twin = await on('00031'); await twin.up(); let code = null; v31.done.then((c) => { code = c; });
+    await until('the stray one notices', async () => { if (code == null) await v31.call('/api/info').catch(() => {}); return code === 1; }, 45000);
+    const back = await on('00031'); await back.up(); assert.equal((await back.call('/api/health'))[0], 200);
+    v29.kill('SIGKILL'); twin.kill('SIGKILL'); await Promise.all([v29.done, twin.done]);
+    back.kill('SIGTERM'); await back.done;
+    ok('a server that still gets the visitors takes the game back');
   }
   const d = start(await freePort()); await d.up();
   assert.ok(!JSON.stringify((await state(d)).room.chat).includes('after the backup') && (await state(d)).view, 'the restored game goes on');

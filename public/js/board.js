@@ -293,7 +293,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
       const c = colorOf(v, bd.p);
-      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}</g>`;
+      b += `<g transform="${tr(x.x, x.y, 0, 1.55)}">${bd.wall ? Art.cityWall('back') : ''}${haloed(bd.kind, Art.piece(bd.kind, '#888888'), 0.075)}${Art.piece(bd.kind, c)}${bd.wall ? `<g><title>${esc(say(N('wall')))}</title>${Art.cityWall('front')}</g>` : ''}</g>`; // the city stands inside its wall
     }
     const mh = B.hexes[v.robber];
     if (mh) pw += `<g transform="${tr(mh.x - 0.5, mh.y + 0.05, 0, 2.1)}"><ellipse cx="0" cy="0.03" rx="0.17" ry="0.21" fill="#f4ead0" opacity=".55" stroke="#fff" stroke-width="0.02"/><g style="filter:drop-shadow(0 0 0.012px #fff)">${Art.piece('robber', '#3a3a3a')}</g></g>`;
@@ -309,13 +309,14 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     set(glowG, g);
   }
 
-  const PIECE_Z = { fish: 'marks', boot: 'marks', castle: 'marks', barbarian: 'marks', lair: 'marks', spice: 'marks', camel: 'marks', bridge: 'marks', wall: 'under', metropolis: 'under' };
-  const ON_CITY = { wall: 1, metropolis: 1 };   // drawn with the city on its corner, not stacked beside it
+  const PIECE_Z = { fish: 'marks', boot: 'marks', castle: 'marks', barbarian: 'marks', lair: 'marks', spice: 'marks', camel: 'marks', bridge: 'marks', metropolis: 'under' };
+  const ON_CITY = { metropolis: 1 };   // drawn with the city on its corner, not stacked beside it
   function drawPieces(v, layer = 'mods') {
     const B = v.board, list = v.pieces || [], seen = {};
     let o = '';
     for (const pc of list) {
       const at = pc.at || {};
+      if (pc.kind === 'wall') continue; // part of its city
       if ((at.h != null ? 'marks' : PIECE_Z[pc.kind] || 'mods') !== layer) continue;
       let x, y, key, sc = 1.3;
       if (at.v != null && B.vertices[at.v]) { x = B.vertices[at.v].x; y = B.vertices[at.v].y; key = 'v' + at.v; }

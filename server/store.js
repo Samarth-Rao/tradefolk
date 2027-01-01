@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 export const FILE = /^(chat\.json|auth\/(accounts|sessions)\.json|ranked\/[\w-]+\.jsonl?)$/; // rooms.json is kept as rows
 const TICK = 1000, BEAT = 2000, STALE = 10; // ms, ms, seconds without a sign of life before a server counts as gone
 const QUIET = 60e3, SLOW_BEAT = 4500; // after QUIET ms without a change the sign of life comes less often, still well within STALE
+const STRAY = 15e3; // visitors this long after a handover: the host did not move them
 const HOLD_MAX = 500, HOLD_MS = 45e3;
 const OTHER = /^((redis|mysql|mariadb|mongodb|amqp|mssql|sqlserver)[a-z+]*:\/\/|(6379|3306|27017|5672|1433)$)/m; // another kind of service, by its address or port
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,6 +59,7 @@ function attached(env) {
 
 const TABLES = `
 create table if not exists tf_owner (id int primary key, epoch bigint not null, holder text not null, beat timestamptz not null, released boolean not null, wanted text);
+alter table tf_owner add column if not exists rev bigint not null default 0;
 create table if not exists tf_rooms (id text primary key, body text not null, updated timestamptz not null default now());
 create table if not exists tf_docs (name text primary key, body text not null, updated timestamptz not null default now());
 create table if not exists tf_lines (name text, n int, line text not null, primary key (name, n));`;
@@ -75,6 +77,9 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   }
   const { default: pg } = await import('pg'); // only needed with a database
   const me = crypto.randomUUID();
+  // Which release this is, where the host numbers them (K_REVISION: tradefolk-00030). Visitors are sent to the newest one,
+  // so an older one that starts again, or starts late, must never take the data from it: nobody would reach the game.
+  const rev = +(/-(\d+)$/.exec(env.K_REVISION || '')?.[1] || 0);
   if (cfg.connectionString) { // sslmode and the like in the address would override the settings below
     try { const u = new URL(cfg.connectionString); for (const k of [...u.searchParams.keys()]) if (/^(ssl|uselibpqcompat)/i.test(k)) u.searchParams.delete(k); cfg.connectionString = u.href; } catch { throw new Error('DATABASE_URL is not a valid address'); }
   }
@@ -85,11 +90,11 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   pool.on('error', (e) => log(`store: connection lost: ${e.message}`));
 
   // ---- the public port is open from the start; requests wait here until the game can answer them
-  let app = null, gone = false;
+  let app = null, gone = false, lostAt = 0, asked = 0; // asked: when a visitor last came here although the data is elsewhere
   const held = [];
   const refuse = (res) => { if (res.headersSent || res.destroyed) return; res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '3', 'cache-control': 'no-store', connection: 'close' }); res.end('{"error":"The server is restarting. Try again in a moment."}'); };
   const front = http.createServer((req, res) => {
-    if (gone) return refuse(res);
+    if (gone) { asked = Date.now(); return refuse(res); }
     if (app) return app.emit('request', req, res);
     if (held.length >= HOLD_MAX) return refuse(res);
     const h = { req, res, t: setTimeout(() => { held.splice(held.indexOf(h), 1); refuse(res); }, HOLD_MS) };
@@ -112,10 +117,11 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   const claim = () => tx(async (c) => {
     await c.query('select pg_advisory_xact_lock(74726164)'); // two new servers at once: one after the other
     await c.query(TABLES);
-    const { rows: [o] } = await c.query(`select epoch, released, beat < now() - interval '${STALE} seconds' as stale from tf_owner where id = 1 for update`);
-    if (o && !o.released && !o.stale) { await c.query('update tf_owner set wanted = $1 where id = 1', [me]); return false; }
-    const { rows: [n] } = await c.query(`insert into tf_owner values (1, 1, $1, now(), false, null)
-      on conflict (id) do update set epoch = tf_owner.epoch + 1, holder = $1, beat = now(), released = false, wanted = null returning epoch`, [me]);
+    const { rows: [o] } = await c.query(`select epoch, released, rev, wanted, beat < now() - interval '${STALE} seconds' as stale from tf_owner where id = 1 for update`);
+    if (o && !o.released && !o.stale) { if (rev >= +o.rev) await c.query('update tf_owner set wanted = $1 where id = 1', [me]); return false; }
+    if (o && o.wanted && !o.stale && rev < +o.rev) return false; // given up for a newer one, which takes it in a moment
+    const { rows: [n] } = await c.query(`insert into tf_owner (id, epoch, holder, beat, released, wanted, rev) values (1, 1, $1, now(), false, null, $2)
+      on conflict (id) do update set epoch = tf_owner.epoch + 1, holder = $1, beat = now(), released = false, wanted = null, rev = $2 returning epoch`, [me, rev]);
     epoch = n.epoch; return true;
   });
   for (let said = '';;) { // never start without the data: that would look like everything was lost
@@ -204,7 +210,7 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
       const r = await sync();
       if (failing) { failing = 0; log('store: saving works again'); }
       if (r === true) return;
-      gone = true; app?.closeAllConnections?.();
+      gone = true; lostAt = Date.now(); app?.closeAllConnections?.();
       if (r === 'wanted') { flush(); log(await handOver() ? 'store: saved and handed over to the new server' : 'store: another server took the data before the last save'); } else log('store: another server owns the data now');
       front.closeAllConnections(); // players reconnect, to the new server
       idle();
@@ -212,12 +218,14 @@ export async function openStore({ dir, seedDir, port, env = process.env, log = c
   }
   // Tries until it is saved, or until another server has the data (false).
   async function handOver() { for (let said = false; ; await sleep(500)) { try { return await sync(true); } catch (e) { if (!said) log(`store: last save failed, trying again: ${e.message}`); said = true; } } }
-  // Normally the host stops this server now. If the new one never came up, start afresh from the database.
+  // Normally the host stops this server now. If the new one never came up, or visitors still come here and not to it,
+  // start afresh from the database: that takes the data back.
   function idle() {
     setTimeout(async () => {
       try {
-        const { rows: [o] } = await pool.query(`select released or beat < now() - interval '${STALE} seconds' as free from tf_owner where id = 1`);
+        const { rows: [o] } = await pool.query(`select released or beat < now() - interval '${STALE} seconds' as free, rev from tf_owner where id = 1`);
         if (o?.free) { log('store: no server owns the data; restarting'); process.exit(1); }
+        if (o && rev > 0 && rev >= +o.rev && asked - lostAt > STRAY) { log('store: visitors still come here, not to the owner of the data; restarting'); process.exit(1); }
       } catch {}
       idle();
     }, STALE * 1000);

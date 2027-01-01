@@ -614,8 +614,19 @@ body.in-game{overflow:hidden}
  .g-hdl{display:block;flex:none;height:10px;margin:-6px 0;position:relative;z-index:3;cursor:row-resize;touch-action:none}
  .g-hdl::after{content:'';position:absolute;left:50%;top:3px;width:44px;height:4px;border-radius:2px;background:#5a3c10;opacity:.35;transform:translateX(-50%)}
  .g-hdl:is(:hover,:focus-visible,.on)::after{opacity:.9;width:90px}.g-hdl:focus-visible{outline:none}
+ .g-right.g-right::before{order:-7}.g-right.g-right .g-players{order:-6}.g-hdl-pl{order:-5}.g-right.g-right .g-bank{order:-4}.g-hdl-bk{order:-3}.g-right.g-right .g-rolls{order:-2}.g-hdl-rl{order:-1}.g-rolls[hidden]~.g-hdl-rl{display:none}
+ .g-rolls.tall{align-items:flex-start;box-sizing:border-box}.g-rolls.tall .rl-l{white-space:normal;max-height:100%;overflow:hidden auto;scrollbar-width:thin;line-height:1.5}.g-rolls.tall .rl-b{line-height:1.5}
+ /* the players in one line each: points, name, cards */
+ .g-right .g-players.slim .pc{align-items:center;padding:3px 6px;min-height:34px}.g-players.slim :is(.av,.pc-st2,.pc-chips){display:none}.g-right .g-players.slim .pc-av{padding:0}.g-players.slim .vpb{margin:0}
+ .g-right .g-players.slim .pc-main{display:flex;align-items:center;gap:6px}.g-right .g-players.slim .pc-top{flex:1;margin:0;min-width:0}.g-right .g-players.slim .pc-st{flex:none}.g-right.g-right .g-players.slim .pcd{zoom:.8}
  .g-hdl-exp{order:2}.g-hdl-chat{order:3}.g-right:not(.has-exp) .g-hdl-exp{display:none}
 }
 .pop .po small{display:block;width:210px;font-size:11px;font-weight:400;line-height:1.25;opacity:.85;text-align:left;white-space:normal} /* what it does */
 .hx-tip{white-space:pre-line}
 .g-exp .hx-cards{gap:4px 6px}.g-exp .hx-card{width:auto;min-height:0;padding:3px 8px;font-size:12px;border-width:1.5px} /* names only: the cards themselves are in the hand */
+/* my offer: one row a player, the same size whatever they answer, so that nothing moves under the pointer */
+.offer-out .who-list{grid-template-columns:1fr}.offer-out .who-list .who{height:44px;min-height:44px;box-sizing:border-box;flex-wrap:nowrap;padding:3px 7px}
+.offer-out .who>b{flex:0 1 auto;min-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.offer-out .who .ctr{flex:1 0 auto;justify-content:flex-end;gap:3px;margin-left:auto}.offer-out .who .go[hidden]{display:block;visibility:hidden}
+.offer-out .who.st-ctr{border-color:#a8741a;background:#f7e7bd}.offer-out .who.st-ctr:hover{box-shadow:0 0 0 2px #a8741a}.offer-out .who.st-ctr .go{background:#a8691a}
+.offer-out .lock.off,.offer-in .off{visibility:hidden}
