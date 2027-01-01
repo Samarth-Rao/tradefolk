@@ -42,8 +42,14 @@ const CSS = `
 .hx-die{width:10px;height:10px;border-radius:2px;background:#b3261e;color:#fff;font:bold 8px/10px var(--font-number);text-align:center}
 .hx-dot{width:8px;height:8px;border-radius:50%;border:1px solid #2e2820;display:inline-block}
 .hx-metro{border:1.5px solid #2e2820;border-radius:50%;width:10px;height:10px;display:inline-block;margin-left:auto}
+.hx-lb small{display:none}.big .hx-lb{white-space:normal}.big .hx-lb small{display:block;font-size:11px;line-height:1.25;color:#5a4a30}
 .hx-note{font-size:10px;text-align:center;margin-top:2px}
 .hx-name{font:bold 10px var(--font-body);text-align:center}
+.hx-mini{cursor:zoom-in}.hx-mr{display:flex;align-items:center;gap:6px;height:27px;font-size:13px}.hx-mi{flex:none;display:grid;place-items:center;width:24px;height:22px;border-radius:4px;background:var(--c)}
+.hx-mr b{width:64px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hx-ms{display:flex;gap:4px;flex:1;min-width:0}
+.hx-ms i{position:relative;flex:1;max-width:34px;height:20px;border:1.5px solid #2e2820;border-radius:4px;background:#fffaf0;font:700 12px/17px var(--font-number);text-align:center}.hx-ms i.on{background:var(--c);color:#fff;text-shadow:0 1px 2px #000a}
+.hx-ms u{position:absolute;right:-4px;bottom:-4px;display:flex;gap:1px;text-decoration:none}.hx-mr .hx-metro{margin:0}
+.hx-mn{flex:none;min-width:34px;display:flex;align-items:center;justify-content:flex-end;gap:2px;font-weight:700}
 #hx-big{position:fixed;inset:0;background:#000a;z-index:60;display:flex;align-items:center;justify-content:center}
 .hx-bigbox{position:relative;background:#f6f1e2;border:3px solid #c9a24a;border-radius:10px;padding:22px 20px 16px;width:min(900px,94vw);max-height:92vh;overflow:auto;color:#2e2820}
 .hx-bigbox>button{position:absolute;top:6px;right:6px;background:none;border:0;cursor:pointer}
@@ -69,7 +75,12 @@ function track(k) {
 }
 
 function chart(c) {
-  return `<div class="hx-chart" data-hxchart title="${L('Click to enlarge')}">${chartCols(c)}</div>`;
+  // One line a track: my levels filled, the others' as dots in their colours, and what my next level costs. The whole chart opens on a click.
+  return `<div class="hx-mini" data-hxchart title="${L('Click to enlarge')}">${c.columns.map((col) => {
+    const mine = col.levels.filter((l) => l.mine).length, next = col.levels.find((l) => l.n === mine + 1);
+    return `<div class="hx-mr" style="--c:${esc(col.color)}"><span class="hx-mi">${ico(col.icon, 18)}</span><b>${esc(term(col.name))}</b><span class="hx-ms">${[...col.levels].sort((a, b) => a.n - b.n).map((l) => `<i class="${l.mine ? 'on' : ''}" title="${esc([say(l.label) + ':', ...(l.text || []).map(say)].join(' '))}">${l.n}${(l.owners || []).length ? `<u>${l.owners.map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}</u>` : ''}</i>`).join('')}</span>`
+      + `<span class="hx-mn">${next ? `${next.cost}${resourceIcon(col.commodity, 18)}` : ''}</span>${col.metro ? `<span class="hx-metro" title="${esc(N('metropolis'))}" style="background:${esc(col.metro)}"></span>` : ''}</div>`;
+  }).join('')}</div>`;
 }
 function chartCols(c) {
   return c.columns.map((col) => {
@@ -77,7 +88,7 @@ function chartCols(c) {
       const metro = l.n >= 4 ? `<span class="hx-metro" title="${esc(N('metropolis'))}" style="${col.metro ? `background:${esc(col.metro)}` : ''}"></span>` : '';
       return `<div class="hx-lv"><span class="hx-n">${l.n}</span><span class="hx-cm">${Array.from({ length: l.cost }, () => resourceIcon(col.commodity, 12)).join('')}</span>`
         + `<span class="box${l.mine ? ' on' : ''}"></span><span class="hx-dice">${(l.dice || []).map((d) => `<span class="hx-die">${d}</span>`).join('')}</span>`
-        + `<span class="hx-lb">${esc(say(l.label))}</span><span class="hx-ow">${(l.owners || []).map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}${metro}</span></div>`;
+        + `<span class="hx-lb">${esc(say(l.label))}${l.text?.length > 1 ? `<small>${esc(say(l.text[0]))}</small>` : ''}</span><span class="hx-ow">${(l.owners || []).map((o) => `<span class="hx-dot" style="background:${esc(o)}"></span>`).join('')}${metro}</span></div>`;
     }).join('');
     return `<div class="hx-col"><div class="hx-roof" style="background:${esc(col.color)}">${ico(col.icon, 18)}</div><div class="hx-name">${esc(term(col.name))}</div>`
       + `<div class="hx-body" style="border-color:${esc(col.color)}">${lv}</div>${col.note ? `<div class="hx-note">${esc(term(col.note))}</div>` : ''}</div>`;
@@ -100,10 +111,10 @@ if (typeof document !== 'undefined') {
 
 export function renderPanel(pn) {
   injectCss();
-  let h = `<div class="hx-pn"><h4>${esc(say(pn.title || ''))}</h4>`;
+  let h = `<div class="hx-pn${pn.chart ? ' has-chart' : ''}"><h4>${esc(say(pn.title || ''))}</h4>`;
   if (pn.track) h += track(pn.track);
   for (const b of pn.bars || []) h += `<div class="hx-bar" title="${esc(say(b.label))}"><div><i style="width:${Math.min(100, 100 * b.value / (b.max || 1))}%"></i></div><small>${esc(say(b.label))} ${b.value}/${b.max}</small></div>`;
-  for (const r of pn.rows || []) h += `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(say(r.value))}</b></div>`;
+  if (pn.rows?.length) h += `<div class="hx-rows">${pn.rows.map((r) => `<div class="hx-row" title="${esc(say(r.hint || ''))}"><span>${esc(say(r.label))}</span><b>${esc(say(r.value))}</b></div>`).join('')}</div>`;
   if (pn.chart) { lastChart = pn.chart; h += chart(pn.chart); }
   if (pn.cards && pn.cards.length) {
     h += '<div class="hx-cards">' + pn.cards.map((c) => `<div class="hx-card${c.deck ? '' : ' plain'}" style="${c.deck ? `background:${DECK[c.deck] || '#efe3c1'}` : ''}" title="${esc(say(c.text || ''))}">${esc(say(c.name))}${c.count > 1 ? `<b>×${c.count}</b>` : ''}</div>`).join('') + '</div>';

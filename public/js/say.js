@@ -54,7 +54,7 @@ export const REFUSALS = ['Illegal {piece} spot', 'Discard exactly {n} cards you 
   'Give exactly {n} cards', 'You need {n} {fish}', 'You need {n} {goldCoin}', 'You need {n} of one resource', 'Only {n} times per turn', 'You do not hold that {progressCard}',
   'You are muted in chat for offensive messages. Hours left: {n}.', 'You are permanently muted in chat for offensive messages.'];
 // Buttons, questions and panels of the expansions that carry a value. Fixed texts are found by themselves (L.find).
-export const TEXTS = ['{n} left', '{n} left this turn', 'Needs {goods}', 'Improve {what} ({n} to {n2})', 'Improve {what} ({n} to {n2}) + {card}', 'Level {n}', 'Number token {n}', 'Too many {progressCard+s}: discard one (max {n}).',
+export const TEXTS = ['{n} left', 'Draws {a:progressCard} when the event die shows this color and the red die {n} or less.', '{n} left this turn', 'Needs {goods}', 'Improve {what} ({n} to {n2})', 'Improve {what} ({n} to {n2}) + {card}', 'Level {n}', 'Number token {n}', 'Too many {progressCard+s}: discard one (max {n}).',
   '{who} gets married: give {n} cards.', '{who} offers {cards}: give 1 {commodity} for it.', "{who}'s hand: take {n} cards.", "{who}'s {progressCard+s}: take one.", '{what} (inactive)', 'Your {knight} {n} vs their {city} {n2}', '{what}: cards for low dice',
   '{what}: give 1 resource to {who}', '{what}: take 1 resource', '{what}: steal 1 random card', '{what}: give 1 resource to a player with fewer {vp}', '{what}: pick one of your {road+s} to damage', 'Until {newYear}',
   'At most {n} tokens', '{oldBoot}: needs +1 {vp}', '{n} {goldCoin} for a resource', '{n} for a resource, {n2} times a turn', '{n} hex', 'Hex {n}',

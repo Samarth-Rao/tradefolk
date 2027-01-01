@@ -627,6 +627,11 @@ function promptFor(s, ctx, p) {
   return null;
 }
 
+/** What level n of a track brings, in a line or two. */
+const LEVEL3 = { science: 'When a roll other than 7 gives you nothing, take 1 resource of your choice.', trade: 'Trade any {commodity} 2:1 with the {bank}.', politics: 'Lets you promote {strongKnight+s} to {mightyKnight+s}.' };
+const levelText = (ctx, tr, n) => [...(n === 3 ? [ctx.t(LEVEL3[tr])] : n === 4 ? [ctx.t('The first to get here builds the {metropolis}: +2 {vp}.')] : n === 5 ? [ctx.t('Takes the {metropolis} from a player at level 4. Yours is then safe.')] : []),
+  ctx.t(`Draws {a:progressCard} when the event die shows this color and the red die ${Math.min(6, n + 1)} or less.`)];
+
 function ui(s, ctx, p) {
   const out = { actions: [], prompt: null };
   if (s.phase === 'knights.ask' && s.pending.need[p]) { out.prompt = promptFor(s, ctx, p); return out; }
@@ -637,11 +642,11 @@ function ui(s, ctx, p) {
   }
   if (build) {
     const spots = recruitSpots(s, p);
-    if (countLevel(s, p, 1) < 2 && spots.length) act.push({ label: ctx.t('Recruit {basicKnight}'), cost: COST.recruit, enabled: afford(hand, COST.recruit), hint: needText(ctx, hand, COST.recruit), group: 'knights', action: { type: 'knights.recruit' }, picks: [{ key: 'at', kind: 'vertex', label: 'Where?', options: spots }] });
+    if (countLevel(s, p, 1) < 2 && spots.length) act.push({ label: ctx.t('Recruit {basicKnight}'), text: ctx.t('Strength 1. Starts inactive.'), cost: COST.recruit, enabled: afford(hand, COST.recruit), hint: needText(ctx, hand, COST.recruit), group: 'knights', action: { type: 'knights.recruit' }, picks: [{ key: 'at', kind: 'vertex', label: 'Where?', options: spots }] });
     const idle = knightsOf(s, p).filter((v) => !s.vpieces[v].active);
-    if (idle.length) act.push({ label: ctx.t('Activate {knight}'), cost: COST.activate, enabled: afford(hand, COST.activate), hint: needText(ctx, hand, COST.activate), group: 'knights', action: { type: 'knights.activate' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {knight}?'), options: idle }] });
+    if (idle.length) act.push({ label: ctx.t('Activate {knight}'), text: ctx.t('Now it counts against the {barbarians}. It can act from your next turn.'), cost: COST.activate, enabled: afford(hand, COST.activate), hint: needText(ctx, hand, COST.activate), group: 'knights', action: { type: 'knights.activate' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {knight}?'), options: idle }] });
     const pr = promotable(s, p);
-    if (pr.length) act.push({ label: ctx.t('Promote {knight}'), cost: COST.promote, enabled: afford(hand, COST.promote), hint: needText(ctx, hand, COST.promote), group: 'knights', action: { type: 'knights.promote' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {knight}?'), options: pr }] });
+    if (pr.length) act.push({ label: ctx.t('Promote {knight}'), text: ctx.t('One level stronger, up to 3. Level 3 needs the {fortress}.'), cost: COST.promote, enabled: afford(hand, COST.promote), hint: needText(ctx, hand, COST.promote), group: 'knights', action: { type: 'knights.promote' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {knight}?'), options: pr }] });
     const cw = citiesOf(s, p).filter((v) => !s.buildings[v].wall);
     if (cw.length && wallsOf(s, p).length < WALL_MAX) act.push({ label: ctx.t('Build {wall}'), cost: COST.wall, enabled: afford(hand, COST.wall), hint: needText(ctx, hand, COST.wall), group: 'build', action: { type: 'knights.wall' }, picks: [{ key: 'at', kind: 'vertex', label: ctx.t('Which {city}?'), options: cw }] });
     if (citiesOf(s, p).length) for (const tr of TRACKS) {
@@ -650,16 +655,16 @@ function ui(s, ctx, p) {
         const cost = impCost(s, p, tr, crane), eff = metroEffect(s, p, tr), free = citiesOf(s, p).filter((v) => !s.buildings[v].metro);
         if (eff && !free.length) continue;   // this level needs a city for the metropolis and none is free
         const picks = eff ? [{ key: 'at', kind: 'vertex', label: ctx.t('Which {city} becomes the {metropolis}?'), options: free }] : undefined;
-        act.push({ label: ctx.t(`Improve {${tr}}`) + ` (${m.imp[p][tr]} to ${m.imp[p][tr] + 1})` + (crane ? ' + ' + cname(ctx, 'crane') : ''), cost, enabled: afford(hand, cost), group: 'improve', hint: !afford(hand, cost) ? needText(ctx, hand, cost) : m.imp[p][tr] + 1 === 3 ? ctx.N(TRACK_LEVEL3[tr]) : undefined, action: { type: 'knights.improve', track: tr, crane }, picks });
+        act.push({ label: ctx.t(`Improve {${tr}}`) + ` (${m.imp[p][tr]} to ${m.imp[p][tr] + 1})` + (crane ? ' + ' + cname(ctx, 'crane') : ''), text: levelText(ctx, tr, m.imp[p][tr] + 1), cost, enabled: afford(hand, cost), group: 'improve', hint: !afford(hand, cost) ? needText(ctx, hand, cost) : m.imp[p][tr] + 1 === 3 ? ctx.N(TRACK_LEVEL3[tr]) : undefined, action: { type: 'knights.improve', track: tr, crane }, picks });
       }
     }
   }
   if (mine) {
     const ms = legalMoveSets(s, p);
     const tos = (f) => [...new Set(ms[f].flatMap((v) => (f === 'move' ? moveTargets(s, p, v) : displaceTargets(s, p, v))))];
-    if (ms.move.length) act.push({ label: ctx.t('Move {knight}'), group: 'knights', action: { type: 'knights.move' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.move }, { key: 'to', kind: 'vertex', label: 'To', options: tos('move') }] });
-    if (ms.displace.length) act.push({ label: ctx.t('Displace {knight}'), group: 'knights', action: { type: 'knights.displace' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.displace }, { key: 'to', kind: 'vertex', label: 'Target', options: tos('displace') }] });
-    if (ms.chase.length) act.push({ label: ctx.t('Chase the {robber}'), group: 'knights', action: { type: 'knights.chase' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.chase }] });
+    if (ms.move.length) act.push({ label: ctx.t('Move {knight}'), text: ctx.t('To an empty corner along your {road+s}. It is inactive afterward.'), group: 'knights', action: { type: 'knights.move' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.move }, { key: 'to', kind: 'vertex', label: 'To', options: tos('move') }] });
+    if (ms.displace.length) act.push({ label: ctx.t('Displace {knight}'), text: ctx.t('Pushes out a weaker {knight} of another player. Yours is inactive afterward.'), group: 'knights', action: { type: 'knights.displace' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.displace }, { key: 'to', kind: 'vertex', label: 'Target', options: tos('displace') }] });
+    if (ms.chase.length) act.push({ label: ctx.t('Chase the {robber}'), text: ctx.t('Moves the {robber} and steals a card. Your {knight} is inactive afterward.'), group: 'knights', action: { type: 'knights.chase' }, picks: [{ key: 'from', kind: 'vertex', label: ctx.t('Which {knight}?'), options: ms.chase }] });
     for (const id of [...new Set(m.prog[p])]) {
       if (id === 'crane' || id === 'alchemist') continue;
       const picks = cardPicks(s, ctx, p, id);
@@ -910,7 +915,7 @@ export default {
         metro: h ? s.players[h.p].color : null,
         levels: [1, 2, 3, 4, 5].map((n) => ({
           n, cost: n, dice: Array.from({ length: Math.min(6, n + 1) }, (_, k) => k + 1),
-          label: n === 3 ? ctx.N(TRACK_LEVEL3[tr]) : `Level ${n}`,
+          label: n === 3 ? ctx.N(TRACK_LEVEL3[tr]) : `Level ${n}`, text: levelText(ctx, tr, n),
           owners: s.players.filter((_, i) => m.imp[i][tr] === n).map((pl) => pl.color),
           mine: p != null && m.imp[p][tr] >= n,
         })),

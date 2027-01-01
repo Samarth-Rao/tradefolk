@@ -35,7 +35,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
   requestAnimationFrame: (f) => setTimeout(f, 0),
   MutationObserver: class { constructor(cb) { this.o = { cb }; } observe(t) { this.o.target = t; observers.push(this.o); } disconnect() { this.o.target = null; } },
-  document: Object.assign(new El(), { createElement: () => new El(), createElementNS: (_, tag) => { const e = new El(); if (tag === 'svg') svg = e; return e; }, head: new El(), body: new El() }),
+  document: Object.assign(new El(), { getElementById: () => null, createElement: () => new El(), createElementNS: (_, tag) => { const e = new El(); if (tag === 'svg') svg = e; return e; }, head: new El(), body: new El() }),
 });
 const { mountGame } = await import('../public/js/game.js');
 
@@ -207,6 +207,17 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.ok(!applyAction(s, o, { type: 'respondTrade', accept: true, id: s.trades?.[0]?.id }).error); u.update();
   assert.equal(u.html('.g-float').match(/class="go"/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
   ok('a yes shows how to make the deal');
+}
+{ // an expansion's own section: the barbarians and the improvements are in view next to the log, without a tab
+  const s = game(), u = screen(s, 0); u.update(); assert.equal(u.root.querySelector('.g-exp').hidden, true);
+  const k = createGame({ modules: { knights: true } }, [0, 1, 2].map((i) => ({ name: 'P' + i, color: '#aa0000' }))), v = screen(k, 0); v.update();
+  assert.equal(v.root.querySelector('.g-exp').hidden, false);
+  assert.match(v.html('.g-exp'), /hx-track[\s\S]*At risk|hx-track[\s\S]*Safe/); assert.equal(v.html('.g-exp').match(/class="hx-mr"/g).length, 3);
+  // What they sell is there in everybody's turn, greyed when it can't be had.
+  while (k.phase === 'setup') { const p = whoMustAct(k)[0]; applyAction(k, p, fallbackAction(k, p)); }
+  for (const p of [0, 1, 2]) { const x = screen(k, p); x.update(); const t = x.html('.g-bar') + x.root.querySelector('.g-bar').children.map((c) => c.innerHTML).join('');
+    for (const name of ['Knight', 'City Wall', 'Improve']) assert.match(t, new RegExp(`disabled title="${name}[^>]*>`), `${name} for player ${p}`); }
+  ok('the expansions have their own section');
 }
 { // every roll stays listed, newest first, long after the log has dropped it
   const s = game(), u = screen(s, 0), rolled = [];

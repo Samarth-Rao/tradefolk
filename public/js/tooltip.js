@@ -52,7 +52,8 @@ function show(el, text) {
   tip.classList.add('on');
   const w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2));
-  let top = r.top - h - 8;
+  const own = el.querySelector?.('.tip')?.getBoundingClientRect(); // a button's own cost cards stay in sight under the label
+  let top = (own?.height ? Math.min(r.top, own.top) : r.top) - h - 8;
   if (top < 6) top = r.bottom + 8;
   tip.style.left = `${Math.round(left)}px`; tip.style.top = `${Math.round(top)}px`;
 }

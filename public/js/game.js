@@ -62,15 +62,16 @@ const NUDGE_MS = 20e3, NUDGE_SETUP_MS = 45e3, NUDGE_SHOWN_MS = 3e3, ROB_SHOWN_MS
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
+  const grip = k => `<div class="g-hdl g-hdl-${k}" data-h="${k}" role="separator" aria-orientation="horizontal" tabindex="0" title="${L('Drag to resize, double-click to reset')}" aria-label="${L('Drag to resize, double-click to reset')}"></div>`;
   rootEl.innerHTML = `<main class="g-center"><div class="g-boardwrap"><div class="g-board"></div><div class="g-tools"><button class="rb" data-a="gear" title="${L('Menu')}" aria-label="${L('Menu')}">${uiIcon('gear', 22)}</button><button class="rb" data-a="book" title="${L('Rules')}" aria-label="${L('Rules')}">${uiIcon('book', 22)}</button><button class="rb" data-a="info" title="${L('Points')}" aria-label="${L('Points')}">${uiIcon('info', 22)}</button></div><div class="g-prompt"></div><div class="g-robbed" role="status"></div><div class="g-away" role="alert" hidden></div><div class="g-float"></div><span class="sr g-say" role="status" aria-live="polite"></span><button class="rb g-undo" data-a="undo" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${L('Undo')}</span></button><div class="g-dice"></div><div class="g-stat"></div></div></main>
-  <aside class="g-right"><div class="g-tabs"></div><div class="g-tabbody panel"></div><section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div></aside>
+  <aside class="g-right"><div class="g-exp" role="region" aria-label="${L('Expansions')}" hidden></div>${grip('exp')}<div class="g-tabbody panel" role="region" aria-label="${L('Log')}"></div>${grip('chat')}<section class="g-chat"><button class="g-chath" data-a="chatfold" aria-label="${L('Chat')}">${uiIcon('chat', 16)}<span>${L('Chat')}</span><em class="cbadge" hidden></em></button><div class="g-chatbody"><div class="g-msgs"></div><form class="g-chatform"><input maxlength="300" placeholder="${L('Message')}" aria-label="${L('Chat message')}"><button aria-label="${L('Send')}">${uiIcon('chat', 14)}</button></form></div></section><div class="g-bank"></div><div class="g-rolls" hidden></div><div class="g-players"></div>${grip('players')}</aside>
   <footer class="g-bar"></footer><div class="g-over"></div>
   <button class="g-drawer dr" data-a="drawer" data-d="right" aria-label="${L('Players and log')}" aria-expanded="false">${uiIcon('cards', 18)}<span>${L('Players and log')}</span>${uiIcon('close', 18)}</button>`;
   const $ = s => rootEl.querySelector(s);
-  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), undo: $('.g-undo'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), tabs: $('.g-tabs'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
+  const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), undo: $('.g-undo'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), exp: $('.g-exp'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
-  let P = null, V = null, me = null, mode = null, tab = 'log', chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
+  let P = null, V = null, me = null, mode = null, chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
   const syncBody = () => { document.body.classList.toggle('in-game', !rootEl.hidden); sideSig = null; if (V && !rootEl.hidden) fitSide(); };
   const seen = new MutationObserver(() => { if (alive()) return syncBody(); seen.disconnect(); document.body.classList.toggle('in-game', !rootEl.hidden); }); // left the game: the header and scrolling come back
   seen.observe(rootEl, { attributes: true, attributeFilter: ['hidden'] }); syncBody();
@@ -233,7 +234,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   // It follows new lines while scrolled to the bottom; scroll events keep that flag, so no layout is read here.
   let logKeys = [], logDk = [], logSig = null, seenKeys = null, scrollLog = false, logPinned = true;
   const atBottom = () => el.body.scrollTop + el.body.clientHeight >= el.body.scrollHeight - 30;
-  el.body.addEventListener('scroll', () => { if (tab === 'log' && !scrollLog) logPinned = atBottom(); }, { passive: true });
+  el.body.addEventListener('scroll', () => { if (!scrollLog) logPinned = atBottom(); }, { passive: true });
   const pinLog = () => { if (scrollLog) return; scrollLog = true; requestAnimationFrame(() => { scrollLog = false; logPinned = true; el.body.scrollTop = el.body.scrollHeight; }); };
   const logKey = l => l.turn + '|' + l.p + '|' + l.text;
   function renderLog(force) {
@@ -325,13 +326,47 @@ export function mountGame(rootEl, { send: post, toast }) {
 
   // Fall back to compact sizes when the roomy cards would squeeze the log under its minimum, then to two columns of players.
   // Measured again only when the column's content or the window changes.
+  // The side column's sections: the bar under the players, under the expansions and above the chat is dragged (or moved with
+  // the arrow keys) to give a section more or less room; the log takes what is left. Kept in this browser, as shares of the column.
+  const PANES = { players: () => el.players, exp: () => el.exp, chat: () => el.msgs }, PANE_MIN = 56, LOG_MIN = 64;
+  let panes = {}; try { panes = JSON.parse(localStorage.getItem('hx_panes')) || {}; } catch { /* as they come */ }
+  function sizePanes() {
+    const H = el.right.clientHeight;
+    for (const k in PANES) {
+      const on = panes[k] > 0 && H > 0, st = PANES[k]().style;
+      PANES[k]().classList.toggle('sized', on);
+      st.height = on ? `${Math.max(PANE_MIN, Math.round(panes[k] * H))}px` : '';
+    }
+  }
+  function movePane(k, from, by) { // by: pixels down
+    const H = el.right.clientHeight, room = Math.max(0, from.log - LOG_MIN); if (!H) return;
+    const px = Math.max(PANE_MIN, Math.min(from.px + room, from.px + (k === 'chat' ? -by : by)));
+    panes[k] = px / H; sizePanes(); if (logPinned) el.body.scrollTop = el.body.scrollHeight;
+  }
+  const paneNow = k => ({ px: PANES[k]().getBoundingClientRect().height, log: el.body.getBoundingClientRect().height });
+  const keepPanes = () => { try { localStorage.setItem('hx_panes', JSON.stringify(panes)); } catch { /* not kept */ } fitSide(); };
+  el.right.addEventListener('pointerdown', e => {
+    const h = e.target.closest?.('.g-hdl'); if (!h || e.button > 0) return;
+    e.preventDefault(); const k = h.dataset.h;
+    if (k === 'chat' && !chatOpen) { chatOpen = true; render(); }
+    const from = paneNow(k), y0 = e.clientY, move = m => movePane(k, from, m.clientY - y0);
+    const end = () => { for (const t of ['pointerup', 'pointercancel']) document.removeEventListener(t, end); document.removeEventListener('pointermove', move); h.classList.remove('on'); keepPanes(); };
+    h.classList.add('on'); document.addEventListener('pointermove', move); for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, end);
+  });
+  el.right.addEventListener('dblclick', e => { const h = e.target.closest?.('.g-hdl'); if (h) { delete panes[h.dataset.h]; sizePanes(); keepPanes(); } });
+  el.right.addEventListener('keydown', e => {
+    const h = e.target.closest?.('.g-hdl'), by = { ArrowUp: -16, ArrowDown: 16 }[e.key]; if (!h || !by) return;
+    e.preventDefault(); movePane(h.dataset.h, paneNow(h.dataset.h), by); keepPanes();
+  });
+
   function fitSide() {
+    sizePanes();
     const r = el.right, body = el.body, was = r.classList.contains('compact');
     r.classList.remove('compact'); el.players.classList.toggle('two', V.players.length > 4);
     requestAnimationFrame(() => {
       if (body.offsetParent && (r.scrollHeight > r.clientHeight + 1 || (body.scrollHeight > body.clientHeight + 1 && body.clientHeight < 90))) r.classList.add('compact');
       if (body.offsetParent && r.scrollHeight > r.clientHeight + 1) el.players.classList.add('two');
-      if (r.classList.contains('compact') !== was && tab === 'log' && logPinned) body.scrollTop = body.scrollHeight;
+      if (r.classList.contains('compact') !== was && logPinned) body.scrollTop = body.scrollHeight;
     });
   }
   const onResize = () => { if (!alive()) return window.removeEventListener('resize', onResize); if (V) { fitSide(); fitHand(); } };
@@ -651,8 +686,8 @@ export function mountGame(rootEl, { send: post, toast }) {
     });
     const bn = canBuildNow();
     // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
-    const tile = (a, d, ic, label, { on = true, badge = null, act = false, pri = false, cost = null, why = '', short = '' } = {}) =>
-      `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc(on ? label : (why ? label + ': ' + why : label))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${L('{n} left', { n: badge })}">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
+    const tile = (a, d, ic, label, { on = true, badge = null, act = false, pri = false, cost = null, why = '', short = '', info = '' } = {}) =>
+      `<button class="tile ${act ? 'act' : ''} ${pri ? 'pri' : ''}" data-a="${a}" ${d ? `data-d="${d}"` : ''} ${on || act ? '' : 'disabled'} title="${esc((on ? label : (why ? label + ': ' + why : label)) + (info ? '\n' + info : ''))}" aria-label="${esc(label)}${cost ? ': ' + esc(costText(cost)) : ''}"><span class="ti">${ic}</span><span class="tl">${esc(short || label)}</span>${badge != null ? `<b class="cnt" title="${L('{n} left', { n: badge })}">${badge}</b>` : ''}${cost && Object.keys(cost).length ? `<div class="tip">${costCards(cost)}</div>` : ''}</button>`;
     const why = (k, ck, spots = true) => !bn ? L('not now') : !canAfford(hd, ck) ? L('missing resources') : spots && legalFor(k).length === 0 ? L('no legal spot') : '';
     // Piece icons are the board pieces, in this player's colour.
     const PIECE_ICONS = new Set(['road', 'ship', 'settlement', 'city', 'knight', 'wall']);
@@ -687,21 +722,31 @@ export function mountGame(rootEl, { send: post, toast }) {
       const m = TILE[ty] || [ty];
       (tg[m[0]] ||= { k: m[0], list: [] }).list.push(d);
     }
+    // What an expansion sells keeps its tile all the time, greyed while it can't be had, like the roads and houses.
+    const STAND = { knights: [['knight', { wool: 1, stone: 1 }], ['wall', { brick: 2 }], ['improve']], rivers: [['bridge', { brick: 2, wood: 1 }], ['gold']],
+      explorers: [['eship', { wood: 1, wool: 1 }], ['settler', costOf('settlement')], ['crew', { stone: 1, wool: 1 }], ['harbor', { grain: 2, stone: 2 }], ['gold']],
+      wagons: [['acard'], ['upgrade'], ['gold']], raids: [['acard', dc], ['gold']] };
+    const stand = Object.keys(STAND).filter(k => m[k]).flatMap(k => STAND[k]), shown = {};
+    for (const [k, cost] of stand) shown[k] ||= tg[k] || { k, list: [], cost };
+    Object.assign(shown, tg);
+    const INFO = { knight: m.knights ? L('Active {knight+s} defend against the {barbarians}, and can move, push others out or chase the {robber}.') : '', wall: L('Hold 2 more cards before a 7 makes you discard. One per {city}.'), improve: L('Each level draws {progressCard+s} more often. Level 3 adds an ability, level 4 the {metropolis}: +2 {vp}.') }; // one line on what it does, under the name
+    const mini = d => [].concat(d.text || []).map(say).join(' ');
     const dok = d => d.enabled !== false && (!d.cost || canAfford(hd, d.cost));
-    const modList = Object.values(tg).map(g => {
+    const modList = Object.values(shown).map(g => {
       const m = meta[g.k] || [g.k, say(g.list[0].group || g.list[0].label), () => gicon('card', { size: 34 })];
       const okL = g.list.filter(dok), bad = g.list.find(d => !dok(d));
       const why = okL.length ? '' : (bad && bad.hint ? say(bad.hint) : L('not now'));
       const ic = m[2]();
+      if (!g.list.length) return tile('desc', '', ic, m[1], { on: false, cost: g.cost, info: INFO[g.k], why: V.phase !== 'window' && !myTurn() ? L('not your turn') : g.cost && !canAfford(hd, g.cost) ? L('missing resources') : L('not now') });
       if (g.list.length === 1) {
         const d = g.list[0];
-        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), cost: d.cost, why });
+        return tile('desc', regDesc(d), ic, m[1], { on: dok(d), cost: d.cost, info: INFO[g.k] || mini(d), why });
       }
       const open = popK === g.k;
-      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
-      return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open, why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
+      const items = g.list.map(d => `<button class="po ${dok(d) ? '' : 'off'}" data-a="desc" data-d="${regDesc(d)}" ${dok(d) ? '' : 'disabled'} title="${esc(say(d.hint || ''))}"><span>${esc(say(d.label))}${d.text ? `<small>${esc(mini(d))}</small>` : ''}</span>${d.cost ? `<span class="pcost">${costCards(d.cost)}</span>` : ''}</button>`).join('');
+      return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open, info: INFO[g.k], why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
     });
-    const nT = Object.keys(tg).length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
+    const nT = modList.length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
     const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.label) + (d.hint ? ': ' + say(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(say(d.label))}</span></button>`; });
     // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
     const dealt = putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
@@ -779,11 +824,9 @@ export function mountGame(rootEl, { send: post, toast }) {
   // ---------- side tabs ----------
   let chatShown = null;
   function renderSide(force) {
-    const tabs = ['log', ...((V.panels || []).length ? ['mods'] : [])];
-    if (!tabs.includes(tab)) tab = 'log';
-    let changed = put(el.tabs, tabs.length > 1 ? tabs.map(k => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-d="${k}">${{ log: L('Log'), mods: L('Expansions') }[k]}</button>`).join('') : '');
-    const disp = tabs.length > 1 ? '' : 'none';
-    if (el.tabs.style.display !== disp) el.tabs.style.display = disp;
+    const exp = (V.panels || []).map(renderPanel).join('');
+    let changed = put(el.exp, exp);
+    if (el.exp.hidden !== !exp) { el.exp.hidden = !exp; el.right.classList.toggle('has-exp', !!exp); changed = true; }
     const chat = P.room.chat || [], opened = chatOpen && chatShown === false;
     if (chatOpen !== chatShown) { chatShown = chatOpen; el.chatbox.classList.toggle('shut', !chatOpen); changed = true; }
     // Unread: the messages after the last one seen. (Counting them won't do: the chat drops old ones past 100.)
@@ -794,10 +837,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     const un = chat.length - 1 - at;
     el.cbadge.hidden = un <= 0; if (el.cbadge.textContent !== String(un)) el.cbadge.textContent = un;
     if (put(el.msgs, chat.map(c => `<div class="ll"><b class="pn" style="--pc:${esc(pcol(c.seat))}">${esc(c.name)}</b> ${esc(c.text)}</div>`).join('')) || opened) el.msgs.scrollTop = el.msgs.scrollHeight;
-    if (tab === 'log') {
-      if (el.body.__h != null) { el.body.__h = null; logKeys = []; el.body.innerHTML = ''; }
-      renderLog(force);
-    } else { logKeys = []; put(el.body, (V.panels || []).map(renderPanel).join('')); }
+    renderLog(force);
     toastNew();
     return changed;
   }
@@ -911,7 +951,6 @@ export function mountGame(rootEl, { send: post, toast }) {
       case 'overhide': overOff = !overOff; return render();
       case 'rolls': rollsOpen = !rollsOpen; return renderRolls();
       case 'chatfold': chatOpen = !chatOpen; return render();
-      case 'tab': tab = d; return render(true);
       case 'rematch': return send({ type: 'lobby.reset' });
       case 'roll': return send({ type: 'roll' });
       case 'end': cancelAll(); return send({ type: 'endTurn' });
