@@ -14,7 +14,7 @@ import { renderPanel } from './panels.js';
 import { openRules, openIntro, togglePoints, openMenu, openText } from './modals.js';
 import { openChatRules, beforeChat } from './chat-rules.js';
 import { overHtml, confetti, partLines } from './winscreen.js';
-import { dieFace, eventFace } from './glyph.js';
+import { dieFace, eventFace, TRACK_COLOR } from './glyph.js';
 import { tradeWindow } from '/shared/trade-clock.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -782,7 +782,16 @@ export function mountGame(rootEl, { send: post, toast }) {
       return `<span class="tw">${tile('pop', g.k, ic, m[1], { on: okL.length > 0, act: open || picks(g), info: INFO[g.k], why })}${open ? `<div class="pop">${items}</div>` : ''}</span>`;
     });
     const nT = modList.length + 4 + (V.devEnabled ? 1 : 0) + kinds.length;
-    const progList = cardDescs.map(d => { const ok = dok(d); return `<button class="stk pcard ${ok ? 'can ac' : ''}" style="width:56px" data-a="desc" data-d="${regDesc(d)}" ${ok ? '' : 'disabled'} title="${esc(say(d.label) + (d.hint ? ': ' + say(d.hint) : ''))}">${card(null, { w: 56, h: 80, back: 'action' })}<span class="pl">${esc(say(d.label))}</span></button>`; });
+    // The expansions' cards: every one I hold, in the colour of its deck. One that can't be played now is dimmed and says why when clicked.
+    const DECKS = { science: 'science', trade: 'tradeTrack', politics: 'politics' };
+    const held = (V.panels || []).flatMap(x => x.cards || []);
+    const progCard = (c, d) => {
+      const name = say(d ? d.label : c.name), text = say((c ? c.text : d.hint) || ''), ok = !!d && dok(d) && !pk;
+      const why = ok ? '' : d && pk ? L('Finish what you are doing first.') : myTurn() ? L('Nothing to use it on right now.') : L('You can play this on your own turn.');
+      const face = c?.deck ? `<span class="rc deck" style="width:56px;height:80px;background:${TRACK_COLOR[c.deck]}"><i>${uiIcon(DECKS[c.deck], 32)}</i>${c.count > 1 ? `<b class="rc-n">${c.count}</b>` : ''}</span>` : card(null, { w: 56, h: 80, back: 'action', count: c?.count > 1 ? c.count : undefined });
+      return `<button class="stk pcard ac ${ok ? 'can' : 'no'}" style="width:56px" data-a="${ok ? 'desc' : 'cantplay'}" ${ok ? `data-d="${regDesc(d)}"` : `aria-disabled="true" data-why="${esc(`${name}: ${text} ${why}`)}"`} title="${esc(`${name}: ${text}${why ? `\n${why}` : ''}`)}" aria-label="${esc(name)}">${face}<span class="pl">${esc(name)}</span></button>`;
+    };
+    const progList = [...held.map(c => progCard(c, cardDescs.find(d => d.label === c.name))), ...cardDescs.filter(d => !held.some(c => c.name === d.label)).map(d => progCard(null, d))];
     // Hand and tiles are diffed one element at a time: a turn usually changes a card count or a tile's state.
     const dealt = putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
     const trade = tile('trade', '', uiIcon('trade', 34), L('Trade'), { on: V.phase !== 'over', act: tradeOpen });
@@ -869,7 +878,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   // ---------- side tabs ----------
   let chatShown = null;
   function renderSide(force) {
-    const exp = (V.panels || []).map(renderPanel).join('');
+    const exp = (V.panels || []).filter(x => !x.cards || me == null).map(renderPanel).join('');
     let changed = put(el.exp, exp);
     if (el.exp.hidden !== !exp) { el.exp.hidden = !exp; el.right.classList.toggle('has-exp', !!exp); changed = true; }
     const chat = P.room.chat || [], opened = chatOpen && chatShown === false;

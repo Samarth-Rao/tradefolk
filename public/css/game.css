@@ -631,3 +631,7 @@ body.in-game{overflow:hidden}
 .offer-out .who.st-ctr{border-color:#a8741a;background:#f7e7bd}.offer-out .who.st-ctr:hover{box-shadow:0 0 0 2px #a8741a}.offer-out .who.st-ctr .go{background:#a8691a}
 .offer-out .lock.off,.offer-in .off{visibility:hidden}
 .vpb[data-a]{cursor:pointer}
+/* progress cards in my hand: the colour and sign of their deck */
+.rc.deck{display:block;border-radius:8px;box-sizing:border-box}.rc.deck i{position:absolute;left:0;right:0;top:9px;display:flex;justify-content:center}.rc.deck .rc-n{font-size:13px}
+.pcard .pl{font-weight:700}
+.pcard.ac.no .rc.deck{filter:brightness(.72) saturate(.75);opacity:.85}
