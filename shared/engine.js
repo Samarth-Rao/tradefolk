@@ -853,6 +853,8 @@ function dispatch(s, p, a) {
       const o = a.with;
       const deal = tr.responses[o] === 'counter' && tr.counters && tr.counters[o] ? tr.counters[o] : tr.responses[o] === 'accept' ? tr : null;
       if (!deal) return err('They have not accepted');
+      // a.give / a.get: the cards the player saw when they clicked. A yes may have become a counteroffer since.
+      if (a.give && a.get && !(sameCards(s, a.give, deal.give) && sameCards(s, a.get, deal.get))) return err('Their answer has just changed. Look again.');
       if (!hasCards(pl.hand, deal.give)) return err('You do not have those');
       if (!s.players[o] || !hasCards(s.players[o].hand, deal.get)) {
         tr.responses[o] = 'decline'; if (tr.counters) delete tr.counters[o];

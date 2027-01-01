@@ -207,6 +207,10 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.equal(u.html('.g-float').match(/class="go" hidden>/g)?.length, s.players.length - 1);
   assert.ok(!applyAction(s, o, { type: 'respondTrade', accept: true, id: s.trades?.[0]?.id }).error); u.update();
   assert.equal(u.html('.g-float').match(/class="go">/g)?.length, 1); assert.match(u.html('.g-float'), /to make the deal/);
+  const cards = { type: 'confirmTrade', with: o, id: s.trades[0].id, give: { wood: 1 }, get: { stone: 1 } }; // the yes I see becomes a counteroffer as I click
+  assert.ok(!applyAction(s, o, { type: 'counterTrade', id: s.trades[0].id, give: { stone: 1 }, get: { wood: 2 } }).error);
+  assert.match(applyAction(s, me, cards).error, /changed/, 'a click on a yes never takes a counteroffer'); assert.equal(s.trades.length, 1);
+  assert.ok(!applyAction(s, me, { ...cards, give: { wood: 2 } }).error, 'the counteroffer itself can be taken'); assert.equal(s.players[me].hand.wood, 0);
   ok('a yes shows how to make the deal');
 }
 { // an expansion's own section: the barbarians and the improvements are in view next to the log, without a tab

@@ -935,7 +935,7 @@ export function mountGame(rootEl, { send: post, toast }) {
         const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
         const lab = { yes: L('Yes'), no: L('No'), ctr: L('Counter-offer'), wait: '\u2026' }[st];
         const can = st === 'yes' || st === 'ctr';
-        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b>${c ? `<span class="ctr" aria-label="${L('Counter-offer')}">${small(c.give)} \u2192 ${small(c.get)}</span>` : `<span class="st">${lab}</span>`}<span class="go"${can ? '' : ' hidden'}>${L('Trade')}</span></button>`;
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" data-deal="${can ? esc(JSON.stringify(c ? { give: c.give, get: c.get } : { give: tr.give, get: tr.get })) : ''}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b>${c ? `<span class="ctr" aria-label="${L('Counter-offer')}">${small(c.give)} \u2192 ${small(c.get)}</span>` : `<span class="st">${lab}</span>`}<span class="go"${can ? '' : ' hidden'}>${L('Trade')}</span></button>`;
       }).join('');
       const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
       f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
@@ -972,19 +972,19 @@ export function mountGame(rootEl, { send: post, toast }) {
     const h = f.join('');
     if (el.float.__k !== h) { const was = tradeSpots(); el.float.__k = h; put(el.float, h.replace(/\u0000clock(\d+)\u0000/g, (_, id) => delays[id] || '0s')); noteMoved(was); }
   }
-  // A trade button that has just moved, or that came up where another one was, takes no click for a moment: the click was meant for what was there before.
+  // A trade button that has just moved, that stands for other cards now (a yes became a counteroffer), or that came up where another one was, takes no click for a moment: the click was meant for what was there before.
   const MOVED_MS = 600, moved = new Map();
   const spotKey = b => `${b.dataset.a}|${b.dataset.id}|${b.dataset.d}`;
   function tradeSpots() {
     const m = new Map();
-    for (const b of el.float.querySelectorAll('.offer-out [data-a],.offer-in [data-a]')) { const r = b.getBoundingClientRect(); m.set(spotKey(b), { l: r.left, t: r.top, r: r.right, b: r.bottom, live: !b.disabled }); }
+    for (const b of el.float.querySelectorAll('.offer-out [data-a],.offer-in [data-a]')) { const r = b.getBoundingClientRect(); m.set(spotKey(b), { l: r.left, t: r.top, r: r.right, b: r.bottom, live: !b.disabled, deal: b.dataset.deal }); }
     return m;
   }
   function noteMoved(was) {
     const now = Date.now();
     for (const [k, t] of moved) if (now - t > MOVED_MS) moved.delete(k);
     for (const [k, p] of tradeSpots()) for (const [o, q] of was) {
-      if (o !== k && q.live && p.l < q.r - 1 && q.l < p.r - 1 && p.t < q.b - 1 && q.t < p.b - 1) { moved.set(k, now); break; }
+      if ((o !== k || q.deal !== p.deal) && q.live && p.l < q.r - 1 && q.l < p.r - 1 && p.t < q.b - 1 && q.t < p.b - 1) { moved.set(k, now); break; }
     }
   }
 
@@ -1074,7 +1074,7 @@ export function mountGame(rootEl, { send: post, toast }) {
       }
       case 'accept': return send({ type: 'respondTrade', accept: true, id: tid });
       case 'decline': return send({ type: 'respondTrade', accept: false, id: tid });
-      case 'confirm': return send({ type: 'confirmTrade', with: +d, id: tid });
+      case 'confirm': return send({ type: 'confirmTrade', with: +d, id: tid, ...JSON.parse(b.dataset.deal || '{}') }); // with the cards I see: nothing else may change hands
       case 'tcancel': return send({ type: 'cancelTrade', id: tid });
     }
   });
