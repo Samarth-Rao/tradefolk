@@ -905,6 +905,46 @@ function settleCands(v, p) {
   return out;
 }
 
+// The jobs of all my ships together (view.exPlan): each job is worth its points by the turns it takes, a job is done by one
+// ship, and the best pair of ship and job is fixed first. Map ship id -> { s: worth a turn, to: [corners to sail to] }.
+function shipPlan(v, p, mine, { cands, lairs, harbors, haulHexes, fogVerts }) {
+  const m = st(v), B = v.board, sc = scOf(v), speed = basePts(m, p), docks = sc.fish || sc.spice ? (m.council ? m.council.docks : []) : [], pairs = [], dist = new Map();
+  const from = (key, verts) => { let d = dist.get(key); if (!d) { const e = []; for (const u of verts) for (const f of B.vertices[u].edges) if (sail(B, f)) e.push(f); dist.set(key, d = bfs(B, e, 99).dist); } return d; };
+  const between = (key, verts, to) => { const d = from(key, verts); let b = Infinity; for (const u of to) for (const f of B.vertices[u].edges) if (d.has(f)) b = Math.min(b, d.get(f)); return b; };
+  const corners = (h) => B.hexes[h].corners;
+  const step = (k, by = 1) => { // what the next step on a mission's track is worth
+    const t = m.track[k], n = t[p], top = Math.max(0, ...t.filter((_, i) => i !== p));
+    return markerVp(k, n + by) - markerVp(k, n) + 0.5 * (markerVp(k, n + by + 1) - markerVp(k, n + by)) + (m.cards[k] === p ? (n === top ? 0.5 : n - top < 2 ? 0.25 : 0) : n + by > top ? 1 : 0.15) + 0.1 + 0.5 * by;
+  };
+  const site = (u) => 1.2 + 0.05 * B.vertices[u].hexes.reduce((t, x) => t + (TERRAIN_RES[B.hexes[x].terrain] && B.hexes[x].number ? 6 - Math.abs(7 - B.hexes[x].number) : 0), 0);
+  const rivals = m.ships.filter((x) => x.p !== p);
+  const villages = sc.spice ? Object.keys(m.villages).map(Number).filter((x) => !m.villages[x].crews.includes(p) && m.villages[x].sacks > 0) : [];
+  const openLairs = sc.lairs ? lairs : [], crewJobs = villages.length + openLairs.length, store = m.store[p];
+  const lairVal = (x, k) => { const have = m.lairs[x].crews.length + k; return have >= 3 ? step('lairs', 2) * 0.6 + step('lairs', 1) * 0.4 + 0.3 : 0.45 * have / 3 * (step('lairs', 1) + 0.3); };
+  const add = (sh, job, key, verts, val, extra = 0) => { const d = from(key, verts).get(sh.e); if (d == null || !(val > 0)) return; pairs.push({ sh, job, to: verts, s: val / (0.5 + Math.ceil(d / speed - 1e-9) + extra) }); };
+  for (const sh of mine) {
+    const hold = holdOf(sh), crew = sh.cargo.filter((c) => c === 'crew').length;
+    if (sh.cargo.includes('settler')) { for (const u of cands) add(sh, 'v' + u, 'v' + u, [u], site(u)); }
+    if (sh.cargo.includes('fish')) add(sh, null, 'docks', docks, step('fish') + 0.2);
+    if (sh.cargo.includes('spice')) add(sh, null, 'docks', docks, step('spice', sh.cargo.filter((c) => c === 'spice').length) + 0.2);
+    if (crew) {
+      for (const x of villages) add(sh, 'h' + x, 'h' + x, corners(x), step('spice') + 0.3, between('docks', docks, corners(x)) / speed);
+      for (const x of openLairs) add(sh, null, 'h' + x, corners(x), lairVal(x, crew));
+      if (!crewJobs && harbors.length) add(sh, null, 'port', harbors, 0.1);
+    }
+    if (sc.fish && hold === 0) for (const x of haulHexes) {
+      const d = from('h' + x, corners(x)), me = d.get(sh.e) ?? 99, first = rivals.some((r) => holdOf(r) === 0 && (d.get(r.e) ?? 99) <= Math.max(speed, me - speed));
+      add(sh, 'h' + x, 'h' + x, corners(x), (step('fish') + 0.1) * (first && me > speed ? 0.4 : 1), between('docks', docks, corners(x)) / speed);
+    }
+    if (harbors.length && hold === 0 && store.settler > 0 && cands.length) { let b = null, bs = 0; for (const u of cands) { const t = between('port', harbors, [u]) / speed, q = site(u) / (1 + t); if (q > bs) { bs = q; b = [u, t]; } } if (b) add(sh, 'settler', 'port', harbors, site(b[0]), b[1]); }
+    if (harbors.length && hold <= 1 && !sh.cargo.includes('settler') && store.crew > 0 && crewJobs) { let bv = 0, bt = 1; const k = Math.min(store.crew, 2 - hold); for (const x of villages) { const t = (between('port', harbors, corners(x)) + between('docks', docks, corners(x))) / speed, q = step('spice') + 0.3; if (q / (1 + t) > bv / (1 + bt)) { bv = q; bt = t; } } for (const x of openLairs) { const t = between('port', harbors, corners(x)) / speed, q = lairVal(x, k); if (q / (1 + t) > bv / (1 + bt)) { bv = q; bt = t; } } add(sh, 'crew', 'port', harbors, bv, bt); }
+    if (hold === 0 || !sh.cargo.includes('settler') || !cands.length) for (const u of fogVerts) { const hs = B.vertices[u].hexes.filter((q) => B.hexes[q].terrain === 'fog'); add(sh, 'f' + hs[0], 'v' + u, [u], 0.2 * hs.length + (cands.length ? 0 : 0.3)); }
+  }
+  pairs.sort((a, b) => b.s - a.s); const out = new Map(), taken = new Set();
+  for (const q of pairs) if (!out.has(q.sh.id) && !(q.job && taken.has(q.job))) { out.set(q.sh.id, q); if (q.job) taken.add(q.job); }
+  return out;
+}
+
 function botMove(v, p, h) {
   const m = st(v), B = v.board, sc = scOf(v), mv = m.move;
   const key = p + ':' + v.turn;
@@ -942,10 +982,13 @@ function botMove(v, p, h) {
   // 2. movement toward a goal
   const verts = (hexes) => hexes.flatMap((x) => B.hexes[x].corners);
   const fogVerts = B.vertices.filter((x) => x.hexes.some((q) => B.hexes[q].terrain === 'fog') && x.edges.some((e) => sail(B, e))).map((x) => x.id);
+  const plan = v.exPlan ? shipPlan(v, p, mine, { cands, lairs, harbors, haulHexes, fogVerts }) : null;
+  if (plan) mine.sort((x, y) => (y.id === mv.cur ? 1 : 0) - (x.id === mv.cur ? 1 : 0) || (plan.get(y.id)?.s || 0) - (plan.get(x.id)?.s || 0));
   for (const sh of mine) {
     const pts = ptsOf(v, p, sh);
     if (pts <= 0) continue;
     const hold = holdOf(sh), goals = [];
+    if (plan && plan.has(sh.id)) goals.push(plan.get(sh.id).to);
     if (sh.cargo.includes('settler') && cands.length) goals.push(cands);
     if (sh.cargo.some((c) => c === 'fish' || c === 'spice') && m.council) goals.push(m.council.docks);
     if (sh.cargo.includes('crew') && crewTargets.length) goals.push(verts(crewTargets));
