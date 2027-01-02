@@ -151,7 +151,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
 
   // ---- drawing ----
   // Sand band: drawn above water tiles and below land tiles, so every land/water edge gets a beach.
-  const SAND = 1.24;
+  const SAND = 1.24, SAND_SEA = 1.07; // narrow where ships lie along the shore: they are on the water, not on a beach
   // One soft-edged shape: blur + threshold rounds the hex corners, grain from noise, darker wet line at the water.
   const SAND_FX = `<defs><filter id="sand-fx" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceAlpha" stdDeviation="0.07" result="bl"/>
@@ -170,9 +170,10 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     const sea = [], land = [];
     for (const h of board.hexes) if (drawn(h)) (h.terrain === 'sea' ? sea : land).push(h);
     const coast = land.filter((h) => h.terrain !== 'fog');
-    const sandPts = (h) => h.corners.map((c) => { const v = board.vertices[c]; return `${f(h.x + (v.x - h.x) * SAND)},${f(h.y + (v.y - h.y) * SAND)}`; }).join(' ');
+    const k = islandMode ? SAND : SAND_SEA;
+    const sandPts = (h) => h.corners.map((c) => { const v = board.vertices[c]; return `${f(h.x + (v.x - h.x) * k)},${f(h.y + (v.y - h.y) * k)}`; }).join(' ');
     const sand = coast.length ? SAND_FX + '<g filter="url(#sand-fx)" pointer-events="none">' +
-      coast.map((h) => `<polygon points="${sandPts(h)}" fill="#e6d29a" stroke="#e6d29a" stroke-width="0.16" stroke-linejoin="round"/>`).join('') + '</g>' : '';
+      coast.map((h) => `<polygon points="${sandPts(h)}" fill="#e6d29a" stroke="#e6d29a" stroke-width="${islandMode ? 0.16 : 0.1}" stroke-linejoin="round"/>`).join('') + '</g>' : '';
     let out = '';
     for (const h of [...sea, null, ...land]) {
       if (h === null) { out += sand; continue; }
