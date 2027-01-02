@@ -16,7 +16,7 @@
 
 import { RES, COSTS } from '../constants.js';
 import { TRADE_ANSWER_MS } from '../trade-clock.js';
-import { recall, makeRoom } from './gamekey.js';
+import { recall, makeRoom, num } from './gamekey.js';
 
 const FACTS = 35, KINDS = 6;
 const GAMES = 300; // games and seats remembered; the one unused for longest goes first
@@ -185,9 +185,31 @@ export function learnAsk(L) {
   L.asks = [];
   for (const K of asks) {
     if (!K.seats || K.seats.some(({ q, person }) => !K.said[q] && !person)) continue;
-    for (const { q } of K.seats) if (K.said[q] && !K.late[q] && K.facts[q]) learnAnswer(L, q, K.facts[q], K.said[q] === 'accept');
+    for (const { q } of K.seats) if (K.said[q] && !K.late[q] && K.facts[q]) {
+      learnAnswer(L, q, K.facts[q], K.said[q] === 'accept');
+      (L.told = L.told || []).push([q, K.said[q] === 'accept', K.facts[q]]); if (L.told.length > TOLD) L.told.shift();
+    }
   }
 }
+
+// ---------------------------------------------------------------- for a bot in another process (index.js samNotes)
+// What was learned is some 20,000 numbers a player; the answers it was learned from are few. So these go over, and are learned again.
+const TOLD = 100; // the newest answers; a long game with many offers has more, and loses the first
+/** [[player, yes, [fact, value, ...]]] */
+export const answerNotes = (key) => states.get(key)?.told?.map(([q, yes, f]) => [q, yes ? 1 : 0, [...f].flatMap((x, i) => (x ? [i, Number(x.toPrecision(5))] : []))]);
+export function readAnswers(n, seats) {
+  if (!Array.isArray(n) || n.length > TOLD) throw new Error('bad notes');
+  const L = { seats: [], asks: [], memo: null, told: [] };
+  for (const [q, yes, l] of n) {
+    const f = new Float64Array(FACTS);
+    if (!Array.isArray(l) || l.length > 2 * FACTS) throw new Error('bad notes');
+    for (let i = 0; i < l.length; i += 2) { if (!Number.isInteger(l[i])) throw new Error('bad notes'); f[num(l[i], FACTS - 1)] = num(l[i + 1], 100, -100); }
+    if (!Number.isInteger(q)) throw new Error('bad notes');
+    learnAnswer(L, num(q, seats - 1), f, yes === 1); L.told.push([q, yes === 1, f]);
+  }
+  return L;
+}
+export function keepAnswers(key, L) { states.delete(key); makeRoom(states, GAMES); states.set(key, L); }
 
 // ---------------------------------------------------------------- the fit
 // Written by catanai/research/r9g/takes_js.mjs from catanai/native/takes_clean.inc: do not edit by hand.

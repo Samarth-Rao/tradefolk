@@ -6,3 +6,4 @@ import { useSam } from './bot-classic.js';
 
 useSam(samStart);
 export * from './bot-classic.js';
+export { samNotes, samRecall } from './sambot/index.js'; // its memory of a game, for a bot in another process

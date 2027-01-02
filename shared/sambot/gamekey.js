@@ -20,6 +20,18 @@ export function recall(map, key) {
 /** Make room for one more entry. */
 export function makeRoom(map, max) { while (map.size >= max) map.delete(map.keys().next().value); }
 
+// What a bot remembers of a game can be handed to a bot in another process (index.js samNotes, samRecall). Such notes may come
+// from anywhere, so every number is checked; the first wrong one throws, and the notes are not used.
+export function num(x, max, min = 0) { if (typeof x !== 'number' || !(x >= min && x <= max)) throw new Error('bad notes'); return x; }
+/** { seat: read(x) } for the seats in o; undefined stays undefined. */
+export function bySeat(o, seats, read) {
+  if (o === undefined) return undefined;
+  if (!o || typeof o !== 'object') throw new Error('bad notes');
+  return Object.fromEntries(Object.entries(o).slice(0, 9).map(([q, x]) => [num(Number(q), seats - 1), read(x, Number(q))]));
+}
+/** The named numbers of o, 0 to max each. */
+export function nums(o, keys, max, min) { if (!o || typeof o !== 'object') throw new Error('bad notes'); return Object.fromEntries(keys.map((k) => [k, num(o[k], max, min)])); }
+
 const coarse = new Map(); // names|colours|geometry|harbours -> [{ id, sigs }]
 let nextId = 1;
 

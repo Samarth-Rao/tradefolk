@@ -16,11 +16,11 @@ import { timeLimit } from '../timers.js';
 import * as R from '../rules.js';
 import { LEVELS, SUGGESTED, MODEL, MODEL_MODULES } from './weights.js';
 import { MODEL_BEFORE } from './weights-before.js';
-import { trackHands, idleTurns, expectedHand, trackedMem, simMem, swapTracker, comHands, TRACK_COM, TRACK_MODS, TRACK_FIX } from './tracker.js';
+import { trackHands, idleTurns, expectedHand, trackedMem, simMem, swapTracker, comHands, handNotes, readHands, keepHands, TRACK_COM, TRACK_MODS, TRACK_FIX } from './tracker.js';
 import { tradeGain, tradeReasons, ensureHas } from './trade.js';
 import { loadFor, K, searchFast, scoreMoves, settleFast, noteCheck, workBudget, fastStats } from './fast.js';
 import { rollout } from './forecast.js';
-import { takesFor, takesReset, takesAll, takeFacts, takeChance, noteOffer, noteAnswers, closeAsks, learnAsk } from './takes.js';
+import { takesFor, takesReset, takesAll, takeFacts, takeChance, noteOffer, noteAnswers, closeAsks, learnAsk, answerNotes, readAnswers, keepAnswers } from './takes.js';
 import { nextOptions, moduleGame, forecastPick, setupByFinal, openingDetail, robberPick } from './next.js';
 import { ROOT_RVIN } from './next.js';
 import { riversInner } from './modsim.js';
@@ -28,9 +28,9 @@ import { ROOT_DISCOM } from './next.js';
 import { ROOT_MODLATE } from './next.js';
 import { ROOT_WGOLD, ROOT_WGOLD_KEEP, ROOT_RGOLD } from './next.js';
 import { winLine, winTrades, WORK as WIN_WORK } from './winturn.js';
-import { opponentSkill, skillOffsets, answerStyle } from './opponents.js';
+import { opponentSkill, skillOffsets, answerStyle, openingNotes, readOpenings, keepOpenings } from './opponents.js';
 import { hasMods, roadsBlocked, modMain, seafaring, awardsOn } from './mods.js';
-import { diceOdds } from './dice.js';
+import { diceOdds, deckNotes, readDeck, keepDeck } from './dice.js';
 import { modPrompt, handlesPrompt } from './modplay.js';
 import { modPrepare, modBuilt, modMoves, modOwnFirst, modStrip, ownModules } from './modsim.js';
 import { mxOptions, mxPrepare, mxMoves, mxStrip, mxOwnFirst, mxRoll, mxRefine, mxDefend } from './modown.js';
@@ -43,7 +43,7 @@ import {
 } from './sim.js';
 import { winNowGain, winNowChance, takesRoad, nearsArmy } from './winnow.js';
 import { playoutJob } from './playout.js';
-import { gameKey, resetGameKeys, recall, makeRoom } from './gamekey.js';
+import { gameKey, resetGameKeys, recall, makeRoom, num, nums, bySeat } from './gamekey.js';
 
 export { LEVELS as SAM_LEVELS, SUGGESTED as SAM_SUGGESTED };
 export const SAM_MODEL_VERSION = MODEL.version;
@@ -1511,6 +1511,35 @@ function discardCards(bot, w, n) {
  * board many times in one process call this between games.
  */
 export function samReset() { turnActs.clear(); offerMemory.clear(); offerHist.clear(); accMemory.clear(); takesReset(); resetGameKeys(); }
+
+// ---------------------------------------------------------------- notes for a bot in another process
+// Two processes can take turns at a seat (server/bots.js: the server and a helper). At the end of its turn a bot writes down what it
+// remembers of the game and nobody can see in a view: the cards it has counted, the openings, how its offers were answered. A few KB,
+// plain JSON, no names. The other bot reads it with the view it was written at (then), and catches up from the log as after any pause.
+// What is kept for one turn only (offers made in it) is left out.
+/** What seat p remembers of the view's game, or null. */
+export function samNotes(view, p, gameId) {
+  const v = { ...view, gameId }, hands = handNotes(v, p); if (!hands) return null;
+  const k = `${gameKey(v)}:${p}`, h = offerHist.get(k), acc = accMemory.get(k), keys = (s) => [...s].slice(-20).map((x) => JSON.parse(x));
+  return JSON.parse(JSON.stringify({ hands, deck: deckNotes(v, p), openings: openingNotes(v), answers: answerNotes(k), offers: h && { turn: h.turn, now: keys(h.now), before: keys(h.before) }, acc: acc && Object.fromEntries(Object.entries(acc).filter(([q]) => q !== 'seen')) }));
+}
+/** Takes the notes over as seat p's memory. then: { turn, log, bank, buildings, roads, hand, players } of the view they were written at. False, and nothing changes, when anything is wrong with them. */
+export function samRecall(then, p, n, gameId) {
+  try {
+    const v = { gameId }, k = `${gameKey(v)}:${p}`, seats = then.players.length;
+    const cards = (c) => { const e = Object.entries(c); if (e.length > 8 || e.some(([r, x]) => !(RES.includes(r) || isCom(r)) || num(x, 20) < 0)) throw new Error('bad notes'); return Object.fromEntries(e); };
+    const keys = (l) => { if (!Array.isArray(l) || l.length > 20) throw new Error('bad notes'); return new Set(l.map(([give, get]) => offerKey({ give: cards(give), get: cards(get) }))); };
+    const hands = readHands(then, p, n.hands), deck = n.deck && readDeck(then, n.deck), openings = n.openings && readOpenings(then, n.openings), answers = n.answers && readAnswers(n.answers, seats);
+    const hist = n.offers && { turn: num(n.offers.turn, then.turn), now: keys(n.offers.now), before: keys(n.offers.before) }, acc = bySeat(n.acc, seats, (x) => nums(x, ['pred', 'took'], 1e4));
+    keepHands(v, p, hands);
+    if (deck) keepDeck(v, p, deck);
+    if (openings) keepOpenings(v, openings);
+    if (answers) keepAnswers(k, answers);
+    if (hist) { offerHist.delete(k); makeRoom(offerHist, 500); offerHist.set(k, hist); }
+    if (acc) { accMemory.delete(k); makeRoom(accMemory, 500); accMemory.set(k, { ...acc, seen: new Set() }); }
+    return true;
+  } catch { return false; }
+}
 
 /** Opening spots for seat p, best first: [[score, vertex]] by the general model. For research tools. */
 export function samOpeningScores(view, p, opts = {}) {

@@ -3,9 +3,12 @@
 // played: on the live server a close choice once took over 25 s, and the table could not tell what the bot was waiting for.
 // (Close choices one after the other instead of in turns: measured, the longest waits were no shorter.)
 import { parentPort, workerData } from 'node:worker_threads';
-import { botStart } from '../shared/bot.js';
+import { botStart, samNotes, samRecall } from '../shared/bot.js';
 import { think, THINK_MS } from '../shared/think.js';
 
+// A helper can be given a bot of its own for the Max seats (scripts/bot-helper.js): own = { bot: a module with botStart,
+// opts: more options }. Not in ranked games (those come with ratings): there Max's rating must stay true.
+const own = workerData?.own, ownStart = own?.bot ? (await import(own.bot)).botStart : botStart;
 const LIMIT_MS = workerData?.limitMs || THINK_MS, BEAT_MS = 1000;
 const open = new Set();
 // The boards of the last games, by their text: read once, and what SamBot works out about a board stays with the object.
@@ -18,13 +21,14 @@ function boardOf(text) {
 }
 setInterval(() => { if (open.size) parentPort.postMessage({ beat: true }); }, BEAT_MS); // busy, not stuck
 
-parentPort.on('message', ({ id, text, board, p, level, opts, cancel }) => {
+parentPort.on('message', ({ id, text, board, p, level, opts, cancel, keep, notes }) => {
   if (cancel) return void open.delete(cancel); // its game has moved on
   open.add(id);
+  if (notes) samRecall(notes.then, p, notes.mem, opts?.gameId); // what the bot that played here until now remembers (bots.js)
   try {
     const { limitMs = LIMIT_MS, ...o } = opts || {}; // the server gives less when much of the turn is gone
     const view = JSON.parse(text); view.board = boardOf(board);
-    const job = botStart(view, p, level, o);
-    think(job, () => open.has(id), (act) => { open.delete(id); parentPort.postMessage({ id, act: act ?? null, cut: !job.done }); }, () => {}, Math.min(limitMs, LIMIT_MS));
+    const job = own && level === 'sam10max' && !o.ratings ? ownStart(view, p, level, { ...o, ...own.opts }) : botStart(view, p, level, o);
+    think(job, () => open.has(id), (act) => { open.delete(id); const mem = keep && act?.type === 'endTurn' ? samNotes(view, p, opts?.gameId) : null; parentPort.postMessage({ id, act: act ?? null, cut: !job.done, ...(mem && { mem }) }); }, () => {}, Math.min(limitMs, LIMIT_MS));
   } catch (e) { open.delete(id); parentPort.postMessage({ id, error: String(e?.stack || e) }); }
 });

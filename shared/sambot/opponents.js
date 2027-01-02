@@ -10,7 +10,7 @@
 
 import { TERRAIN_RES, pips } from '../constants.js';
 import { logSignals } from './tracker.js';
-import { gameKey, recall, makeRoom } from './gamekey.js';
+import { gameKey, recall, makeRoom, nums, bySeat } from './gamekey.js';
 
 /** Opening quality per seat from the board right after setup: { q: { pips, kinds, rel } }. */
 export function placementScores(view) {
@@ -44,6 +44,11 @@ const placements = new Map();
 function keyOf(view) {
   return gameKey(view);
 }
+
+/** The openings as they were right after setup, for a bot in another process (index.js samNotes); and read from there. */
+export const openingNotes = (view) => placements.get(keyOf(view));
+export const readOpenings = (then, n) => bySeat(n, then.players.length, (x) => nums(x, ['pips', 'kinds', 'rel'], 200));
+export function keepOpenings(view, x) { const k = keyOf(view); placements.delete(k); makeRoom(placements, 400); placements.set(k, x); }
 
 // Fitted by catanai/web/skillfit.mjs on 900 games of bots with known ratings
 // (ranked scale, hard = 1500): the opening alone explains about half the

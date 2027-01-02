@@ -16,6 +16,7 @@ import { createAdmin } from './server/admin.js';
 import { createGuard, spareRooms } from './server/guard.js';
 import { noteGame, idleRoom } from './server/tally.js';
 import { createBots } from './server/bots.js';
+import { createHelper } from './server/helper.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
 import { roomText } from './server/board-text.js';
@@ -31,7 +32,8 @@ const { decisionKey, timeLimit, AFK_MS, missedTurn } = await import(path.join(en
 const { tradeTick, holdCancel, holdConfirm } = await import(path.join(engineDir, 'trade-clock.js'));
 const botFile = ['bot-classic.js', 'bot.js'].map((f) => path.join(engineDir, f)).find((f) => fs.existsSync(f)); // without SamBot, which has a thread of its own (server/bots.js)
 const { botAction, botStart = (...a) => ({ act: botAction(...a), done: true }), BOT_LEVELS, DEFAULT_BOT, isSam = () => false } = await import(botFile);
-const bots = createBots({ botStart, think, isSam });
+const helper = createHelper(); // SamBot may think on the owner's computer instead, when a helper there is connected
+const bots = createBots({ botStart, think, isSam, helper });
 
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data'); // tests point this at a scratch folder
 const PORT = Number(process.env.PORT) || 3000;
@@ -145,7 +147,7 @@ const MOVES = path.join(DATA_DIR, 'ranked', 'moves.jsonl');
 const LOG_KEY = process.env.GAME_LOG_KEY_SHA256 ?? (/^https:\/\/(www\.)?tradefolk\.io\/?$/.test(process.env.PUBLIC_URL || '') ? 'a3c6e1383f60884ae03efe1b2b2a3e2bfb0314b57a74405bfb6c01ddee979f9d' : '');
 const gameLog = createGameLog({ file: MOVES }); // in ranked/ with the other records: the database and the backup keep it
 // A room's moves go through here: they are recorded, and a game that ends goes on the table's tally.
-const playIn = (room, apply, auto) => { const f = gameLog.wrap(room, apply, auto); return (...x) => { const r = f(...x); try { noteGame(room); } catch (e) { console.error('tally', e); } return r; }; };
+const playIn = (room, apply, auto) => { const f = gameLog.wrap(room, apply, auto); return (...x) => { const r = f(...x); if (room.game?.phase === 'over') bots.forget(room.gameId); try { noteGame(room); } catch (e) { console.error('tally', e); } return r; }; };
 // Trade offers: silent players are declined after a few seconds; an offer nobody wants is withdrawn
 // after a short grace period (shared/trade-clock.js).
 const tradeClocks = new Map();
@@ -345,8 +347,10 @@ function askBot(room, p, then, gone) {
   const spent = botThought.get(room) || {}; if (spent.turn !== turn) { spent.turn = turn; spent.ms = 0; } botThought.set(room, spent);
   const limitMs = thinkLimit(spent.ms, t0 - clockStart(room), timeLimit(g, g.config?.timer ?? 'normal'));
   const done = (f) => (...x) => { if (spent.turn === turn) spent.ms += Date.now() - t0; return f(...x); };
-  bots.ask((raw) => viewFor(g, p, { raw }), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId, limitMs }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), done(then), done(gone));
+  bots.ask((raw) => viewFor(g, p, { raw }), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId, limitMs }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), done(then), done(gone), (a) => badMove(g, p, a));
 }
+// What is wrong with a move the helper sent, tried on a copy. Waiting is only for the answers to an offer of its own.
+const badMove = (g, p, a) => (a.type === 'wait' ? !g.trades?.some((t) => t.from === p) : applyAction(structuredClone(g), p, structuredClone(a)).error);
 // Makes a bot's move; what came of it, or nothing when it only waits.
 function botPlays(room, bs, p, a) {
   try {
@@ -421,8 +425,8 @@ function freshRoom(room) {
   endGame(room); room.seats = []; room.chat = [];
   clocks.delete(room.id); tradeClocks.delete(room.id); hostShown.delete(room.id); roomJson.delete(room); scheduleSave();
 }
-const endGame = (room) => { gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); reading.delete(room.id); };
-function forgetRoom(id) { const r = rooms.get(id); if (r) gameLog.finish(r); rooms.delete(id); reading.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
+const endGame = (room) => { bots.forget(room.gameId); gameLog.finish(room); room.game = null; delete room.rankedGame; delete room.rankedResult; botState.delete(room.id); reading.delete(room.id); };
+function forgetRoom(id) { const r = rooms.get(id); if (r) { gameLog.finish(r); bots.forget(r.gameId); } rooms.delete(id); reading.delete(id); clocks.delete(id); tradeClocks.delete(id); botState.delete(id); hostShown.delete(id); scheduleSave(); }
 
 // ---- actions
 // Seat numbers come from the client: only a real index, never a property name such as "__proto__".
@@ -544,10 +548,10 @@ const send = (res, code, obj) => {
   }
   res.writeHead(code, head); res.end(b);
 };
-function body(req) {
+function body(req, max = 65536) {
   return new Promise((ok, no) => {
     let n = 0; const ch = [];
-    req.on('data', d => { n += d.length; if (n > 65536) { no(new Error('too large')); req.destroy(); } else ch.push(d); });
+    req.on('data', d => { n += d.length; if (n > max) { no(new Error('too large')); req.destroy(); } else ch.push(d); });
     req.on('end', () => { try { const b = ch.length ? JSON.parse(Buffer.concat(ch)) : {}; ok(b && typeof b === 'object' ? b : {}); } catch { no(new Error('bad json')); } });
     req.on('error', no);
   });
@@ -777,6 +781,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
         return fs.existsSync(MOVES) ? fs.createReadStream(MOVES).on('error', () => res.destroy()).pipe(res) : res.end();
       }
+      if (parts[1] === 'bot-helper' && parts.length === 3 && await helper.http(req, res, parts[2], ip, { send, body, tooMany })) return;
       if (parts[1] !== 'rooms') return send(res, 404, { error: 'not found' }); // also for a wrong key
       if (req.method === 'POST' && parts.length === 2) {
         const b = await body(req);

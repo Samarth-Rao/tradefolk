@@ -16,7 +16,7 @@ const pack = (x) => zlib.gzipSync(JSON.stringify(x)).toString('base64');
 export const unpack = (t) => JSON.parse(zlib.gunzipSync(Buffer.from(t, 'base64')).toString());
 // An action as the engine needs it: nothing a client might add in free text.
 const WORD = /^[\w:.,|/-]{0,40}$/;
-const clean = (v, d = 0) => (typeof v === 'string' ? (WORD.test(v) ? v : undefined) : v === null || typeof v !== 'object' ? v : d > 4 ? undefined
+export const clean = (v, d = 0) => (typeof v === 'string' ? (WORD.test(v) ? v : undefined) : v === null || typeof v !== 'object' ? v : d > 4 ? undefined
   : Array.isArray(v) ? v.slice(0, 40).map((x) => clean(x, d + 1)) : Object.fromEntries(Object.entries(v).slice(0, 40).filter(([k]) => WORD.test(k)).map(([k, x]) => [k, clean(x, d + 1)])));
 
 /** Whether key opens the records: compared with its SHA-256, in hex. Without a fingerprint nothing does. */

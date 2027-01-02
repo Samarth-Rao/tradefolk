@@ -11,7 +11,7 @@
 // rolls (null = plain dice). Memory per game and seat, fed by every call.
 
 import { N } from '../constants.js';
-import { gameKey, recall, makeRoom } from './gamekey.js';
+import { gameKey, recall, makeRoom, num } from './gamekey.js';
 
 const DECK = [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]; // cards per sum: same as two dice
 const DRAWS_PER_DECK = 31;
@@ -73,6 +73,11 @@ export function diceOdds(view, me) {
   mem.prev = cur;
   return odds(mem);
 }
+
+/** The draws seen from the Event Cards' deck, for a bot in another process (index.js samNotes); and read from there. */
+export function deckNotes(view, me) { const m = games.get(keyOf(view, me)); return m && { drawn: m.drawn, n: m.n, known: m.known }; }
+export function readDeck(then, n) { return { drawn: DECK.map((_, i) => num(n.drawn?.[i], 36)), n: num(n.n, 200), known: n.known === true, prev: then.log.map(entryKey) }; }
+export function keepDeck(view, me, mem) { const k = keyOf(view, me); games.delete(k); makeRoom(games, 400); games.set(k, mem); }
 
 function odds(mem) {
   if (!mem.known || mem.n >= DRAWS_PER_DECK) return plain();

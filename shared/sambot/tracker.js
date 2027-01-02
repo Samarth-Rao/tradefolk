@@ -11,7 +11,7 @@
 // from production, then counting resumes.
 
 import { RES, TERRAIN_RES, pips, COMMODITIES } from '../constants.js';
-import { gameKey, recall, makeRoom } from './gamekey.js';
+import { gameKey, recall, makeRoom, num, nums, bySeat } from './gamekey.js';
 import { N, t } from '../names.js';
 import * as R from '../rules.js';
 
@@ -874,6 +874,34 @@ export function simMem(hands, devs, from = null) {
 }
 /** Use another set of games; returns the one used until now. */
 export function swapTracker(m) { const was = games; games = m; return was; }
+
+// ---------------------------------------------------------------- for a bot in another process (index.js samNotes)
+const SIGNALS = ['bankTrades', 'bankWaste', 'discarded', 'trades'], COMS = ['paper', 'cloth', 'coin'];
+/** What seat `me` has counted that the view does not show. Lines of the log and my own hand are left out: whoever has the view has those. */
+export function handNotes(view, me) {
+  const mem = games.get(keyOf(view, me)); if (!mem || !mem.prev) return null;
+  const tidy = (o) => o && Object.fromEntries(Object.entries(o).map(([k, x]) => [k, typeof x === 'number' ? Math.max(0, x) : tidy(x)]));
+  const hands = tidy(mem.hands); delete hands[me];
+  return { hands, devs: mem.devs, signals: mem.signals, played: mem.played, coms: tidy(mem.coms), kinds: tidy(mem.kinds), owner: mem.turnOwner };
+}
+/** The notes, checked, as the memory of a bot that saw `then` last (samRecall). */
+export function readHands(then, me, n) {
+  const N = then.players.length, seat = (f) => (o) => bySeat(o, N, f);
+  const mem = {
+    hands: seat((h, q) => { const c = nums(h, RES, 100); if (total(c) > then.players[q].handCount + 1) throw new Error('bad notes'); return c; })(n.hands),
+    devs: seat((d) => ({ held: num(d?.held, 50), idle: num(d?.idle, MAX_IDLE), playedTurn: num(d?.playedTurn, then.turn, -1) }))(n.devs),
+    signals: seat((x) => ({ ...nums(x, SIGNALS, 1e4), tradeNet: num(x.tradeNet, 1e4, -1e4), robbedBy: bySeat(x.robbedBy || {}, N, (k) => num(k, 1e3)) }))(n.signals),
+    played: n.played && Object.fromEntries(Object.entries(n.played).filter(([k]) => [...CARD_OF.values()].includes(k)).map(([k, x]) => [k, num(x, 50)])),
+    coms: seat((x) => num(x, 100))(n.coms), kinds: seat((x) => nums(x, COMS, 100))(n.kinds),
+    turnOwner: n.owner && { turn: num(n.owner.turn, then.turn), p: num(n.owner.p, N - 1) },
+    mySteals: [], discards: [], flow: {}, prev: then.log.map(entryKey), prevBank: then.bank ? { ...then.bank } : null, snap: snapState(then),
+  };
+  if (!mem.hands) throw new Error('bad notes');
+  mem.hands[me] = Object.fromEntries(RES.map((r) => [r, then.hand?.[r] || 0]));
+  for (const k of Object.keys(mem)) if (mem[k] === undefined) delete mem[k];
+  return mem;
+}
+export function keepHands(view, me, mem) { const k = keyOf(view, me); games.delete(k); makeRoom(games, 400); games.set(k, mem); }
 
 export function trackerStats() {
   return { games: games.size };
