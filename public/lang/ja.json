@@ -2124,5 +2124,19 @@
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "この内容は、トップページとゲームメニューの「チャットのルール」でいつでも読めます。",
  "You are muted in chat for offensive messages. Hours left: {n}.": "攻撃的なメッセージのため、チャットが禁止されています。残り時間: {n}時間。",
  "You are permanently muted in chat for offensive messages.": "攻撃的なメッセージのため、チャットが永久に禁止されています。",
- "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "チャットメッセージに極端に攻撃的な言葉がないか、自動で確認します。差別用語や脅しなど特にひどいものを送ると、すぐにチャットが禁止されます。最初は1日で、回を重ねるごとに長くなり、最長30日です。メッセージの写し、その前のチャット最大三行、プレイヤーの名前とプロフィールまたはアカウントを、最長90日間保存し、サイトの運営者が確認して、禁止を取り消したり永久にしたりできるようにします。チャットを禁止されたプレイヤーは、禁止が終わるまで一覧に残ります。禁止が間違いだと思う場合は、ご連絡ください。チャットのルールに同意すると、そのことをアカウントに、アカウントなしで遊ぶ場合は端末に記録します。"
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "チャットメッセージに極端に攻撃的な言葉がないか、自動で確認します。差別用語や脅しなど特にひどいものを送ると、すぐにチャットが禁止されます。最初は1日で、回を重ねるごとに長くなり、最長30日です。メッセージの写し、その前のチャット最大三行、プレイヤーの名前とプロフィールまたはアカウントを、最長90日間保存し、サイトの運営者が確認して、禁止を取り消したり永久にしたりできるようにします。チャットを禁止されたプレイヤーは、禁止が終わるまで一覧に残ります。禁止が間違いだと思う場合は、ご連絡ください。チャットのルールに同意すると、そのことをアカウントに、アカウントなしで遊ぶ場合は端末に記録します。",
+ "Watch replay": "リプレイを見る",
+ "Replay": "リプレイ",
+ "To the start": "最初へ",
+ "Previous turn": "前の手番",
+ "Previous move": "前の行動",
+ "Play the moves": "再生",
+ "Pause": "一時停止",
+ "Next move": "次の行動",
+ "Next turn": "次の手番",
+ "Final board": "最終盤面",
+ "Back to the table": "テーブルに戻る",
+ "Turn {a} of {b}": "手番 {a} / {b}",
+ "The rules have changed since this game, so it can only be shown up to here.": "このゲームの後にルールが変わったため、ここまでしか表示できません。",
+ "The room also keeps the moves of its last 10 finished games, with the players' names, so that whoever has a seat there can watch them again, every card included. They are deleted together with the room.": "ルームには、終了した直近10ゲームの行動もプレイヤーの名前とともに保存され、そのルームに席がある人は、すべてのカードを含めてもう一度見ることができます。ルームと一緒に削除されます。"
 }

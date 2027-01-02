@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createGame, applyAction, viewFor, whoMustAct, fallbackAction } from '../shared/engine.js';
 import { botAction } from '../shared/bot-classic.js';
 import { createGameLog, logKeyOk, replay, unpack } from '../server/game-log.js';
+import { createReplay } from '../shared/replay.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamelog-')), file = path.join(dir, 'ranked', 'moves.jsonl'), log = createGameLog({ file });
 const lines = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
@@ -28,6 +29,13 @@ for (const [name, config] of Object.entries(configs)) {
   const line = lines()[n++]; assert.ok(line, name + ' is recorded');
   let seen = 0; const end = replay(line, applyAction, () => { seen++; });
   assert.ok(seen > 40, name); assert.deepEqual(bare(end), bare(s), name + ' ends in the same position');
+  { // step by step, as the replay in the lobby shows it: forward, back and by turns
+    const r = createReplay(unpack(line.start), unpack(line.moves), applyAction), at = (i) => JSON.stringify(r.at(i)), mid = Math.floor(r.last / 2);
+    assert.ok(!r.broken); assert.deepEqual(bare(r.at(r.last)), bare(s), name); assert.deepEqual(JSON.parse(at(0)), unpack(line.start));
+    const a = at(mid), b = at(mid + 1); at(r.last); assert.equal(at(mid), a); at(3); assert.equal(at(mid + 1), b); assert.equal(at(mid), a);
+    let i = 0, k = 0; while (i < r.last) { const j = r.turnAt(i, 1); assert.ok(j > i); i = j; k++; } assert.ok(k > 5); while (i > 0) { const j = r.turnAt(i, -1); assert.ok(j < i); i = j; }
+    const cut = unpack(line.moves); cut[50] = [cut[50][0], 0, { type: 'nonsense' }, 0]; const c = createReplay(unpack(line.start), cut, applyAction); assert.ok(c.broken); c.at(c.last); c.at(0);
+  }
   const all = JSON.stringify({ ...line, start: 0, moves: 0 }) + JSON.stringify(unpack(line.start)) + JSON.stringify(unpack(line.moves));
   assert.equal(all.match(/Zelda|Quux|Yorick|QQXX|plugh|xyzzy/)?.[0], undefined, 'nothing says who played'); // unpacked: packed text can hold any letters by chance
   assert.deepEqual(line.seats, [{ name: 'P0' }, { name: 'P1' }, { name: 'Bot Brom', bot: 'sam10max' }]);

@@ -14,7 +14,7 @@ import { createAuth } from './server/auth.js';
 import { createChatWatch } from './server/chat-watch.js';
 import { createAdmin } from './server/admin.js';
 import { createGuard, spareRooms } from './server/guard.js';
-import { noteGame, idleRoom } from './server/tally.js';
+import { noteGame, idleRoom, tallyInfo, replayOf } from './server/tally.js';
 import { createBots } from './server/bots.js';
 import { createHelper } from './server/helper.js';
 import { openStore, FILE } from './server/store.js';
@@ -244,7 +244,7 @@ setInterval(() => {
 function roomInfo(room) {
   const conn = new Set();
   for (const c of streams.get(room.id) || []) conn.add(c.seat);
-  return { id: room.id, release: version(), hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room), kept: !!room.kept, ...(!room.game && room.tally ? { tally: room.tally } : {}) };
+  return { id: room.id, release: version(), hostSeat: hostOf(room), seats: room.seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, isBot: s.isBot, level: s.level, connected: conn.has(i), ...(s.botFor ? { botFor: true } : {}), ...(room.game && !s.isBot && !conn.has(i) && hasLeft(room, i) ? { left: true } : {}) })), config: room.config, started: !!room.game, locked: !!room.pass, bankCounts: !!room.bankCounts, chat: room.chat, ranked: ranked.roomInfo(room), kept: !!room.kept, ...(!room.game && room.tally ? { tally: tallyInfo(room) } : {}) };
 }
 // What goes before and after a seat's view in a stream message. The chat (up to 35 KB) is left out for pages that have it already.
 function frame(room) {
@@ -842,6 +842,11 @@ const server = http.createServer(async (req, res) => {
         const s = seatOf(room, url.searchParams.get('token'));
         if (s < 0 && room.pass) return send(res, 200, lockedPeek(room));
         return send(res, 200, payload(room, s >= 0 ? s : null));
+      }
+      if (op === 'replay' && req.method === 'GET') { // a finished game of this table, every card included: for its players
+        if (seatOf(room, url.searchParams.get('token')) < 0) return send(res, 403, { error: 'invalid token' });
+        const g = replayOf(room, Number(url.searchParams.get('n') ?? NaN));
+        return g ? send(res, 200, g) : send(res, 404, { error: 'not found' });
       }
       if (op === 'stream' && req.method === 'GET') {
         if (room.pass && seatOf(room, url.searchParams.get('token')) < 0) return send(res, 403, { error: 'this table needs a password', locked: true });

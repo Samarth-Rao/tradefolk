@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { createGame, applyAction, whoMustAct, fallbackAction } from '../shared/engine.js';
 import { botAction } from '../shared/bot-classic.js';
 import { PLAYER_COLORS } from '../shared/constants.js';
-import { noteGame, idleRoom, TALLY_MAX } from '../server/tally.js';
+import { noteGame, idleRoom, tallyInfo, replayOf, TALLY_MAX, REPLAY_MAX } from '../server/tally.js';
+import { createGameLog } from '../server/game-log.js';
+import { createReplay } from '../shared/replay.js';
 import { spareRooms } from '../server/guard.js';
 
 const seats = PLAYER_COLORS.slice(0, 3).map((c, i) => ({ name: ['Ana', 'Ben', 'Bot Dov'][i], color: c.hex, isBot: i === 2, token: 't' + i }));
@@ -22,6 +24,17 @@ for (const p of g.p) assert.equal(p.parts.reduce((a, x) => a + x[2], 0), p.vp, '
 assert.equal(g.p[2].bot, 1); assert.ok(!('bot' in g.p[0]));
 for (let i = 0; i < TALLY_MAX + 5; i++) { delete room.game.tallied; noteGame(room); } assert.equal(room.tally.length, TALLY_MAX);
 console.log('  ok a game goes on the tally once, with where the points came from');
+{ // a recorded game can be watched again, by the table's players
+  const log = createGameLog({ file: path.join(os.tmpdir(), `tally-moves-${process.pid}.jsonl`) }), r = { id: 'WTCH', seats: seats.map((s) => ({ ...s })), config: {}, chat: [] };
+  r.game = createGame({ vpTarget: 6 }, seats); log.start(r); const go = log.wrap(r, applyAction), s = r.game;
+  for (let i = 0; i < 9000 && s.phase !== 'over'; i++) { const p = whoMustAct(s)[0]; let a = null; try { a = botAction(view(s, p), p, 'hard'); } catch { /* the default move */ } if (!a || a.type === 'wait' || go(s, p, a).error) go(s, p, fallbackAction(s, p)); }
+  assert.equal(s.phase, 'over'); noteGame(r); assert.ok(r.tally[0].r); assert.equal(r.played, undefined);
+  const x = replayOf(r, 0); assert.deepEqual(x.start.players.map((p) => p.name), ['Ana', 'Ben', 'Bot Dov']); assert.equal(createReplay(x.start, x.moves, applyAction).broken, false);
+  for (const k of [1, -1, NaN, '0', 'length']) assert.equal(replayOf(r, k), null);
+  assert.ok(!JSON.stringify(tallyInfo(r)).includes(r.tally[0].r.start)); assert.equal(tallyInfo(r)[0].replay, 1);
+  for (let i = 0; i < REPLAY_MAX + 3; i++) { delete s.tallied; r.played = { ...r.tally.at(-1).r }; noteGame(r); } assert.equal(r.tally.filter((t) => t.r).length, REPLAY_MAX); assert.ok(r.tally.at(-1).r && !r.tally[0].r);
+  room.tally[0] = { ...room.tally[0], r: r.tally.at(-1).r };
+}
 
 const H = 36e5, D = 24 * H;
 assert.equal(idleRoom({ seats: [1] }, 2 * D), 'forget'); assert.equal(idleRoom({ seats: [1], tally: [1] }, 2 * D), null); assert.equal(idleRoom({ seats: [1], game: {} }, 8 * D), 'forget');
@@ -44,6 +57,10 @@ try {
   assert.equal((await get('?token=t0')).you, null, 'an old seat is gone');
   const j = await post('/api/rooms/KEPT/join', { name: 'Cleo' }); assert.equal(j.seat, 0);
   const act = (action) => post('/api/rooms/KEPT/action', { token: j.token, action });
+  const watch = (q) => fetch(`${B}/api/rooms/KEPT/replay?${q}`);
+  assert.equal(st.room.tally[0].replay, 1); assert.ok(!('r' in st.room.tally[0]), 'the moves are only sent when asked for');
+  assert.equal((await watch('n=0')).status, 403, 'for those with a seat'); assert.equal((await watch(`n=1&token=${j.token}`)).status, 404); assert.equal((await watch(`token=${j.token}`)).status, 404);
+  const w = await (await watch(`n=0&token=${j.token}`)).json(); assert.equal(w.start.players[0].name, 'Ana'); assert.ok(w.moves.length > 40);
   assert.ok(!(await act({ type: 'lobby.addBot' })).error, 'the first to come is the host'); assert.ok(!(await act({ type: 'lobby.keep', on: false })).error);
   assert.equal((await get()).room.kept, false); assert.ok(!(await act({ type: 'lobby.keep', on: true })).error);
   const k2 = await post('/api/rooms/KEPT/join', { name: 'Dan' }); assert.ok((await post('/api/rooms/KEPT/action', { token: k2.token, action: { type: 'lobby.keep', on: false } })).error, 'host only');

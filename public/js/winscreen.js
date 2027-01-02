@@ -60,7 +60,7 @@ export function tallyHtml(games, open = new Set()) {
   const top = [...wins].sort((a, b) => b[1] - a[1] || played.get(a[0]) - played.get(b[0]));
   const row = (g, p, i) => `<div class="ty-r${i === g.w ? ' first' : ''}"><b>${esc(p.n)}</b><span class="ty-v">${p.vp}</span><span class="ov-ps">${p.parts.map(([k, n, vp]) => partHtml({ k, n, vp })).join('')}</span></div>`;
   return `<ul class="ty-w">${top.map(([n, k]) => `<li><b>${esc(n)}</b> <span>${esc(L('{a} of {b} won', { a: k, b: played.get(n) }))}</span></li>`).join('')}</ul>
-    ${games.map((g, k) => ({ g, k })).reverse().map(({ g, k }) => `<details data-k="${k}"${open.has(k) ? ' open' : ''}><summary>${esc(L('Game {n}: {who} won with {b} points', { n: k + 1, who: g.p[g.w].n, b: g.p[g.w].vp }))}</summary>${g.p.map((p, i) => ({ p, i })).sort((a, b) => (b.i === g.w) - (a.i === g.w) || b.p.vp - a.p.vp).map(({ p, i }) => row(g, p, i)).join('')}</details>`).join('')}`;
+    ${games.map((g, k) => ({ g, k })).reverse().map(({ g, k }) => `<div class="ty-g"><details data-k="${k}"${open.has(k) ? ' open' : ''}><summary>${esc(L('Game {n}: {who} won with {b} points', { n: k + 1, who: g.p[g.w].n, b: g.p[g.w].vp }))}</summary>${g.p.map((p, i) => ({ p, i })).sort((a, b) => (b.i === g.w) - (a.i === g.w) || b.p.vp - a.p.vp).map(({ p, i }) => row(g, p, i)).join('')}</details>${g.replay ? `<button class="btn small" type="button" data-replay="${k}">${esc(L('Watch replay'))}</button>` : ''}</div>`).join('')}`;
 }
 
 const COLORS = ['#e39a2d', '#c0392b', '#2e5fb8', '#2f9e6a', '#7d3c98', '#ffd54a', '#ffffff'];

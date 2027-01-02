@@ -2124,5 +2124,19 @@
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Możesz przeczytać to ponownie w „Zasadach czatu” na stronie głównej i w menu gry.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Nie możesz pisać na czacie z powodu obraźliwych wiadomości. Pozostałe godziny: {n}.",
  "You are permanently muted in chat for offensive messages.": "Nie możesz już nigdy pisać na czacie z powodu obraźliwych wiadomości.",
- "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Wiadomości na czacie są automatycznie sprawdzane pod kątem skrajnie obraźliwych słów. Najgorsze, takie jak mowa nienawiści i groźby, od razu blokują graczowi czat: najpierw na jeden dzień, potem za każdym razem na dłużej, do 30 dni. Przechowujemy kopię wiadomości, do trzech wcześniejszych wierszy czatu oraz nick i profil lub konto gracza przez maksymalnie 90 dni, aby osoba prowadząca serwis mogła je sprawdzić, cofnąć blokadę lub ustawić ją na stałe. Gracze z blokadą czatu pozostają na liście do końca blokady. Jeśli uważasz, że blokada to pomyłka, skontaktuj się z nami. Gdy zaakceptujesz zasady czatu, zapisujemy to przy twoim koncie albo na twoim urządzeniu, jeśli grasz bez konta."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Wiadomości na czacie są automatycznie sprawdzane pod kątem skrajnie obraźliwych słów. Najgorsze, takie jak mowa nienawiści i groźby, od razu blokują graczowi czat: najpierw na jeden dzień, potem za każdym razem na dłużej, do 30 dni. Przechowujemy kopię wiadomości, do trzech wcześniejszych wierszy czatu oraz nick i profil lub konto gracza przez maksymalnie 90 dni, aby osoba prowadząca serwis mogła je sprawdzić, cofnąć blokadę lub ustawić ją na stałe. Gracze z blokadą czatu pozostają na liście do końca blokady. Jeśli uważasz, że blokada to pomyłka, skontaktuj się z nami. Gdy zaakceptujesz zasady czatu, zapisujemy to przy twoim koncie albo na twoim urządzeniu, jeśli grasz bez konta.",
+ "Watch replay": "Obejrzyj powtórkę",
+ "Replay": "Powtórka",
+ "To the start": "Na początek",
+ "Previous turn": "Poprzednia tura",
+ "Previous move": "Poprzedni ruch",
+ "Play the moves": "Odtwórz",
+ "Pause": "Pauza",
+ "Next move": "Następny ruch",
+ "Next turn": "Następna tura",
+ "Final board": "Końcowa plansza",
+ "Back to the table": "Wróć do stołu",
+ "Turn {a} of {b}": "Tura {a} z {b}",
+ "The rules have changed since this game, so it can only be shown up to here.": "Zasady zmieniły się od tej gry, więc można ją pokazać tylko do tego miejsca.",
+ "The room also keeps the moves of its last 10 finished games, with the players' names, so that whoever has a seat there can watch them again, every card included. They are deleted together with the room.": "Pokój przechowuje też ruchy z ostatnich 10 zakończonych gier wraz z imionami graczy, aby każdy, kto ma tam miejsce, mógł je obejrzeć ponownie, łącznie ze wszystkimi kartami. Są usuwane razem z pokojem."
 }

@@ -659,3 +659,11 @@ body.in-game{overflow:hidden}
 .pr-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0;border-top:1px solid #0002}.pr-row i{font-style:normal;font-size:13px;opacity:.8}.pr-row span{display:flex;flex-wrap:wrap;gap:4px}.pr-row .btn{font-size:13px;padding:2px 9px;min-height:32px}
 .pr-late{display:block;margin-top:3px;font-size:12.5px;opacity:.8}
 .pop .po .po-why{opacity:1;font-weight:700}.pop .pt{align-items:center;font-size:14px}
+
+/* Replay of a finished game: its own bar in place of the hand and the buttons, and no winner's sheet over the board. */
+.replaying .g-bar,.replaying .g-over,.replaying .g-chat,.replaying .g-hdl-chat{display:none}.hx-game.replaying{grid-template-rows:minmax(0,1fr) auto}
+.g-replay{grid-area:b;position:relative;z-index:30;display:flex;flex-direction:column;gap:6px;padding:8px 12px;min-width:0;background:var(--noise),var(--grain),linear-gradient(#dcc88f,#bfa36a);border-top:3px solid var(--iron)}
+.rp-c{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.rp-c .btn{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:36px}.rp-c input{flex:1 1 140px;min-width:100px;accent-color:#8f4e0e}.rp-t{font-weight:800;min-width:104px;text-align:center}
+.rp-n{margin:0;font-weight:700}.rp-h{display:flex;flex-wrap:wrap;gap:6px;min-height:45px;padding:2px}
+.rp-p{display:inline-flex;align-items:center;gap:3px;padding:3px 7px;border-radius:7px;background:#fffaf0cc;border-left:5px solid var(--pc);min-height:39px}.rp-p.on{box-shadow:0 0 0 2px #2b2825}.rp-p b{margin-right:4px}.rp-k{padding:2px 7px;border-radius:5px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px #000a}.rp-h{max-height:130px;overflow-y:auto}.rp-p{flex-wrap:wrap}
+@media (max-width:759px){.g-replay{padding:6px}.rp-c .btn{min-width:38px}.rp-h{max-height:96px;overflow-y:auto}}

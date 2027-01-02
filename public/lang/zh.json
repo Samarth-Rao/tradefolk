@@ -2124,5 +2124,19 @@
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "你可以在主页和游戏菜单的“聊天规则”中再次阅读。",
  "You are muted in chat for offensive messages. Hours left: {n}.": "你因发送冒犯性消息已被禁言。剩余小时数：{n}。",
  "You are permanently muted in chat for offensive messages.": "你因发送冒犯性消息已被永久禁言。",
- "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "聊天消息会自动检查是否含有极端冒犯性词语。最严重的消息，例如歧视性辱骂和威胁，会让玩家立即被禁言：第一次一天，之后每次更久，最长30天。我们会保存该消息的副本、之前最多三行聊天内容，以及该玩家的名字和资料或账号，最长90天，以便网站运营者审查、撤销禁言或改为永久禁言。被禁言的玩家会保留在名单上，直到禁言结束。如果你认为禁言有误，请联系我们。你接受聊天规则后，我们会将此记录在你的账号中；如果你没有账号，则记录在你的设备上。"
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "聊天消息会自动检查是否含有极端冒犯性词语。最严重的消息，例如歧视性辱骂和威胁，会让玩家立即被禁言：第一次一天，之后每次更久，最长30天。我们会保存该消息的副本、之前最多三行聊天内容，以及该玩家的名字和资料或账号，最长90天，以便网站运营者审查、撤销禁言或改为永久禁言。被禁言的玩家会保留在名单上，直到禁言结束。如果你认为禁言有误，请联系我们。你接受聊天规则后，我们会将此记录在你的账号中；如果你没有账号，则记录在你的设备上。",
+ "Watch replay": "观看回放",
+ "Replay": "回放",
+ "To the start": "回到开头",
+ "Previous turn": "上一回合",
+ "Previous move": "上一步",
+ "Play the moves": "播放",
+ "Pause": "暂停",
+ "Next move": "下一步",
+ "Next turn": "下一回合",
+ "Final board": "最终棋盘",
+ "Back to the table": "返回牌桌",
+ "Turn {a} of {b}": "第 {a} / {b} 回合",
+ "The rules have changed since this game, so it can only be shown up to here.": "这局游戏之后规则有改动，因此只能显示到这里。",
+ "The room also keeps the moves of its last 10 finished games, with the players' names, so that whoever has a seat there can watch them again, every card included. They are deleted together with the room.": "房间还会保存最近 10 局已结束游戏的每一步以及玩家的名字，方便在该房间有座位的人重新观看，包括所有卡牌。这些记录会随房间一起删除。"
 }

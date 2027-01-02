@@ -2124,5 +2124,19 @@
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Je kunt dit teruglezen onder ‘Chatregels’ op de startpagina en in het spelmenu.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Je mag niet chatten vanwege beledigende berichten. Resterende uren: {n}.",
  "You are permanently muted in chat for offensive messages.": "Je mag nooit meer chatten vanwege beledigende berichten.",
- "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatberichten worden automatisch gecontroleerd op extreem beledigende woorden. Bij de ergste, zoals haatwoorden en bedreigingen, mag de speler meteen niet meer chatten: eerst een dag, daarna elke keer langer, tot 30 dagen. We bewaren een kopie van het bericht, tot drie chatregels ervoor en de naam en het profiel of account van de speler, maximaal 90 dagen, zodat de beheerder van de site het kan bekijken en het chatverbod kan opheffen of permanent maken. Spelers die niet mogen chatten, blijven op een lijst staan tot dat voorbij is. Denk je dat een chatverbod een vergissing is, neem dan contact met ons op. Als je de chatregels accepteert, noteren we dat bij je account, of op je apparaat als je zonder account speelt."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Chatberichten worden automatisch gecontroleerd op extreem beledigende woorden. Bij de ergste, zoals haatwoorden en bedreigingen, mag de speler meteen niet meer chatten: eerst een dag, daarna elke keer langer, tot 30 dagen. We bewaren een kopie van het bericht, tot drie chatregels ervoor en de naam en het profiel of account van de speler, maximaal 90 dagen, zodat de beheerder van de site het kan bekijken en het chatverbod kan opheffen of permanent maken. Spelers die niet mogen chatten, blijven op een lijst staan tot dat voorbij is. Denk je dat een chatverbod een vergissing is, neem dan contact met ons op. Als je de chatregels accepteert, noteren we dat bij je account, of op je apparaat als je zonder account speelt.",
+ "Watch replay": "Herhaling bekijken",
+ "Replay": "Herhaling",
+ "To the start": "Naar het begin",
+ "Previous turn": "Vorige beurt",
+ "Previous move": "Vorige zet",
+ "Play the moves": "Afspelen",
+ "Pause": "Pauze",
+ "Next move": "Volgende zet",
+ "Next turn": "Volgende beurt",
+ "Final board": "Eindstand",
+ "Back to the table": "Terug naar de tafel",
+ "Turn {a} of {b}": "Beurt {a} van {b}",
+ "The rules have changed since this game, so it can only be shown up to here.": "De regels zijn sinds dit spel veranderd, dus het is maar tot hier te zien.",
+ "The room also keeps the moves of its last 10 finished games, with the players' names, so that whoever has a seat there can watch them again, every card included. They are deleted together with the room.": "De kamer bewaart ook de zetten van de laatste 10 afgelopen spellen, met de namen van de spelers, zodat iedereen die daar een plaats heeft ze kan terugkijken, met alle kaarten. Ze worden samen met de kamer verwijderd."
 }

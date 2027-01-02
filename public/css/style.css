@@ -117,7 +117,7 @@ body.in-game .corner { display: none; }
 #main { max-width: 980px; margin: 0 auto; padding: 18px 14px 80px; }
 #main:has(.lobby-grid) { max-width: 1280px; }
 /* In-game: let the board use the whole window under the header. */
-#main:has(> #game:not([hidden])) { max-width: none; padding: 0; }
+#main:has(> #game:not([hidden])), #main:has(> #replay:not([hidden])) { max-width: none; padding: 0; }
 body:has(#game:not([hidden])) { overflow: hidden; }
 h1, h2, h3 { font-family: var(--font-heading); font-weight: 700; letter-spacing: .01em; color: var(--ink); margin: .2em 0 .4em; }
 h1 { font-size: 2.2rem; }
@@ -542,7 +542,10 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* Games at this table */
 .tally .ty-w { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.tally summary { cursor: pointer; padding: 6px 0; border-top: 1px solid #a8996f66; }
+.tally summary { cursor: pointer; padding: 6px 0; }
+.ty-g { display: flex; align-items: flex-start; gap: 8px; border-top: 1px solid #a8996f66; }
+.ty-g details { flex: 1; min-width: 0; }
+.ty-g .btn { flex: none; margin: 3px 0; }
 .ty-r { display: grid; grid-template-columns: minmax(80px, 140px) 32px 1fr; gap: 8px; align-items: center; padding: 4px 6px; }
 .ty-r.first { background: #ffd54a55; }
 .ty-r b { overflow-wrap: anywhere; }

@@ -86,7 +86,7 @@ function modTexts() {
 
 export function langKeys() {
   const keys = new Set([SITE.tagline, SITE.disclaimer, NAME_REFUSED]);
-  for (const f of ['app.js', 'account.js', 'i18n.js', 'game.js', 'board.js', 'panels.js', 'modals.js', 'maps.js', 'ranked.js', 'privacy.js', 'chat-rules.js', 'sandbox.js', 'winscreen.js']) {
+  for (const f of ['app.js', 'account.js', 'i18n.js', 'game.js', 'board.js', 'panels.js', 'modals.js', 'maps.js', 'ranked.js', 'privacy.js', 'chat-rules.js', 'sandbox.js', 'winscreen.js', 'replay.js']) {
     const s = src(f);
     for (const m of s.matchAll(new RegExp(String.raw`\bL\(\s*(${LIT})`, 'g'))) keys.add(str(m[1]));
     for (const m of s.matchAll(new RegExp(String.raw`\b(?:toast)\([^\n]*?(${LIT})\)`, 'g'))) keys.add(str(m[1])); // toast() translates its message

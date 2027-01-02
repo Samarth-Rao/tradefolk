@@ -66,7 +66,9 @@ try {
         const p = whoMustAct(s)[0], v = viewFor(s, p), sent = nameless(v), text = JSON.stringify(sent); n++;
         for (const name of NAMES) assert.ok(!text.includes(name), `${name} in ${text.slice(Math.max(0, text.indexOf(name) - 80), text.indexOf(name) + 40)}`);
         if (k % 3 === 0) { // and the bot, its memory of the game included, makes the same of both
-          const seed = Math.random() * 1e9, game = JSON.stringify(config), moves = [[v, 'names'], [sent, 'none']].map(([x, id]) => { const r = Math.random; Math.random = mulberry(seed); try { return full(x, p, 'sam7', { gameId: game + id }); } finally { Math.random = r; } });
+          // Both see the same time: the bot counts how long answers took and when to stop, and a slow machine would tell the two apart.
+          const clock = Date.now, at = 1.8e12 + k * 400; Date.now = () => at;
+          const seed = Math.random() * 1e9, game = JSON.stringify(config), moves = [[v, 'names'], [sent, 'none']].map(([x, id]) => { const r = Math.random; Math.random = mulberry(seed); try { return full(x, p, 'sam7', { gameId: game + id }); } finally { Math.random = r; } }); Date.now = clock;
           assert.deepEqual(moves[1], moves[0], `${game}, move ${k}`); same++;
         }
         const a = classic.botAction(v, p, 'hard');

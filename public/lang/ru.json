@@ -2124,5 +2124,19 @@
  "You can read this again under \"Chat rules\" on the main page and in the game menu.": "Это можно перечитать в разделе «Правила чата» на главной странице и в меню игры.",
  "You are muted in chat for offensive messages. Hours left: {n}.": "Тебе запрещено писать в чат из-за оскорбительных сообщений. Осталось часов: {n}.",
  "You are permanently muted in chat for offensive messages.": "Тебе навсегда запрещено писать в чат из-за оскорбительных сообщений.",
- "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Сообщения чата автоматически проверяются на крайне оскорбительные слова. За худшие из них, например слова ненависти и угрозы, игроку сразу запрещается писать в чат: сначала на день, потом каждый раз дольше, до 30 дней. Мы храним копию сообщения, до трёх предыдущих строк чата, а также имя и профиль или аккаунт игрока не дольше 90 дней, чтобы владелец сайта мог их проверить, снять запрет или сделать его постоянным. Игроки, которым запрещён чат, остаются в списке до конца запрета. Если ты считаешь запрет ошибкой, свяжись с нами. Когда ты принимаешь правила чата, мы отмечаем это в твоём аккаунте или на твоём устройстве, если ты играешь без аккаунта."
+ "Chat messages are checked automatically for extremely offensive words. The worst ones, such as slurs and threats, mute the player in chat right away: for a day at first, and longer each time, up to 30 days. We keep a copy of the message, up to three chat lines before it, and the name and profile or account of the player, for up to 90 days, so whoever runs the site can review it, undo the mute or make it permanent. Players who are muted stay on a list until the mute ends. If you think a mute is a mistake, contact us. When you accept the chat rules, we note that with your account, or on your device if you play without one.": "Сообщения чата автоматически проверяются на крайне оскорбительные слова. За худшие из них, например слова ненависти и угрозы, игроку сразу запрещается писать в чат: сначала на день, потом каждый раз дольше, до 30 дней. Мы храним копию сообщения, до трёх предыдущих строк чата, а также имя и профиль или аккаунт игрока не дольше 90 дней, чтобы владелец сайта мог их проверить, снять запрет или сделать его постоянным. Игроки, которым запрещён чат, остаются в списке до конца запрета. Если ты считаешь запрет ошибкой, свяжись с нами. Когда ты принимаешь правила чата, мы отмечаем это в твоём аккаунте или на твоём устройстве, если ты играешь без аккаунта.",
+ "Watch replay": "Смотреть повтор",
+ "Replay": "Повтор",
+ "To the start": "В начало",
+ "Previous turn": "Предыдущий ход",
+ "Previous move": "Предыдущее действие",
+ "Play the moves": "Воспроизвести",
+ "Pause": "Пауза",
+ "Next move": "Следующее действие",
+ "Next turn": "Следующий ход",
+ "Final board": "Итоговое поле",
+ "Back to the table": "Вернуться к столу",
+ "Turn {a} of {b}": "Ход {a} из {b}",
+ "The rules have changed since this game, so it can only be shown up to here.": "После этой игры правила изменились, поэтому её можно показать только до этого места.",
+ "The room also keeps the moves of its last 10 finished games, with the players' names, so that whoever has a seat there can watch them again, every card included. They are deleted together with the room.": "Комната также хранит ходы последних 10 завершённых игр с именами игроков, чтобы каждый, у кого есть там место, мог посмотреть их снова, включая все карты. Они удаляются вместе с комнатой."
 }

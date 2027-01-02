@@ -122,6 +122,7 @@ function resetViews() {
   teardownConn();
   last = null;
   cfgSent = null;
+  replay?.close();
   if (practice) { practice.stop(); practice = null; }
   gameApi = null;
   $('#home').classList.remove('landing');
@@ -568,6 +569,7 @@ function show(p) {
   const lobby = $('#lobby');
   const game = $('#game');
   if (p.room.started) {
+    replay?.close();
     lobby.hidden = true;
     game.hidden = false;
     if (!gameApi) gameApi = mountGame(game, { send, toast });
@@ -575,7 +577,7 @@ function show(p) {
   } else {
     if (gameApi) { gameApi = null; game.replaceChildren(); } // rematch: next game mounts fresh
     game.hidden = true;
-    lobby.hidden = false;
+    lobby.hidden = !!replay;
     renderLobby(p);
   }
 }
@@ -711,7 +713,20 @@ function tallyBoard(room) {
   const box = h('div', { class: 'tally' }), { games } = tallyOpen;
   box.innerHTML = tallyHtml(room.tally, games);
   for (const d of box.querySelectorAll('details')) d.addEventListener('toggle', () => { if (d.open) games.add(+d.dataset.k); else games.delete(+d.dataset.k); });
+  for (const b of box.querySelectorAll('[data-replay]')) b.addEventListener('click', () => { b.disabled = true; watchReplay(+b.dataset.replay).finally(() => { b.disabled = false; }); });
   return h('section', { class: 'panel col' }, h('h2', {}, L('Games at this table')), box);
+}
+let replay = null; // the replay that is open; the room goes on behind it, and a new game closes it
+async function watchReplay(n) {
+  const c = conn; if (!c || replay) return;
+  try {
+    const [r, { openReplay }] = await Promise.all([fetch(`/api/rooms/${c.id}/replay?n=${n}&token=${encodeURIComponent(c.token)}`), import('./replay.js')]);
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json();
+    if (conn !== c || last?.room.started || replay) return;
+    $('#lobby').hidden = true;
+    replay = openReplay(data, { onClose: () => { replay = null; if (conn === c && !last?.room.started) $('#lobby').hidden = false; } });
+  } catch (e) { console.error('replay', e); loadFailed(); }
 }
 const keepRow = (room) => h('label', { class: 'rk-switch' }, h('input', { type: 'checkbox', checked: !!room.kept, onchange: (e) => send({ type: 'lobby.keep', on: e.target.checked }) }),
   h('span', {}, h('b', {}, L('Permanent link')), h('small', { class: 'hint' }, L('This link and code stay yours, so you can pin them for your group. The table empties overnight and keeps its settings and results. It closes after 6 months without a visit.'))));

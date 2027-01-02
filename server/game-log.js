@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { playMove } from '../shared/replay.js';
 
 const MAX_BYTES = 60e6, MIN_MOVES = 20; // a started game nobody really played is not worth a line
 const pack = (x) => zlib.gzipSync(JSON.stringify(x)).toString('base64');
@@ -50,12 +51,15 @@ export function createGameLog({ file, now = Date.now, log = console.error }) {
   /** Writes the line: the game is over, or is being given up (rematch, room closed). */
   function finish(room) {
     const m = room.moves, s = room.game; delete room.moves;
-    if (!m || !s || m.list.length < MIN_MOVES || full) return;
+    if (!m || !s || m.list.length < MIN_MOVES) return;
     try {
+      const moves = pack(m.list);
+      if (s.phase === 'over') room.played = { start: m.start, moves }; // the table's own copy, for its replays (tally.js); the record below doesn't say which table it was
+      if (full) return;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       if (fs.existsSync(file) && fs.statSync(file).size > MAX_BYTES) { full = true; return log(`game log: ${file} is full, no more games are recorded`); }
       const over = s.phase === 'over';
-      fs.appendFileSync(file, JSON.stringify({ v: 1, day: m.day, seats: m.seats, start: m.start, moves: pack(m.list), over, winner: over ? s.winner : null, vps: s.players.map((p) => p.vp) }) + '\n');
+      fs.appendFileSync(file, JSON.stringify({ v: 1, day: m.day, seats: m.seats, start: m.start, moves, over, winner: over ? s.winner : null, vps: s.players.map((p) => p.vp) }) + '\n');
     } catch (e) { log('game log', e); }
   }
   return { start, wrap, finish };
@@ -63,13 +67,10 @@ export function createGameLog({ file, now = Date.now, log = console.error }) {
 
 /** Plays a line again. each(state, move) is called before every move. Returns the last position. */
 export function replay(line, applyAction, each = () => {}) {
-  const s = unpack(line.start), real = Math.random;
+  const s = unpack(line.start);
   for (const m of unpack(line.moves)) {
     each(s, m);
-    const left = m[3] ? m[3].slice() : [];
-    Math.random = () => { if (!left.length) throw new Error('more random numbers than were drawn'); return left.shift(); };
-    let r; try { r = applyAction(s, m[0], structuredClone(m[2])); } finally { Math.random = real; }
-    if (r?.error || left.length) throw new Error(`does not replay: ${r?.error || 'fewer random numbers'} at ${JSON.stringify(m)}`);
+    playMove(s, m, applyAction);
   }
   return s;
 }
