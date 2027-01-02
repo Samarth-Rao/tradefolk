@@ -988,6 +988,8 @@ export function mountGame(rootEl, { send: post, toast }) {
     };
     const cost = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 34, h: 48 })).join('');
     const small = o => Object.entries(o || {}).filter(([, n]) => n).map(([r, n]) => miniCard(r, n, { w: 22, h: 31 })).join('');
+    // Every deal reads the same everywhere, from my side and as in the trade menu: first what I get, then what I give.
+    const deal = (get, give, cards) => `<span class="deal"><span class="dl"><small>${L('You get')}</small><span>${cards(get)}</span></span><span class="dl"><small>${L('You give')}</small><span>${cards(give)}</span></span></span>`;
     // Every row of my offer has its place and size from the start: an answer must not move another one under the pointer.
     if (me != null) for (const tr of mineOut) {
       const rows = V.players.map((_, i) => i).filter(i => i !== me).map(i => {
@@ -995,10 +997,10 @@ export function mountGame(rootEl, { send: post, toast }) {
         const st = r === 'accept' ? 'yes' : r === 'decline' ? 'no' : c ? 'ctr' : 'wait';
         const lab = { yes: L('Yes'), no: L('No'), ctr: L('Counter-offer'), wait: '\u2026' }[st];
         const can = st === 'yes' || st === 'ctr';
-        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" data-deal="${can ? esc(JSON.stringify(c ? { give: c.give, get: c.get } : { give: tr.give, get: tr.get })) : ''}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b>${c ? `<span class="ctr" aria-label="${L('Counter-offer')}">${small(c.give)} \u2192 ${small(c.get)}</span>` : `<span class="st">${lab}</span>`}<span class="go"${can ? '' : ' hidden'}>${L('Trade')}</span></button>`;
+        return `<button class="who st-${st}" data-a="confirm" data-d="${i}" data-id="${tr.id}" data-deal="${can ? esc(JSON.stringify(c ? { give: c.give, get: c.get } : { give: tr.give, get: tr.get })) : ''}" ${can ? '' : 'disabled'} title="${can ? esc(L('Trade with {who}', { who: nm(i) })) : esc(nm(i))}"><span class="b-dot" style="background:${esc(pcol(i))}"></span><b>${esc(nm(i))}</b>${c ? `<span class="ctr" aria-label="${L('Counter-offer')}">${deal(c.get, c.give, small)}</span>` : `<span class="st">${lab}</span>`}<span class="go"${can ? '' : ' hidden'}>${L('Trade')}</span></button>`;
       }).join('');
       const anyYes = Object.values(tr.responses || {}).some(r => r === 'accept' || r === 'counter');
-      f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${cost(tr.give)} \u2192 ${cost(tr.get)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
+      f.push(`<div class="tbox panel offer-out"><div class="oh"><b>${L('Your offer')}</b><div class="row">${deal(tr.get, tr.give, cost)}</div><button class="btn small" data-a="tcancel" data-id="${tr.id}">${L('Cancel')}</button></div>${clockOf(tr)}
         <div class="who-list">${rows}</div>${`<p class="lock${anyYes ? '' : ' off'}">${L('Press “{what}” to make the deal.', { what: L('Trade') })}</p>`}</div>`);
     }
     if (!incoming.length) heard.clear();
@@ -1014,9 +1016,9 @@ export function mountGame(rootEl, { send: post, toast }) {
         said.push(L('{who} offers {cards} for {cards2}.', { who: nm(tr.from), cards: words(tr.give), cards2: words(tr.get) }));
       }
       const id = `data-id="${tr.id}"`;
-      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><div class="oh"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${cost(tr.give)} <span>${L('for')}</span> ${cost(tr.get)}</div></div>${clockOf(tr)}
+      f.push(`<div class="tbox panel offer-in${fresh ? ' arrive' : ''}"><div class="oh"><b>${esc(L('{who} offers', { who: nm(tr.from) }))}</b><div class="row">${deal(tr.give, tr.get, cost)}</div></div>${clockOf(tr)}
         <div class="row ans"><button class="btn pri${r === 'accept' ? ' on' : ''}" data-a="accept" ${id} ${canPay ? '' : 'disabled'}>${L('Accept')}</button><button class="btn${r === 'decline' ? ' on' : ''}" data-a="decline" ${id}>${L('Decline')}</button><button class="btn${mine ? ' on' : ''}" data-a="counter" ${id}>${L('Counter-offer')}</button></div>
-        ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${cost(mine.get)} <span>${L('for')}</span> ${cost(mine.give)}</div>` : incoming.length === 1 ? `<p class="dim${r ? '' : ' off'}">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
+        ${mine ? `<div class="row dim">${L('Your counter-offer:')} ${deal(mine.give, mine.get, small)}</div>` : incoming.length === 1 ? `<p class="dim${r ? '' : ' off'}">${L('You can change your answer while the offer is up.')}</p>` : ''}</div>`);
     }
     if (said.length) el.say.textContent = said.join(' ');
     let over = '';

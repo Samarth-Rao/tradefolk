@@ -244,7 +244,6 @@
  "Press “{what}” to make the deal.": "「{what}」を押すと取引が成立します。",
  "{who} offers {cards} for {cards2}.": "{who}が{cards}と{cards2}の交換を提案しています。",
  "{who} offers": "{who}の提案",
- "for": "→",
  "Accept": "承諾",
  "Decline": "断る",
  "Your counter-offer:": "あなたの対案:",

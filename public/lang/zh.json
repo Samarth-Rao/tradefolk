@@ -244,7 +244,6 @@
  "Press “{what}” to make the deal.": "点击“{what}”完成交易。",
  "{who} offers {cards} for {cards2}.": "{who}提出用{cards}换{cards2}。",
  "{who} offers": "{who}的报价",
- "for": "换",
  "Accept": "接受",
  "Decline": "拒绝",
  "Your counter-offer:": "你的还价：",
