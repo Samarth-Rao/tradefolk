@@ -98,6 +98,21 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.ok(!document.body.cls.has('in-game'));
   ok('a room that is gone says so in place of the board');
 }
+{ // an old server that goes silent without hanging up: the page connects again, and asks at once
+  open('/r/ABCD'); frame(lobby('Ann')); await until(() => $('#lobby').textContent.includes('Ann'));
+  const n = streams.length, now = Date.now, tick = ticks.filter((t) => t.ms === 3000).at(-1).f; let asked = 0; answer = () => { asked++; return reply(lobby('Ann')); };
+  tick(); assert.equal(streams.length, n);
+  streams.at(-1).on.beat(); let later = 15e3; Date.now = () => now() + later;
+  tick(); assert.equal(streams.length, n, 'a short silence is nothing');
+  streams.at(-1).on.beat(); later = 30e3; tick(); assert.equal(streams.length, n, 'it beat in between');
+  later = 55e3; tick(); await sleep(); Date.now = now;
+  assert.equal(streams.length, n + 1); assert.equal(asked, 1);
+  ok('a silent connection is replaced');
+  // A click that gets no answer does the same after three seconds.
+  const box = $('#lobby').all().find((x) => x.type === 'checkbox' && x.parent.className?.startsWith('vchk')); box.fire('change'); await sleep(3200);
+  assert.equal(streams.length, n + 2);
+  ok('a click without an answer connects again');
+}
 { // a broken frame is ignored, but an error while drawing is not swallowed
   open('/r/ABCD');
   assert.doesNotThrow(() => streams.at(-1).on.state({ data: '{"cut' }));

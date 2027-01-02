@@ -99,7 +99,10 @@ async function post(path, body) {
 
 async function send(action) {
   if (!conn) return;
-  const res = await post(`/api/rooms/${conn.id}/action`, { token: conn.token, action });
+  // A move that goes through comes back on the live connection at once. If nothing comes, not even a no, that connection is dead.
+  const c = conn, { frames } = c, dead = setTimeout(() => { if (c === conn && c.frames === frames) c.renew(); }, 3000);
+  const res = await post(`/api/rooms/${c.id}/action`, { token: c.token, action });
+  if (!res.ok && res.status && res.status < 500) clearTimeout(dead); // refused: nothing changed
   if (!res.ok) toast(res.data.error || `Request failed (${res.status})`);
   else if (res.data.notice) toast(res.data.notice);
 }
@@ -474,8 +477,10 @@ function outdated(now) {
 
 // Is what we see still true? Asked when the tab is looked at again, and when a countdown has run out and nothing came of it:
 // after an update of the site the live connection can take a while to come back, in a hidden tab above all.
+// The server gives a sign of life every 8 seconds. An old server that was replaced can go silent without hanging up: then connect again.
+const QUIET_MS = 20e3;
 function checkNews() { const c = conn; if (c && !c.dead && !c.resting && Date.now() - c.heardAt > 2000) pollOnce(c); }
-setInterval(() => { const t = last?.timer, c = conn; if (t && c && !document.hidden && Date.now() - c.heardAt > t.endsAt - t.now + 2000) checkNews(); }, 3000);
+setInterval(() => { const t = last?.timer, c = conn; if (c?.es && c.beats && Date.now() - c.lineAt > QUIET_MS) return c.renew(); if (t && c && !document.hidden && Date.now() - c.heardAt > t.endsAt - t.now + 2000) checkNews(); }, 3000);
 
 function connect(id, token) {
   const c = { newsAt: Date.now(), heardAt: Date.now(), resting: false, id, token, es: null, poll: null, retry: null, dead: false, polling: false, frames: 0 };
@@ -483,11 +488,12 @@ function connect(id, token) {
   const open = c.open = () => {
     if (c.dead || c.resting) return;
     const es = new EventSource(`/api/rooms/${id}/stream?chat=new&token=${encodeURIComponent(token)}`); // chat=new: the chat comes only when it has grown
-    c.es = es;
+    c.es = es; c.lineAt = Date.now();
+    es.addEventListener('beat', () => { c.beats = true; c.lineAt = Date.now(); });
     es.addEventListener('state', (e) => {
       stopPoll(c);
       c.frames++;
-      c.newsAt = Date.now();
+      c.newsAt = c.lineAt = Date.now();
       let p;
       try { p = JSON.parse(e.data); } catch { return; /* ignore malformed frame */ }
       if (outdated(p.room.release)) return;
@@ -502,6 +508,7 @@ function connect(id, token) {
       c.retry = setTimeout(open, 10000);
     };
   };
+  c.renew = () => { if (c.dead || c.resting) return; c.es?.close(); c.es = null; clearTimeout(c.retry); pollOnce(c); open(); };
   open();
 }
 

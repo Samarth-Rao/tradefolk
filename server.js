@@ -192,7 +192,7 @@ const lockedPeek = (room) => ({ locked: true, room: { id: room.id, locked: true,
 // ---- The host is seat 0. If they have been gone for HOST_AWAY_MS, the first person still here acts as host, so
 // the table can start, play again or remove the empty seat. The host gets the role back when they return.
 const HOST_AWAY_MS = Number(process.env.HOST_AWAY_MS) || 60e3;
-const BOOT = Date.now();
+const BOOT = Date.now(), BEAT_MS = 8000;
 const lastSeen = new WeakMap();   // seat -> when its player last asked for anything (memory only)
 const hostShown = new Map();      // roomId -> the host seat everyone was last told
 function hostOf(room) {
@@ -856,7 +856,7 @@ const server = http.createServer(async (req, res) => {
         const online = (seat) => seat != null && [...set].some((x) => x.seat === seat);
         const changed = !online(c.seat) && c.seat != null; // a seat coming online changes everyone's screen
         set.add(c);
-        const hb = setInterval(() => { try { res.write(':hb\n\n'); } catch {} }, 15000);
+        const hb = setInterval(() => { try { res.write('event: beat\ndata: 1\n\n'); } catch {} }, BEAT_MS); // the page notices when it stays out (app.js)
         req.on('close', () => {
           clearInterval(hb); set.delete(c);
           if (room.seats[c.seat]) lastSeen.set(room.seats[c.seat], Date.now()); // gone from now on
