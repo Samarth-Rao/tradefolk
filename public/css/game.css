@@ -128,7 +128,7 @@
 .btn,.mini,.tile,.rb{min-height:44px;min-width:44px}
 .mini{padding:4px 12px;font-size:18px}
 .hx-game :focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.hx-game *:not(.tr-clock){animation-duration:.01ms!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hx-game *:not(.tr-clock){animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 
 /* ===== layout v3 ===== */
 body.in-game .sign{display:none}
@@ -173,9 +173,11 @@ body.in-game{overflow:hidden}
 .g-dice .die{width:84px;height:84px;padding:10px;border-radius:14px;border:3px solid #2b2b2b;background:#fbfaf6;box-shadow:inset 0 -6px #0000001a,0 4px 10px #0006}
 .g-dice .die i.on{background:#222}
 .g-dice .die i{margin:3px}
-.g-dice.can{opacity:1;cursor:pointer;animation:pulse 1s ease-in-out infinite}
+.g-dice.can{opacity:1;cursor:pointer}
+/* your turn to roll: a gold rim that breathes, as on the cards that can be played; the dice keep their size */
+.g-dice.can .die{box-shadow:inset 0 -6px #0000001a,0 0 0 3px #ffd54a,0 0 12px 4px #ffc21f;animation:canroll 1.6s ease-in-out infinite}.g-dice.can:hover .die{transform:translateY(-3px)}
+@keyframes canroll{50%{box-shadow:inset 0 -6px #0000001a,0 0 0 4px #ffe680,0 0 18px 7px #ffc21f}}@media (prefers-reduced-motion:reduce){.g-dice.can .die{animation:none}}
 .g-dice.tumble{opacity:1}.g-dice.tumble .die:first-child{animation:tumble .35s linear infinite}.g-dice.tumble .die:nth-child(2){animation:tumble .3s linear infinite reverse}
-@keyframes pulse{50%{transform:scale(1.07);filter:drop-shadow(0 0 12px #ffd54a)}}
 @keyframes tumble{25%{transform:rotate(14deg) translateY(-6px)}50%{transform:rotate(-10deg)}75%{transform:rotate(18deg) translateY(-4px)}}
 .g-prompt{top:10px;bottom:auto;left:50%;width:max-content;max-width:min(70%,640px)}
 .g-float{position:absolute;left:12px;bottom:8px;right:auto;top:auto;flex-direction:column-reverse;z-index:7}
