@@ -18,9 +18,9 @@ function numberRules(L, tag, no68, noSame) {
 
 for (const shape of SHAPES) for (let players = 2; players <= 8; players++) for (let seed = 1; seed <= 3; seed++) {
   const tag = `${shape} p=${players} seed=${seed}`;
-  const t0 = Date.now();
+  const t0 = process.cpuUsage(); // processor time: a busy computer is not a slow map
   const L = generateMap({ shape, players, seed });
-  assert(Date.now() - t0 < 200, `${tag}: too slow`);
+  assert(process.cpuUsage(t0).user < 200e3, `${tag}: too slow`);
   const V = validateLayout(L);
   assert(V, `${tag}: invalid`);
   assert.equal(V.tiles.length, L.tiles.length, tag);

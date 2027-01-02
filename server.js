@@ -503,7 +503,7 @@ function serverAction(room, seat, a) {
   }
   if (t === 'lobby.addBot') {
     if (room.seats.length >= 8) return { error: 'room full' };
-    const level = a.level ?? DEFAULT_BOT;
+    const level = a.level ?? room.seats.findLast((s) => s.isBot && s.level)?.level ?? DEFAULT_BOT; // like the bot before it
     if (!BOT_LEVELS.some(l => l.id === level)) return { error: 'bad level' };
     const used = new Set(room.seats.map(s => nameKey(s.name)));
     const free = BOTNAMES.filter(n => !used.has(nameKey(n)));

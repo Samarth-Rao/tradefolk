@@ -374,18 +374,15 @@ export const BOT_LEVELS = [
   { id: 'normal', label: `${N('botClassic')} ${N('botMedium')}` },
   { id: 'hard', label: `${N('botClassic')} ${N('botHard')}` },
 ];
-// The short Easy / Medium / Hard / Expert choice in the lobby. Change these after playtesting.
+// The choice in the lobby and in practice: two strengths. The other levels stay for stand-ins, ranked and older rooms.
 export const BOT_PRESETS = HAS_SAM ? [
-  { id: 'sam3', label: N('botEasy') },
-  { id: 'sam7', label: N('botMedium') },
-  { id: 'sam10', label: N('botHard') },
-  { id: 'sam10max', label: N('botExpert') },
+  { id: 'sam10', label: N('botNormal') },
+  { id: 'sam10max', label: N('botMax') },
 ] : [
-  { id: 'easy', label: N('botEasy') },
-  { id: 'normal', label: N('botMedium') },
-  { id: 'hard', label: N('botHard') },
+  { id: 'normal', label: N('botNormal') },
+  { id: 'hard', label: N('botMax') },
 ];
-export const DEFAULT_BOT = HAS_SAM ? 'sam7' : 'normal';
+export const DEFAULT_BOT = BOT_PRESETS[0].id;
 export const botLabel = (id) => (BOT_PRESETS.find((l) => l.id === id) || BOT_LEVELS.find((l) => l.id === id) || {}).label || id;
 
 // opts.ratings: { seat: rating } in ranked games, so SamBot can weigh strong players as bigger threats.

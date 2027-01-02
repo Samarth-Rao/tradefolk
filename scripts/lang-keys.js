@@ -47,7 +47,7 @@ const NOTES = {
   Lock: 'button (verb): lock the room with a password', Unlock: 'button (verb)', Join: 'button (verb): join a game', Create: 'button (verb): create a room', Use: 'button (verb): use the pasted map code',
   Clear: 'button (verb): remove the chosen map', Edit: 'button (verb): edit the map', Send: 'button (verb): send a chat message', Map: 'the game board map', More: 'label of a small group of links', Rules: 'the rules of the game',
   Away: 'the player is not connected now', Host: 'the player who made the room', You: 'marks your own row in the player list', Bots: 'computer players', Strength: 'how well the bots play', Easy: 'bot strength', Medium: 'bot strength', Hard: 'bot strength, meaning difficult (not solid)',
-  Expert: 'bot strength', Max: 'the strongest bot', 'Classic Easy': 'an older kind of bot, easy', 'Classic Medium': 'an older kind of bot, medium', 'Classic Hard': 'an older kind of bot, difficult', Off: 'timer: no time limit', Relaxed: 'timer: slow', Normal: 'timer', Fast: 'timer',
+  Max: 'the strongest bot', 'Classic Easy': 'an older kind of bot, easy', 'Classic Medium': 'an older kind of bot, medium', 'Classic Hard': 'an older kind of bot, difficult', Off: 'timer: no time limit', Relaxed: 'timer: slow', Normal: 'timer', Fast: 'timer',
   Provisional: 'a rating that is not certain yet, after few games', Rating: "a player's skill number", Ranked: 'games that count for the leaderboard', Timer: 'turn time limit', Scenario: 'which version of the expansion to play', Player: 'page title: one player\'s profile', Practice: 'page title: playing against bots',
   '{n} s': 'seconds, short', '{n} min': 'minutes, short', '{a}': '', 'You against {n}. Plays in this browser, no connection needed.': '{n} is a number of bots, from 1 to 7: phrase it so that it is right for any number', '+{n} points to win': 'this expansion adds {n} victory points to the target',
   'Not with {name}': '{name} is another expansion that cannot be combined', 'Needs {name}': '{name} is another expansion that must be on', 'Exact level': 'a menu with every bot level', 'Quick picks': 'heading of the most used choices', 'Every level': 'heading of the full list',
@@ -102,7 +102,7 @@ export function langKeys() {
   for (const m of MODULE_LIST) { keys.add(N(m.id)); for (const o of Object.values(m.options || {})) { keys.add(o.label); Object.values(o.choices).forEach((c) => keys.add(c)); } }
   for (const v of Object.values(VARIANTS)) keys.add(v.label);
   for (const c of PLAYER_COLORS) keys.add(c.id[0].toUpperCase() + c.id.slice(1));
-  for (const w of ['Easy', 'Medium', 'Hard', 'Expert', 'Max', 'Classic Easy', 'Classic Medium', 'Classic Hard', 'Off', 'Relaxed', 'Normal', 'Fast', 'Wrong password', 'This table needs a password']) keys.add(w);
+  for (const w of ['Easy', 'Medium', 'Hard', 'Max', 'Classic Easy', 'Classic Medium', 'Classic Hard', 'Off', 'Relaxed', 'Normal', 'Fast', 'Wrong password', 'This table needs a password']) keys.add(w);
   for (const k of [...LOG, ...REFUSALS, ...TEXTS, ...Object.values(DEV_TEXT), ...modTexts()]) keys.add(k);
   // Refusals from the rules. The ones with a number or a term are in REFUSALS.
   for (const m of fs.readFileSync(new URL('../shared/engine.js', import.meta.url), 'utf8').matchAll(new RegExp(String.raw`\berr\((${LIT})\)`, 'g'))) keys.add(str(m[1]));

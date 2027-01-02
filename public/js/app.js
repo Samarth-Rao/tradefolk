@@ -573,11 +573,11 @@ const normalize = (c) => normalizeConfig(c || {});
 
 // "Level 7" is one phrase with a number, so a language needs only the one line.
 const lvlName = (l) => (/^Level \d+$/.test(l.label) ? L('Level {n}', { n: l.label.slice(6) }) : L(l.label));
-// Bot strength: Easy / Medium / Hard / Expert.
+// Bot strength: Normal / Max.
 function botPick(cur, onPick) {
   return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': L('Bot strength') }, BOT_PRESETS.map((l) => h('button', { class: 'seg-b' + (l.id === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(l.id === cur), onclick: () => onPick(l.id) }, lvlName(l))));
 }
-// One menu per bot seat in the lobby. (A room from before may hold a level between the four: it is shown until changed.)
+// One menu per bot seat in the lobby. (A room from before may hold another level: it is shown until changed.)
 function botSelect(cur, onPick, nm) {
   const known = BOT_PRESETS.some((l) => l.id === cur);
   return h('select', { class: 'lvl-sel sm', 'aria-label': L('Strength of {name}', { name: nm }), onchange: (e) => onPick(e.target.value) },

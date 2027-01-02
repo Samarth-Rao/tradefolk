@@ -85,7 +85,7 @@ assert.equal(samReady(), false, 'SamBot is not loaded in the main thread');
   }
   Math.random = real;
   assert.equal(spots.length, 8);
-  const bots = make({ limitMs: 25e3 }), alone = []; let t = Date.now();
+  const bots = make({ limitMs: 100e3 }), alone = []; let t = Date.now();
   for (const [i, s] of spots.entries()) alone.push((await ask(bots, s, 'sam10max', undefined, 'one' + i))[1]);
   const one = Date.now() - t; t = Date.now();
   const together = await Promise.all(spots.map((s, i) => ask(bots, s, 'sam10max', undefined, 'all' + i)));

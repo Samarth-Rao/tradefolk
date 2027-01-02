@@ -146,13 +146,13 @@ export const NAMES = {
   wedding: 'Wedding',
 
   // ---- Bot strength (lobby) -------------------------------------------------
-  botEasy: 'Easy',
+  botNormal: 'Normal',
+  botMax: 'Max', // SamBot's strongest setting
+  botEasy: 'Easy', // this and the next two: only with "Classic" in front
   botMedium: 'Medium',
   botHard: 'Hard',
   botLevel: 'Level', // "Level 7"
   botClassic: 'Classic', // the older bots: "Classic Hard"
-  botMax: 'Max', // SamBot's strongest setting, in the full level menu
-  botExpert: 'Expert', // the lobby's quick choice for Max
 
   // ---- Trader scenarios ----------------------------------------------------
   // Values may use other names in {braces}, e.g. "{robber} Flees".
