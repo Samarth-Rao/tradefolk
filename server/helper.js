@@ -1,6 +1,6 @@
 // Lets a helper program on the owner's computer do SamBot's thinking (scripts/bot-helper.js). The game stays here: the
 // helper only answers "what would this bot play?". It calls us, never the other way: one open stream brings it questions,
-// and each answer is a POST. Off unless BOT_HELPER_KEY is set (32 characters or more).
+// and each answer is a POST. Off unless BOT_HELPER_KEY (32 characters or more) or its fingerprint is set.
 //
 // It is only a bonus. Nobody connected, an answer that is late, lost, broken or illegal: server/bots.js asks the server's
 // own SamBot, as it does without a helper. After such a failure the helper rests for a while, so it can't slow a table again and again.
@@ -39,8 +39,11 @@ export function readAct(a) {
   return clean(a);
 }
 
-export function createHelper({ key = process.env.BOT_HELPER_KEY, ackMs = 2000, graceMs = 1500, restMs = 30e3, idleMs = 30 * 60e3, beatMs = 15e3, lookMs = 500, log = console.error } = {}) {
-  const want = String(key || '').length >= MIN_KEY ? digest(key) : null;
+// The site knows the owner's key by its SHA-256 only (BOT_HELPER_KEY_SHA256; empty: no helper). On other sites nothing is set.
+const PRINT = () => process.env.BOT_HELPER_KEY_SHA256 ?? (/^https:\/\/(www\.)?tradefolk\.io\/?$/.test(process.env.PUBLIC_URL || '') ? 'da0dd610ca2de5d3c96ac1474ed2d84d160a17fcac161b9120ee1115c1b36586' : '');
+
+export function createHelper({ key = process.env.BOT_HELPER_KEY, print = PRINT(), ackMs = 2000, graceMs = 1500, restMs = 30e3, idleMs = 30 * 60e3, beatMs = 15e3, lookMs = 500, log = console.error } = {}) {
+  const want = String(key || '').length >= MIN_KEY ? digest(key) : /^[0-9a-f]{64}$/.test(print) ? Buffer.from(print, 'hex') : null;
   if (key && !want) log(`BOT_HELPER_KEY is not used: it must have at least ${MIN_KEY} characters`);
   const secret = crypto.randomBytes(32), open = new Map(); // open: question id -> the question
   let line = null, visits = 0, answered = 0, fails = 0, restUntil = 0, look = null;

@@ -1,6 +1,7 @@
 // The bot helper (server/helper.js, scripts/bot-helper.js): SamBot may think on the owner's computer, and a table never
 // notices when that is slow, broken or gone. Keys here are made up, and everything stays on this computer.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -126,6 +127,9 @@ try {
       const next = fake(); t.helper.connect(next); ask(t.bots, s); assert.equal(!!next.sent[0].notes, kept, what); t.stop();
     }
     ok('wrong notes of the game: the move counts, the notes do not');
+    for (const print of ['', 'x', 'a'.repeat(63), 'A'.repeat(64) + 'g']) assert.equal(createHelper({ key: '', print, log: quiet }).stats(), undefined);
+    const was = process.env.PUBLIC_URL; for (const [url, on] of [['https://www.tradefolk.io', true], ['https://tradefolk.io/', true], ['https://example.com', false], ['https://www.tradefolk.io.example.com', false], ['', false]]) { process.env.PUBLIC_URL = url; assert.equal(!!createHelper({ key: '', log: quiet }).stats(), on, url); }
+    if (was === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = was; ok('a fingerprint instead of the key, and only on its own site');
     assert.equal(createHelper({ key: '', log: quiet }).stats(), undefined); assert.equal(createHelper({ key: 'short', log: quiet }).stats(), undefined);
   }
   { // ---- key set, nobody connected: as if there were no helper
@@ -217,7 +221,7 @@ try {
     assert.equal((await get(KEY, 'answer', { method: 'POST', body: '{}' })).status, 404); assert.equal((await health()).helper, undefined);
     off.kill(); await until(() => off.code !== undefined || !children.has(off), 'the server stops'); ok('no key set: the addresses do not exist');
 
-    const on = await start({ BOT_HELPER_KEY: KEY });
+    const on = await start({ BOT_HELPER_KEY_SHA256: crypto.createHash('sha256').update(KEY).digest('hex') }); // as on the live site: the server never has the key
     const codes = []; for (let i = 0; i < 7; i++) codes.push((await get(i ? KEY + 'x' : null)).status);
     assert.deepEqual(codes, [404, 404, 404, 404, 404, 429, 429]);
     assert.equal((await fetch(`${B}/api/bot-helper/questions?key=${KEY}`)).status, 429, 'never in the address');
