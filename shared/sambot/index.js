@@ -132,6 +132,7 @@ function makeBot(opts, w) {
     foresee: opts.foresee ?? (level === LEVELS.length && !max && opts.gameId !== SIM && !variantKey(w) ? 0.25 : 0),
     robDots: opts.robdots ?? (opts.gameId === SIM ? 0 : 1), // (not in playouts: those stay as the C++ plays them)
     // the robber goes to no hex that plainly blocks less than another (robberHexes); 0: off
+    vainAsks: !!opts.vainasks, // lab: people are also asked for more than I give when it helps none of them (vain)
     longShots: !!opts.longshots, // lab: offers with hardly a chance also go to people (worthAsking)
     roadGuard: opts.roadguard ?? (opts.gameId === SIM ? 0 : 3), // this close to winning, no deal that lets the other take my Longest Road or Largest Army (awardGift); 0: off
     winNowV: opts.winNowV || 1, // 2: also card purchases and partners not on turn (lab: wn2)
@@ -628,7 +629,23 @@ const NO_TAKES = { seats: {} }; // nothing learned yet: how people answer on ave
 const LONG_SHOT = 0.1; // with people at the table, no offer that has less of a chance than this: it only costs them time
 const LAST_SHOT = 0.05; // the same for an offer that would win me the game
 /** Whether an offer is worth people's time (bots among themselves: always). P: its chance, where it is known already. */
-const worthAsking = (bot, w, o, least = LONG_SHOT, P = null) => bot.longShots || !peopleAt(w) || (P ?? anyTaker(bot, w, o)) >= least;
+const worthAsking = (bot, w, o, least = LONG_SHOT, P = null) => bot.longShots || !peopleAt(w) || ((P ?? anyTaker(bot, w, o)) >= least && (least < LONG_SHOT || !vain(bot, w, o)));
+/** An offer that asks for more cards than it gives and brings nobody who could take it nearer to a settlement, a city or anything else but a road:
+ *  4% of such are taken, whether they have what I give or not (9% when it brings them nearer, 20% when they can build at once; 33,000 answers on OpenHex).
+ *  Not for one that would win me the game. */
+function vain(bot, w, o) {
+  if (bot.vainAsks || COUNT(o.get) <= COUNT(o.give)) return false;
+  const miss = (h, c, d) => { let k = 0; for (const r in c) k += Math.max(0, c[r] - (h[r] || 0) - (d ? (o.give[r] || 0) - (o.get[r] || 0) : 0)); return k; };
+  for (let q = 0; q < w.players.length; q++) {
+    if (q === w.you || refuses(bot, w, q) || !mayHold(bot, w, q, o.get)) continue;
+    const h = w.est[q] || {};
+    for (const b in w.costs) if (b !== 'road' && miss(h, w.costs[b], true) < miss(h, w.costs[b], false) - 0.5) return false;
+    if (!w.devEnabled && miss(h, KNIGHT, true) < miss(h, KNIGHT, false) - 0.5) return false; // Knights: no development cards, but knights
+  }
+  return true;
+}
+const KNIGHT = { wool: 1, stone: 1 };
+const COUNT = (x) => { let k = 0; for (const r in x) k += x[r]; return k; };
 
 const refuses = (bot, w, q) => bot.tradeCapVp != null && (w.players[q].vp || 0) >= bot.tradeCapVp;
 
@@ -1764,4 +1781,10 @@ export function samTakeChance(view, p, offer) {
   const w = prepare(view, p, undefined, {}), bot = makeBot({ level: 10 }, w);
   bot.view = view;
   return anyTaker(bot, w, offer);
+}
+/** Whether an offer asks for more than it gives and helps nobody who could take it (vain): for tests. */
+export function samVain(view, p, offer) {
+  const w = prepare(view, p, undefined, {}), bot = makeBot({ level: 10 }, w);
+  bot.view = view;
+  return vain(bot, w, offer);
 }
