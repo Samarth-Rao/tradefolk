@@ -165,10 +165,12 @@ try {
 
     const g = table({}, 41), before = t.helper.stats().answered, n = await play(bots, g, { gameId: 'WXYZ:abc' });
     assert.ok(t.helper.stats().answered - before >= n - 2, `${t.helper.stats().answered - before} of ${n}`);
-    const all = t.sent.join('');
-    for (const secret of [...NAMES, KEY, 'WXYZ', 'token', 'chat']) assert.ok(!all.includes(secret), secret + ' was sent');
+    // The random ids are left out (by chance one may spell a short name); what they are made of is checked below.
+    const all = t.sent.join(''), told = all.replace(/"(id|game)":"[\w-]{12,16}"/g, '"$1":""'); assert.ok(!all.includes(KEY));
+    for (const secret of [...NAMES, KEY, 'WXYZ', 'token', 'chat']) assert.ok(!told.includes(secret), secret + ' was sent');
     const q = all.split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6))).filter((x) => x.view);
     assert.deepEqual([...new Set(q.flatMap(Object.keys))].sort(), ['board', 'game', 'id', 'level', 'opts', 'p', 'view']);
+    for (const x of q) { assert.match(x.id, /^[\w-]{12}$/); assert.match(x.game, /^[\w-]{16}$/); } assert.equal(new Set(q.map((x) => x.id)).size, q.length, 'a new id each time');
     for (const x of q) assert.ok(!('hand' in x.view.players[(x.p + 1) % 4]), 'others\' cards stay hidden');
     ok(`a whole Max game through the helper (${n} moves, turn ${g.turn}, ${Math.round(all.length / q.length / 1024)} KB a question), with nothing private in it`);
 

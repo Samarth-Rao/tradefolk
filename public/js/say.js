@@ -13,7 +13,7 @@ const GOODS = ['wood', 'brick', 'wool', 'grain', 'stone', 'paper', 'cloth', 'coi
 // Other braces are game terms. The first match counts, so the narrower sentence comes first.
 export const LOG = [
   'A new game of {game} for {n} players. First to {n2} {vp} wins.', 'Setup done. First roll.',
-  '{who} takes {longestRoad}.', '{who} takes {largestArmy}.', '{who} takes {harbormaster}.', '{longestRoad} is unclaimed.', '{largestArmy} is unclaimed.', '{harbormaster} is unclaimed.',
+  '{who} loses {longestRoad}.', '{who} loses {largestArmy}.', '{who} loses {harbormaster}.', '{who} takes {longestRoad}.', '{who} takes {largestArmy}.', '{who} takes {harbormaster}.', '{longestRoad} is unclaimed.', '{largestArmy} is unclaimed.', '{harbormaster} is unclaimed.',
   '\u{1F3C6} {who} wins with {n} {vp}!', '{who} finds open {sea}.', '{who} discovers {terrain}!', '{who} gets {cards} for the discovery.', '{who} settles a new island: {islandBonus} +2 {vp}.',
   'The {bank} is short of {res}; nobody receives it.', '{who} gets {cards}.', '{who} rolls {n}.', '{who} takes the paired Action phase.', '{who} takes back the last move.',
   '{who} places {a:settlement} and collects {cards}.', '{who} places {a:city} and collects {cards}.', '{who} places {a:settlement}.', '{who} places {a:city}.', '{who} places {a:road}.', '{who} places {a:ship}.',

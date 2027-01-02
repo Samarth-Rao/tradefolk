@@ -302,6 +302,17 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   for (const q of [p, none]) assert.equal(viewFor(s, q).robbed.length, 0);
   ok('cards taken by Monopoly');
 }
+{ // an award that changes hands: in the log for both, and large on the board of everyone
+  const s = game(), a = s.current, b = (a + 1) % 3; s.phase = 'main'; s.pending = null; s.turn = 5;
+  s.awards.largestArmy = b; s.players[b].soldiers = 3; s.players[a].soldiers = 3; s.players[a].dev = [{ type: 'soldier', turn: 2 }];
+  const u = screen(s, b), wrap = u.root.querySelector('.g-board').parentNode || u.root, shown = [], add = wrap.appendChild; wrap.appendChild = (e) => { shown.push(e); return add.call(wrap, e); }; u.update();
+  assert.ok(!applyAction(s, a, { type: 'playDev', card: 'soldier' }).error); assert.equal(s.awards.largestArmy, a);
+  const said = s.log.slice(-4).map((l) => l.text).join(' '); assert.match(said, /loses Largest Army\. .*takes Largest Army\./);
+  u.update(); u.update(); const big = shown.filter((e) => /g-award takes/.test(e.className)); assert.equal(big.length, 1, 'told once');
+  assert.match(big[0].innerHTML.replace(/<[^>]*>/g, ''), /takes Largest Army\..*\+2.*\u22122/); assert.match(u.html('.g-tabbody'), /laward loses[\s\S]*laward takes/);
+  assert.match(u.html('.g-bank'), /data-a="devbook"/, 'the deck opens the book');
+  ok('an award that changes hands');
+}
 { // more cards than a 7 lets a player keep
   const s = game(), u = screen(s, 0), tag = u.root.querySelector('.g-bar').children[2], set = (p, n) => { for (const r in s.players[p].hand) s.players[p].hand[r] = 0; s.players[p].hand.wood = n; };
   s.phase = 'main'; s.players.forEach((_, p) => set(p, 7)); u.update();

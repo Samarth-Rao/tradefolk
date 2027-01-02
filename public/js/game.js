@@ -60,6 +60,9 @@ const BUILD_KINDS = ['road', 'ship', 'settlement', 'city'];
 const IMP = { tradeTrack: '#e0a91c', politics: '#3b6fd1', science: '#3c9a4a' };
 
 const NUDGE_MS = 20e3, NUDGE_SETUP_MS = 45e3, NUDGE_SHOWN_MS = 3e3, ROB_SHOWN_MS = 10e3, GAIN_SHOWN_MS = 3500, PLAYED_SHOWN_MS = 4500, PLAYS = / plays (.+)\.$/;
+const AWARDS = ['longestRoad', 'largestArmy', 'harbormaster'], awardIcon = (k, size) => k === 'largestArmy' ? gicon('swords', { size }) : uiIcon(k === 'harbormaster' ? 'anchor' : k, size);
+/** The award a line of the log is about: [which, 'takes' or 'loses'], or null. */
+const awardOf = (text) => { for (const k of AWARDS) for (const w of ['takes', 'loses']) if (text.endsWith(` ${w} ${EN(k)}.`)) return [k, w]; return null; };
 export function mountGame(rootEl, { send: post, toast }) {
   const send = a => { if (a.type !== 'chat') nudged = nudgeKey; hideNudge(); return post(a); };
   rootEl.classList.add('hx-game');
@@ -230,9 +233,10 @@ export function mountGame(rootEl, { send: post, toast }) {
       else body += `${esc(m[3])}<span class="lpiece" style="color:${esc(col || 'inherit')}">${uiIcon(pieces[m[3].toLowerCase()], 18)}</span>`;
     }
     body += esc(text.slice(last));
+    const aw = hasP && !l.plain && awardOf(l.text); // +2 or -2 points: not a line like the others
     let dice = '';
     if (dk) dice = dk !== '#' ? `<span class="dice lsm">${diceFaces(...dk.split(',').map(Number))}</span>` : `<span class="ldie">${ROLL.exec(l.text)[1]}</span>`;
-    return `<div class="ll${starts ? ' lturn' : ''}${fresh ? ' fresh' : ''}"${hasP ? ` style="border-left-color:${esc(col)}"` : ''}>${pre}${body}${dice}</div>`;
+    return `<div class="ll${aw ? ` laward ${aw[1]}` : ''}${starts ? ' lturn' : ''}${fresh ? ' fresh' : ''}"${hasP ? ` style="border-left-color:${esc(col)}"` : ''}>${aw ? `<span class="law">${awardIcon(aw[0], 20)}</span>` : ''}${pre}${body}${aw ? ` <b class="lvp">${aw[1] === 'takes' ? '+2' : '\u22122'}</b>` : ''}${dice}</div>`;
   }
   // The log only grows (and drops its oldest lines past 80): append new lines, restyle the previous roll.
   // It follows new lines while scrolled to the bottom; scroll events keep that flag, so no layout is read here.
@@ -322,7 +326,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     const BASE_RES = ['wood', 'brick', 'wool', 'grain', 'stone'];
     const resPile = r => pile(bk[r] ?? 0, V.bankMax?.[r] ?? fallbackMax, c => miniCard(r, c, { w: 34, h: 48 }), N(r), r);
     const row1 = resTypes().filter(r => BASE_RES.includes(r)).map(resPile).join('') +
-      (V.devEnabled ? pile(V.deckCount, V.deckMax ?? V.deckCount, c => card(null, { w: 34, h: 48, back: 'action', count: c }), N('devCard', 2)) : '');
+      (V.devEnabled ? pile(V.deckCount, V.deckMax ?? V.deckCount, c => card(null, { w: 34, h: 48, back: 'action', count: c }), N('devCard', 2)).replace('<span ', `<span data-a="devbook" role="button" tabindex="0" aria-label="${esc(N('devCard', 2))}: ${L('Rules')}" `) : ''); // a click opens the book at these cards
     // Goods sit under the resource they come from (paper under wood, ...); others fill from the left.
     const base = resTypes().filter(r => BASE_RES.includes(r)), cols = base.length + (V.devEnabled ? 1 : 0);
     const SRC = { paper: 'wood', cloth: 'wool', coin: 'stone' };
@@ -482,6 +486,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     if (!was || !was.length || !now.length || V.phase === 'over') return; // just opened: nothing is news
     const from = was.length - overlap(was, now); // the lines after these are new
     if (!from) return; // another game, or too much missed
+    renderAward(V.log.slice(from));
     const l = V.log.slice(from).filter(x => x.p != null && x.p !== me && x.p >= 0 && PLAYS.test(x.text)).at(-1);
     if (!l) return;
     const what = PLAYS.exec(l.text)[1], k = Object.keys(DEV_TEXT).find(x => EN(x) === what);
@@ -491,6 +496,22 @@ export function mountGame(rootEl, { send: post, toast }) {
     playEl.innerHTML = `${k ? card(k, { w: 66, h: 92 }) : ''}<div>${logLine(l, '', false)}${k ? `<small>${esc(L(DEV_TEXT[k]))}</small>` : ''}</div>`;
     (el.board.parentNode || rootEl).appendChild(playEl);
     playEl.timer = setTimeout(() => { mine.remove(); if (playEl === mine) playEl = null; }, PLAYED_SHOWN_MS); playEl.timer.unref?.();
+  }
+
+  // ---------- an award that changed hands, large, for everyone: who has it now and who lost it ----------
+  let awardEl = null;
+  function renderAward(lines) {
+    const all = lines.filter(x => x.p != null && x.p >= 0).map(x => ({ p: x.p, l: x, a: awardOf(x.text) })).filter(x => x.a);
+    const now = all.filter(x => x.a[1] === 'takes').at(-1) || all.at(-1);
+    if (!now) return;
+    const k = now.a[0], lost = now.a[1] === 'takes' ? all.filter(x => x.a[0] === k && x.a[1] === 'loses' && x.p !== now.p).at(-1) : null;
+    if (awardEl) { clearTimeout(awardEl.timer); awardEl.remove(); }
+    const mine = awardEl = document.createElement('div'); awardEl.className = `g-played g-award ${now.a[1]}`; awardEl.setAttribute('aria-hidden', 'true'); // the log has it for screen readers
+    awardEl.style.setProperty('--pc', pcol(now.p));
+    const pts = (i, n) => `<span><b class="pn" style="--pc:${esc(pcol(i))}">${esc(nm(i))}</b> ${n} ${esc(N('vp', 2))}</span>`;
+    awardEl.innerHTML = `<span class="aw-i">${awardIcon(k, 64)}</span><div>${logLine({ ...now.l, plain: true }, '', false)}<small>${now.a[1] === 'takes' ? pts(now.p, '+2') : pts(now.p, '\u22122')}${lost ? pts(lost.p, '\u22122') : ''}</small></div>`;
+    (el.board.parentNode || rootEl).appendChild(awardEl);
+    awardEl.timer = setTimeout(() => { mine.remove(); if (awardEl === mine) awardEl = null; }, PLAYED_SHOWN_MS); awardEl.timer.unref?.();
   }
 
   // ---------- the cards I just got, above my hand for a moment; they fly there from the bank or the player who gave them ----------
@@ -1068,6 +1089,7 @@ export function mountGame(rootEl, { send: post, toast }) {
         return openMenu(b, [{ label: L('Points'), onClick: () => togglePoints(b, V) }, ...(host ? [{ label: `${on ? L('Hide {bank} counts') : L('Show {bank} counts')} ${L('(for everyone)')}`, onClick: () => send({ type: 'host.bankCounts', on: !on }) }] : []), ...(me != null ? [{ label: fly.on ? L('Turn off flying cards') : L('Turn on flying cards'), onClick: () => { fly.on = !fly.on; } }] : []), ...(Object.values(V.config.modules).some(Boolean) ? [{ label: L('How the expansions work'), onClick: () => intro(true) }] : []), ...botItems(b), ...endItem(b), { label: L('Chat rules'), onClick: openChatRules }, { label: L('Home'), onClick: () => { location.href = '/'; } }]);
       }
       case 'book': return openRules(V);
+      case 'devbook': return openRules(V, 'base', '{devCard+s}');
       case 'info': return togglePoints(b, V);
       case 'vp': return openText(b, pointsText(+d));
       case 'overhide': overOff = !overOff; return render();
@@ -1145,7 +1167,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   let lp = null;
   rootEl.addEventListener('touchstart', e => { const t = e.target.closest('.tile'); if (t) lp = setTimeout(() => { t.classList.add('lp'); setTimeout(() => t.classList.remove('lp'), 2500); }, 450); }, { passive: true });
   rootEl.addEventListener('touchend', () => clearTimeout(lp));
-  rootEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el.dice && el.dice.dataset.a) { e.preventDefault(); send({ type: 'roll' }); } });
+  rootEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el.dice && el.dice.dataset.a) { e.preventDefault(); send({ type: 'roll' }); } else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.a === 'devbook') { e.preventDefault(); openRules(V, 'base', '{devCard+s}'); } });
   el.form.addEventListener('submit', e => {
     e.preventDefault(); const i = el.form.querySelector('input'), v = i.value.trim();
     const go = () => { send({ type: 'chat', text: v }); i.value = ''; };

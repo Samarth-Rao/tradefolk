@@ -297,6 +297,7 @@ function updateAward(s, key, scores, min) {
   if (n !== 1 || !(max >= min)) next = null;
   if (next !== holder) {
     s.awards[key] = next;
+    if (holder != null) log(s, holder, `${nm(s, holder)} loses ${N(key)}.`);
     if (next != null) log(s, next, `${nm(s, next)} takes ${N(key)}.`);
     else if (holder != null) log(s, null, `${N(key)} is unclaimed.`);
   }

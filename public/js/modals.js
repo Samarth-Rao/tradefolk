@@ -44,10 +44,11 @@ const CSS = `
 `;
 function css() { if (document.getElementById('mdl-css')) return; const s = document.createElement('style'); s.id = 'mdl-css'; s.textContent = CSS + RULEBOOK_CSS; document.head.append(s); }
 
-export function openRules(V, startTab) {
+/** startPage: the title of the page to open at, as the rulebook writes it. */
+export function openRules(V, startTab, startPage) {
   css();
   const all = rulebookTabs(V);
-  let tab = startTab && all.some((x) => x[0] === startTab) ? startTab : 'base', sec = 0;
+  let tab = startTab && all.some((x) => x[0] === startTab) ? startTab : 'base', sec = Math.max(0, startPage ? entries(all.find((x) => x[0] === tab)[2]).findIndex((e) => e.some((p) => p.title === startPage)) : 0);
   const back = document.createElement('div'); back.className = 'mdl-back';
   const prev = document.activeElement;
   const close = () => { back.remove(); document.removeEventListener('keydown', key); prev?.focus?.(); };
