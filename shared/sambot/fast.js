@@ -55,6 +55,7 @@ function prep(bot, w, persona) {
   K.setDiscardCost(CONST.DISCARD_COST * persona.discard_fear);
   K.setRoadThin(bot.roadThin);
   K.setWinGaps(bot.winGaps);
+  K.setNet(bot.net);
   const ok = K.load(w);
   if (ok) fastStats.loads++; else fastStats.bails++;
   return ok;

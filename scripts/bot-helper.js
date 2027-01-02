@@ -4,7 +4,7 @@
 //   node scripts/bot-helper.js [--site https://www.tradefolk.io] [--key-file ~/.tradefolk-helper-key] [--threads 3] [--minutes 15]
 //                              [--bot my-bot.js] [--opts '{"roots":64}']
 //
-// It plays the same bot as the site. --bot (a module with botStart, as in shared/bot.js) and --opts (more options for the
+// It plays the same bot as the site, and the stronger Max (server/max) when the site is started with SAMBOT_MAX=3. --bot (a module with botStart, as in shared/bot.js) and --opts (more options for the
 // bot) give the Max seats something stronger, but not in ranked games. The key is the site's BOT_HELPER_KEY.
 import fs from 'node:fs';
 import http from 'node:http';

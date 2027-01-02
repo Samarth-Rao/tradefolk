@@ -232,6 +232,8 @@ export function nextOptions(opts, w, temperature) {
     winSteal: opts.winsteal ?? (next.fk || (port && port.steal) ? ROOT_WINSTEAL : 0), // a steal on my turn that may complete a winning line: bonus = its chance; a knight is played for one from this chance (0 = off)
     winTurn: opts.winturn ?? (next.fk || (port && port.winTurn) ? ROOT_WINTURN : 0), // a line of builds and bank trades that wins this turn is played when there is one (winturn.js); on where the corrections are
     playouts: opts.playouts && plain && !old && !isMax && next.fk && w && w.players.length >= 3 && w.players.length <= 4 ? opts.playouts : null, // close moves are played out (playout.js): { n1, n2, turns, mine, others, prior, always }; off by default, the base game at 3-4 seats only
+    prior: opts.prior || null, adv: opts.adv || null, // the server's Max: what a strong network's opinion counts for, { k, open, road, answer }, and its opinion of a move (server/max)
+    net: plain && opts.net > 0 && (opts.fast ?? true) === true && opts.gameId !== 'playout' && w && w.phase !== 'setup' ? Math.min(1, opts.net) : 0, // the server's Max: the second judge's share of every win chance (kernel.js useJudge)
     onMoves: opts.onMoves || null, // research tools: called with my scored moves [[value, action]] and my pick at each turn decision
   };
 }
@@ -414,6 +416,24 @@ export const ROOT_WINGAPS = [1.0089811959589874, 0.9961462527366421, 1.961576163
 const isSettle = ([, m]) => m.act.type === 'build' && m.act.kind === 'settlement';
 const roadBreaks = (bot, w, scored) => bot.roadKeep && scored.some(isSettle) && w.hand.wood > 0 && w.hand.brick > 0 && w.hand.wool > 0 && w.hand.grain > 0 && (w.hand.wood < 2 || w.hand.brick < 2);
 
+/**
+ * bot.prior { k } (the server's Max): the best 30 moves by half the search and half the forecast, plus what a strong network says of
+ * each (bot.adv(act): its logit), k win chance a unit. With bot.playOut the closest ones are then played out.
+ */
+function priorPick(bot, w, scored, keep) {
+  const top = scored.slice().sort((a, b) => b[0] - a[0]).slice(0, 30), bias = rootBias(bot, w, false), L = top.map(([, m]) => bot.adv(m.act)), most = Math.max(...L), all = [];
+  let best = null, bv = -Infinity;
+  top.forEach(([v, m], i) => {
+    const end = m.act.type === 'endTurn'; let f = 0, p = 0;
+    if (i < 8) for (const [x, q] of end ? [[w, 1]] : m.outs()) { f += q * rollout(bot, x, { rounds: 2, samples: 60, seed: w.turn, buildNow: !end }).value; p += q; }
+    const s = 0.5 * v + 0.5 * (p ? f / p : v - 0.02) + bias(m.act) + bot.prior.k * Math.max(-12, L[i] - most) - (keep && m.act.type === 'build' && m.act.kind === 'road' && bot.prior.k < 0.5 ? 10 : 0);
+    all.push({ m, prior: s });
+    if (s > bv) { bv = s; best = m; }
+  });
+  if (!bot.playOut || all.length < 2) return best;
+  return bot.playOut(all.sort((a, b) => b.prior - a.prior).slice(0, 6), best !== top[0][1] || L[top.findIndex(([, m]) => m === best)] < most);
+}
+
 function rootBias(bot, w, keep) {
   const devBias = bot.devBias, pb = bot.playBias || 0; // lab (opts.playbias): a bonus for playing a progress card (oracle: holding them is the largest card regret)
   const sb = isIslands(w) ? bot.shipBias || 0 : 0; // Seafaring, islands map: the win model undervalues ships (ROOT_SHIPBIAS)
@@ -446,6 +466,7 @@ export function forecastPick(bot, w, scored) {
   const keep = roadBreaks(bot, w, scored);
   if (keep && !top.some(isSettle)) top.push(scored.slice().sort((a, b) => b[0] - a[0]).find(isSettle));
   if (top.length < 2) return null;
+  if (bot.prior && bot.adv) return priorPick(bot, w, scored, keep);
   if (bot.roadGate || bot.onePly) return roadGatePick(bot, w, top);
   if (bot.race && bot.fast === true) { const m = racePick(bot, w, top, keep); if (m !== undefined) return m; }
   let best = null, bv = -Infinity;
@@ -743,12 +764,13 @@ function bookScore(terms, d, me) {
 export function setupByFinal(bot, w, settleOptions) {
   const second = (w.pending && w.pending.round) >= 2, me = w.you;
   const part = bot.book ? (second ? bot.book.second : bot.book.first) : null;
-  const top = part && part.top > 0 ? part.top : second ? SECOND_SHORTLIST : Math.max(1, bot.lookahead);
+  const prior = bot.adv && bot.prior && bot.prior.open;
+  const top = prior ? 14 : part && part.top > 0 ? part.top : second ? SECOND_SHORTLIST : Math.max(1, bot.lookahead);
   const first = settleOptions(bot, w, me, second, top).sort((a, b) => b[0] - a[0]); // positions for the shortlist only
   if (!first.length) return undefined;
   let best = first[0][1], bv = -Infinity, v2 = -Infinity;
   for (const d of completions(bot, w, first.slice(0, top), settleOptions)) {
-    const v = part ? bookScore(part.terms, d, me) : d.v;
+    const v = (part ? bookScore(part.terms, d, me) : d.v) + (prior ? prior * Math.max(-12, bot.adv(d.act)) : 0);
     if (v > bv) { v2 = bv; bv = v; best = d.act; } else if (v > v2) v2 = v;
   }
   if (bot.onGap) bot.onGap(Number.isFinite(v2) ? bv - v2 : Infinity); // analysis only (ranked/engine-match.js)

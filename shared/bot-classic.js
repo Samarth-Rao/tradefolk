@@ -387,12 +387,13 @@ export const botLabel = (id) => (BOT_PRESETS.find((l) => l.id === id) || BOT_LEV
 
 // opts.ratings: { seat: rating } in ranked games, so SamBot can weigh strong players as bigger threats.
 // opts.gameId: a stable id per game, so SamBot's per-game memory never mixes two games.
+// opts.max: in the server's thread, how Max plays the base game at 3-4 seats instead of with PLAYOUTS (server/max).
 export function botAction(view, p, level = 'normal', opts = {}) {
   const job = botStart(view, p, level, opts);
   while (!job.done) job.step(8);
   return job.act;
 }
-const PLAYOUTS = { n1: 24, n2: 72, turns: 16, mine: true, others: true, full: { samples: 16, turns: 8 } }; // full: my own seat with its forecast for 8 turns: varied +1.9 ±0.8 more. Before that, with 5 offers in 3 waits, against level 10: varied +4.0 ±1.5 (71.8%); the max mode on the same boards: +0.1 ±1.6
+export const PLAYOUTS = { n1: 24, n2: 72, turns: 16, mine: true, others: true, full: { samples: 16, turns: 8 } }; // full: my own seat with its forecast for 8 turns: varied +1.9 ±0.8 more. Before that, with 5 offers in 3 waits, against level 10: varied +4.0 ±1.5 (71.8%); the max mode on the same boards: +0.1 ±1.6
 const playsOut = (v) => v.players.length >= 3 && v.players.length <= 4 && !Object.values(v.config?.modules || {}).some((x) => x === true);
 // Five or more in the base game: level 10's play. The max mode, used there until 12/30, lacks its later parts and lost to it 375 wins to 594 (1,081 games
 // of 6), and with those parts added 664 to 738 (5, 6 and 8). Playouts are not measured at these sizes.
@@ -423,7 +424,7 @@ function decideFor(view, p, level, opts, later) {
   const sam = /^sam(\d+)(max)?$/.exec(level);
   if (sam && samStart) {
     const so = { ratings: opts.ratings, gameId: opts.gameId };
-    const job = samStart(view, p, !sam[2] ? { ...so, level: Number(sam[1]) } : playsOut(view) ? { ...so, level: 10, playouts: PLAYOUTS } : bigBase(view) ? { ...so, level: 10 } : { ...so, mode: 'max' }), a = job.act;
+    const job = samStart(view, p, !sam[2] ? { ...so, level: Number(sam[1]) } : playsOut(view) ? { ...so, level: 10, ...(opts.max || { playouts: PLAYOUTS }) } : bigBase(view) ? { ...so, level: 10 } : { ...so, mode: 'max' }), a = job.act;
     if (!job.done) later(job);
     if (a && a.type === 'wait') return a; // waiting for answers to its own offer: not a move, so not counted
     st.n++;

@@ -1,0 +1,10 @@
+{
+  "weights": "gs/weights/model.f16.safetensors",
+  "counts": false,
+  "play": {
+    "net": 0.6,
+    "prior": { "k": 0.05, "open": 0.05, "road": 0.03, "answer": 0.002 },
+    "foresee": 0.5,
+    "waits": 3
+  }
+}

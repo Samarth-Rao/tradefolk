@@ -358,6 +358,7 @@ export function load(w) {
   ttNow++; ttCount = 0; // remembered positions belong to one loaded position
   if (ttNow > 0x3fffffff) { ttGen.fill(0); ttNow = 1; }
   aborted = 0;
+  if (netShare > 0) netLoad(w);
   return true;
 }
 
@@ -602,9 +603,167 @@ function evalLogits(asIfEnded, curSeat = -1) {
   }
 }
 
+// ---------------------------------------------------------------- a second judge, for the server's Max (server/max/judge.js)
+// A small network that judges positions beside the win model. It is given from outside, so that the page never fetches it: useJudge({ ROWS, NET_FEATURES, netForward }).
+let ROWS = null, NET_FEATURES = 0, netForward = null;
+export function useJudge(j) { ROWS = j ? j.ROWS : null; NET_FEATURES = j ? j.NET_FEATURES : 0; netForward = j ? j.netForward : null; }
+let netShare = 0, netHere = false; // how much of a win chance comes from it (next.js net), and whether it knows the loaded position
+const netP = new Float64Array(MAXP), ownNow = new Float64Array(5), OWN = { soldier: 0, roadBuilding: 1, yearOfPlenty: 2, monopoly: 3, victoryPoint: 4 };
+let playKnight = 0, turnNow = 0;
+export function setNet(share) { netShare = share > 0 && ROWS ? share : 0; }
+/** What the judge needs of a position beside the frame. It was trained on the base game to 10 points, at 4 seats; 3 play by it too. */
+function netLoad(w) {
+  netHere = memoOn && (n === 3 || n === 4) && vpTarget === 10 && devEnabled === 1;
+  if (!netHere) return;
+  ownNow.fill(0); playKnight = 0; turnNow = w.turn || 0;
+  for (const c of w.dev) { if (!c.guess && OWN[c.type] !== undefined) ownNow[OWN[c.type]]++; if (c.type === 'soldier' && c.turn < w.turn) playKnight = 1; }
+}
+const nodeBit = (M, v) => (M[v >> 5] >>> (v & 31)) & 1;
+const near0 = Array.from({ length: MAXP }, () => new Int32Array(8)), near1 = Array.from({ length: MAXP }, () => new Int32Array(8));
+/**
+ * What the pieces alone say of seat q's room to grow, kept by the pieces' hash; the place in memoV: [second best spot I can settle now,
+ * the best nobody else reaches, how many others reach too, the best one road away nobody else reaches, any spot now, any one road away].
+ */
+function netRoom(q) {
+  const m = memoAt(q, 510) * NPROD;
+  if (memoHit) return m;
+  const words = (nV + 31) >> 5;
+  for (let j = 0; j < n; j++) { // near0: open corners at seat j's road ends, near1: those one step from where it can walk
+    const a = near0[j], b = near1[j];
+    a.fill(0); b.fill(0); stamp++;
+    for (let e = 0; e < nE; e++) if (rOwner[e] === j) { seen[eA[e]] = stamp; seen[eB[e]] = stamp; }
+    for (let v = 0; v < nV; v++) {
+      const ends = seen[v] === stamp, own = bOwner[v] === j;
+      if (ends && buildable(v)) a[v >> 5] |= 1 << (v & 31);
+      if (!ends && !own) continue;
+      if (bOwner[v] !== -1 && !own) continue; // somebody else's building: no way through
+      b[v >> 5] |= 1 << (v & 31);
+      for (let i = v * 3, z = i + 3; i < z; i++) { const u = vAdj[i]; if (u >= 0) b[u >> 5] |= 1 << (u & 31); }
+    }
+    for (let v = 0; v < nV; v++) if (nodeBit(b, v) && (nodeBit(a, v) || !buildable(v))) b[v >> 5] &= ~(1 << (v & 31));
+  }
+  let a = 0, b = 0, alone = 0, shared = 0, next = 0, s0 = 0, s1 = 0;
+  for (let v = 0; v < nV; v++) {
+    const now = nodeBit(near0[q], v), one = nodeBit(near1[q], v);
+    if (!now && !one) continue;
+    let rival = 0;
+    for (let j = 0; j < n; j++) if (j !== q) rival |= nodeBit(near0[j], v) | nodeBit(near1[j], v);
+    const val = nodeValue[v];
+    if (now) { s0 = 1; if (val > a) { b = a; a = val; } else if (val > b) b = val; if (rival) shared++; else if (val > alone) alone = val; }
+    if (one) { s1 = 1; if (!rival && val > next) next = val; }
+  }
+  if (words > 8) throw new Error('kernel: board too large for the judge');
+  memoV[m] = b; memoV[m + 1] = alone; memoV[m + 2] = shared; memoV[m + 3] = next; memoV[m + 4] = s0; memoV[m + 5] = s1;
+  return m;
+}
+const ROAD_SETT = Float64Array.of(2, 2, 1, 1, 0), WAITS = Float64Array.of(1, 2, 3.5, 5, 7, 10, 14, 20, 32);
+let etaH = 0, etaP = 0, etaMask = 0;
+function etaOk(cost, c, T) { // after T rolls: the hand and its production at etaH and etaP, the rest at my bank rates, pay for it
+  let lack = 0, spare = 0;
+  for (let r = 0; r < NR; r++) {
+    const d = F[etaH + r] + F[etaP + r] * T - cost[c + r];
+    if (d < 0) lack -= d; else spare += d / (etaMask >> r & 1 ? 2 : etaMask & 32 ? 3 : 4);
+  }
+  return spare >= lack - 1e-9;
+}
+function eta(cost, c) { // exp(-T / 6), T: rolls until it can be paid
+  if (etaOk(cost, c, 0)) return 1;
+  let lo = 0;
+  for (let i = 0; i < 9; i++) {
+    const g = WAITS[i];
+    if (etaOk(cost, c, g)) { const m = (lo + g) / 2; return Math.exp(-(etaOk(cost, c, m) ? (lo + m) / 2 : (m + g) / 2) / 6); }
+    lo = g;
+  }
+  return 0;
+}
+/** Every seat's features for the judge into its ROWS. cur: the seat that rolls next. */
+function netRows(cur) {
+  let t1 = 0, t2 = 0;
+  for (let q = 0; q < n; q++) {
+    const o = fp + GN + q * SS, v = F[o + S_VALID];
+    if (!(v & 1)) computeProd(q, o);
+    if (!(v & 2)) computeExp(q, o);
+    const vp = q === me ? F[fp + G_VPME] : F[o + S_VP] + hidden[q];
+    if (vp > t1) { t2 = t1; t1 = vp; } else if (vp > t2) t2 = vp;
+  }
+  const mid = Math.max(0, Math.min(1, (t1 - 4) / 2)), late = Math.max(0, Math.min(1, (t1 - 6) / 2)), deck = F[fp + G_DECK];
+  for (let q = 0; q < n; q++) {
+    const o = fp + GN + q * SS, mine = q === me, R = ROWS, room = netRoom(q);
+    let k = q * NET_FEATURES;
+    const pts = mine ? F[fp + G_VPME] : F[o + S_VP] + hidden[q], vp = vpSc * pts;
+    const p0 = F[o + S_PRD], p1 = F[o + S_PRD + 1], p2 = F[o + S_PRD + 2], p3 = F[o + S_PRD + 3], p4 = F[o + S_PRD + 4];
+    const t0 = F[o + S_TP], r1 = F[o + S_TP + 1], r2 = F[o + S_TP + 2], r3 = F[o + S_TP + 3], r4 = F[o + S_TP + 4];
+    const pT = p0 + p1 + p2 + p3 + p4, tT = t0 + r1 + r2 + r3 + r4, mask = F[o + S_PMASK];
+    let port2 = 0;
+    if (mask & 31) {
+      let seq = F[o + S_PSEQ];
+      const cnt = Math.floor(seq / 2097152);
+      seq -= cnt * 2097152;
+      for (let i = 0; i < cnt; i++) { const t = seq % 8; seq = (seq - t) / 8; port2 += t < 5 ? F[o + S_PRD + t] : 0; }
+    }
+    const c0 = F[o + S_H], c1 = F[o + S_H + 1], c2 = F[o + S_H + 2], c3 = F[o + S_H + 3], c4 = F[o + S_H + 4];
+    const handN = mine ? c0 + c1 + c2 + c3 + c4 : F[o + S_HC];
+    let oR = 0, oA = 0, ov = 0, hot = 0, un = 0;
+    for (let j = 0; j < n; j++) {
+      if (j === q) continue;
+      const oj = fp + GN + j * SS, v = j === me ? F[fp + G_VPME] : F[oj + S_VP] + hidden[j];
+      if (F[oj + S_RL] > oR) oR = F[oj + S_RL];
+      if (F[oj + S_SO] > oA) oA = F[oj + S_SO];
+      if (v > ov) ov = v;
+      if (v >= vpTarget - 2) hot++;
+      un += j === me ? F[fp + G_DEVN] : F[oj + S_DC];
+    }
+    const rl = F[o + S_RL], kn = F[o + S_SO], rel = (q - cur + n) % n, devs = mine ? F[fp + G_DEVN] : F[o + S_DC], exN = F[o + S_EXN], exR = F[o + S_EXR];
+    const pr = F[o + S_PR], ps = F[o + S_PS], pc = F[o + S_PC], hR = F[fp + G_LR] === q, hA = F[fp + G_LA] === q;
+    // the linear model's own features, in its order (evalLogits)
+    R[k++] = vp; R[k++] = p0; R[k++] = p1; R[k++] = p2; R[k++] = p3; R[k++] = p4;
+    R[k++] = (p0 > 0 ? 1 : 0) + (p1 > 0 ? 1 : 0) + (p2 > 0 ? 1 : 0) + (p3 > 0 ? 1 : 0) + (p4 > 0 ? 1 : 0);
+    R[k++] = F[o + S_ROB]; R[k++] = mask & 32 ? 1 : 0; R[k++] = port2; R[k++] = handN; R[k++] = handN > 7 ? handN - 7 : 0;
+    R[k++] = c3 >= 2 && c4 >= 3 ? 1 : 0; R[k++] = c0 >= 1 && c1 >= 1 && c2 >= 1 && c3 >= 1 ? 1 : 0; R[k++] = c2 >= 1 && c3 >= 1 && c4 >= 1 ? 1 : 0; R[k++] = c0 >= 1 && c1 >= 1 ? 1 : 0;
+    R[k++] = c0 < 4 ? c0 : 4; R[k++] = c1 < 4 ? c1 : 4; R[k++] = c2 < 4 ? c2 : 4; R[k++] = c3 < 4 ? c3 : 4; R[k++] = c4 < 4 ? c4 : 4;
+    R[k++] = F[o + S_NCIT]; R[k++] = ps === 0 ? 1 : 0; R[k++] = exN < 4 ? exN : 4; R[k++] = F[o + S_EXB0]; R[k++] = F[o + S_EXB1]; R[k++] = F[o + S_EXB2]; R[k++] = exR < 10 ? exR : 10;
+    R[k++] = rl; R[k++] = Math.max(-5, Math.min(5, rl - oR)); R[k++] = kn; R[k++] = Math.max(-3, Math.min(3, kn - oA)); R[k++] = devs;
+    R[k++] = rel === 1 ? 1 : 0; R[k++] = rel === 2 ? 1 : 0; R[k++] = rel === 3 ? 1 : 0; R[k++] = pT * vp;
+    R[k++] = t0; R[k++] = r1; R[k++] = r2; R[k++] = r3; R[k++] = r4;
+    R[k++] = Math.max(0, 2 - c3) + Math.max(0, 3 - c4);
+    R[k++] = Math.max(0, 1 - c0) + Math.max(0, 1 - c1) + Math.max(0, 1 - c2) + Math.max(0, 1 - c3);
+    R[k++] = Math.max(0, 1 - c2) + Math.max(0, 1 - c3) + Math.max(0, 1 - c4);
+    R[k++] = tT * vp; R[k++] = handN > 7 ? Math.floor(handN / 2) * P7[rel] : 0;
+    // what the linear model adds beside them, the awards, the points
+    let x = 0;
+    if (thin !== null && hR && pts < thin[2]) { const g = rl - oR; x = g <= 1 ? thin[0] : g === 2 ? thin[1] : 0; }
+    if (gaps !== null) x = gapSum(gaps, x, pts, mine ? F[fp + G_MYVPC] : hidden[q], rl, kn, oR, oA, hR, hA, devs, pr, ps, pc, exN, F[o + S_EXB1], F[o + S_EXB2], tT, F[o + S_UP], Math.min(r3, r4), F[o + S_BOTH], mine ? F[fp + G_MONO] : 0);
+    R[k++] = x; R[k++] = hR ? 1 : 0; R[k++] = hA ? 1 : 0; R[k++] = mine ? 1 : 0;
+    for (let t = 3; t <= 8; t++) R[k++] = Math.max(0, Math.min(1, pts - t));
+    R[k++] = ov; R[k++] = pts - ov;
+    for (let r = 0; r < NR; r++) R[k++] = mask >> r & 1 ? F[o + S_PRD + r] : 0;
+    R[k++] = pr / 15; R[k++] = ps / 5; R[k++] = pc / 4;
+    const s0 = memoV[room + 4], s1 = memoV[room + 5], town = ps < 5;
+    R[k++] = memoV[room]; R[k++] = memoV[room + 1]; R[k++] = memoV[room + 2]; R[k++] = memoV[room + 3];
+    etaH = o + S_H; etaP = o + S_PRD; etaMask = mask;
+    R[k++] = town && pc > 0 ? eta(COST, C_CITY) : 0; R[k++] = s0 && ps > 0 ? eta(COST, C_SETT) : 0;
+    R[k++] = !s0 && s1 && ps > 0 && pr > 0 ? eta(ROAD_SETT, 0) : 0; R[k++] = deck > 0 ? eta(COST, C_DEV) : 0;
+    R[k++] = F[o + S_UP];
+    R[k++] = hR ? 0 : Math.max(0, 5 - Math.max(0, Math.max(5, oR + 1) - rl)); R[k++] = hA ? 0 : Math.max(0, 4 - Math.max(0, Math.max(3, oA + 1) - kn));
+    for (let t = 0; t < 5; t++) R[k++] = mine ? ownNow[t] : 0;
+    R[k++] = mine ? playKnight : 0;
+    R[k++] = deck / 25; R[k++] = turnNow / 60; R[k++] = mine ? 0 : hidden[q]; R[k++] = pT; R[k++] = tT;
+    R[k++] = hot; R[k++] = Math.min(r3, r4); R[k++] = Math.min(t0, r1); R[k++] = 1 / Math.max(1, vpTarget - pts);
+    // the table: its top score, by range; cards nobody has shown; boxed in
+    const T = tT * vp / Math.max(1, vp);
+    R[k++] = t1; R[k++] = t1 - t2; R[k++] = un; R[k++] = T * mid; R[k++] = T * late; R[k++] = pts * mid; R[k++] = pts * late; R[k++] = exR === 0 ? 1 : 0;
+  }
+}
+/** Each seat's chance by the judge into out. */
+export function netProbs(asIfEnded, out) { netRows(asIfEnded ? (me + 1) % n : current); return netForward(n, out); }
+
 /** P(I win) for the current frame (brain.js value). */
 export function value(asIfEnded) {
   if (F[fp + G_VPME] >= vpTarget) return 1;
+  if (netShare > 0 && netHere) { const v = netProbs(asIfEnded, netP)[me]; return netShare >= 1 ? v : (1 - netShare) * linear(asIfEnded) + netShare * v; }
+  return linear(asIfEnded);
+}
+function linear(asIfEnded) {
   evalLogits(asIfEnded);
   let m = LOG[0];
   for (let q = 1; q < n; q++) if (LOG[q] > m) m = LOG[q];
@@ -622,6 +781,7 @@ export function probs(asIfEnded, out) {
   let z = 0;
   for (let q = 0; q < n; q++) { const e = Math.exp(LOG[q] - m); out[q] = e; z += e; }
   for (let q = 0; q < n; q++) out[q] /= z;
+  if (netShare > 0 && netHere) { netProbs(asIfEnded, netP); for (let q = 0; q < n; q++) out[q] = (1 - netShare) * out[q] + netShare * netP[q]; }
   return out;
 }
 

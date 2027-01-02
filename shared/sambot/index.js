@@ -646,7 +646,7 @@ const OFFER_MS = TRADE_ANSWER_MS + TRADE_GRACE_MS;
 const HUMAN_WAITS = { max: 3, top: 2 };
 const humanMost = () => HUMAN_TURN_OFFERS;
 function humanTurnOffers(w, bot) { // offers a turn; waits with bot.atOnce
-  const most = bot.atOnce > 1 ? HUMAN_WAITS[bot.max || bot.playouts ? 'max' : 'top'] : humanMost(bot), share = bot.max || bot.playouts ? OFFER_TIME_SHARE : 0.5;
+  const top = bot.max || bot.playouts || bot.prior, most = bot.atOnce > 1 ? HUMAN_WAITS[top ? 'max' : 'top'] : humanMost(bot), share = top ? OFFER_TIME_SHARE : 0.5;
   const lim = w.phase === 'main' ? timeLimit(w, (w.config && w.config.timer) || 'normal') : null;
   return lim ? Math.max(1, Math.min(most, Math.floor(share * lim / OFFER_MS))) : most;
 }
@@ -1070,7 +1070,8 @@ function answerOffer(bot, w) {
   if (refuses(bot, w, t.from)) return { type: 'respondTrade', accept: false };
   if (canPay(w.hand, t.get) && !bankBeats(w, t.get, t.give) && !handsWin(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get) && !awardGift(bot, ensureHas(w, t.from, t.give), t.from, t.give, t.get)) {
     const u = tradeUtility(bot, w, t.from, playerTrade(w, t.from, me, t.give, t.get));
-    if (u != null && foresee(bot, w, t.from, t.give, t.get, u) > bot.persona.margin + bot.pickAns) return { type: 'respondTrade', accept: true };
+    const said = bot.adv && bot.prior && bot.prior.answer ? bot.prior.answer * Math.max(-8, Math.min(8, bot.adv({ type: 'respondTrade' }))) : 0;
+    if (u != null && said + foresee(bot, w, t.from, t.give, t.get, u) > bot.persona.margin + bot.pickAns) return { type: 'respondTrade', accept: true };
   }
   if (bot.counter && countersOn(t)) {
     const c = bestCounter(bot, w, t, (after, c, wj) => tradeUtility(bot, wj, t.from, after));
@@ -1358,7 +1359,7 @@ function settleOptions(bot, w, me, second, keep = Infinity) {
 }
 
 function setupRoad(bot, w) {
-  const scored = R.legalRoads(w, w.you).map((e) => [value(bot, build(w, w.you, 'road', e, { free: true }), false), { type: 'placeRoad', edge: e }]);
+  const scored = R.legalRoads(w, w.you).map((e) => [value(bot, build(w, w.you, 'road', e, { free: true }), false) + (bot.adv && bot.prior && bot.prior.road ? bot.prior.road * Math.max(-12, bot.adv({ type: 'build', kind: 'road', at: e })) : 0), { type: 'placeRoad', edge: e }]);
   if (w.sea) for (const e of R.legalShips(w, w.you)) scored.push([value(bot, build(w, w.you, 'ship', e, { free: true }), false), { type: 'placeShip', edge: e }]);
   return scored.length ? choose(bot, scored)[1] : undefined;
 }
@@ -1570,6 +1571,7 @@ export function samAction(view, p, opts = {}) {
     if (view.current === p && !view.trade) return { type: 'endTurn' };
   }
   const w = prepare(view, p, opts.peekHands, opts); // peekHands: test-only, true opponent hands
+  if (opts.network) opts = opts.network.see(view, p, opts, (trackedMem(view, p) || {}).played); // the server's Max: a strong network's opinion of my moves (server/max)
   const bot = makeBot(opts, w);
   bot.view = view;
   if (bot.relFix) w.relFix = bot.relFix; // 5-8 players' turn order in the features (next.js ROOT_RELFIX)
@@ -1701,7 +1703,7 @@ function withMemories(sim, f) {
 
 function playOut(bot, w, cands, differ, opts) {
   const me = w.you, notes = ownNotes(w), mem = trackedMem(bot.view, me);
-  const { later, peekHands, onGap, onMoves, ratings, playouts, ...plain } = opts;
+  const { later, peekHands, onGap, onMoves, ratings, playouts, prior, adv, ...plain } = opts;
   // The seats of a playout: this bot with a shorter search and no forecast (its offers: only those that win).
   const light = { ...plain, gameId: SIM, skill: false, depth: 2, rootf: 0, robf: 0, selfoffer: 0, noOffers: true, pickans: 0, learn: 0, learncounter: 0, offerorder: 0 };
   // In place of it, my own seat with (nearly) all it has: playouts.full = { samples: dice runs of its forecast (0 = as many as always), turns: only for so many turns, light after that }. No offers but those that win.
@@ -1724,7 +1726,7 @@ function playOut(bot, w, cands, differ, opts) {
       const x = prepare(v, me, hands, opts);
       if (bot.relFix) x.relFix = bot.relFix;
       if (bot.persona.suspicion !== 1) x.hidden = hiddenVp(x, me, bot.persona.suspicion, idleTurns(v, me), opts.hvCal ? HV_CAL : null);
-      return value(bot, x);
+      return value(bot.net ? { ...bot, net: 0 } : bot, x); // the win model alone, as in the playout
     },
   });
   if (later && !job.done) later.job = job; else while (!job.step(1));

@@ -3,6 +3,7 @@
 // none was asked for a while, so a quiet server holds no memory for it. If it fails or is stuck, or with SAMBOT=off
 // in the environment, SamBot's seats play as the Classic hard bot. A helper on the owner's computer (server/helper.js) is
 // asked first when one is connected; whatever it does not answer is answered here, as if it did not exist.
+// With SAMBOT_MAX=3 in the environment Max plays the base game with four players in a stronger form (server/max), here and in the helper.
 import { Worker } from 'node:worker_threads';
 import { boardText } from './board-text.js';
 
@@ -11,7 +12,8 @@ const HURRY_MS = 300; // at least this much is left for a move that the helper d
 const MAX_KEPT = 500, NOTES_TURNS = 3; // seats whose notes are kept; rounds after which notes are too old to help
 const MEMORY = { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 }; // small new space: the thread makes much short-lived data, and without a limit it keeps some 50 MB more
 
-export function createBots({ botStart, think, isSam, off = process.env.SAMBOT === 'off', idleMs = IDLE_MS, slowMs = SLOW_MS, memory = MEMORY, limitMs, helper = null, own, keep = false, file = new URL('./bot-worker.js', import.meta.url), log = console.error }) {
+const MAX3 = (process.env.SAMBOT_MAX ?? (/^https:\/\/(www\.)?tradefolk\.io\/?$/.test(process.env.PUBLIC_URL || '') ? '3' : '')) === '3'; // on tradefolk.io unless SAMBOT_MAX says otherwise (2: the Max before it)
+export function createBots({ botStart, think, isSam, off = process.env.SAMBOT === 'off', idleMs = IDLE_MS, slowMs = SLOW_MS, memory = MEMORY, limitMs, helper = null, own, keep = false, max3 = MAX3, file = new URL('./bot-worker.js', import.meta.url), log = console.error }) {
   let worker = null, threads = 0, nextId = 1, idle = null, restUntil = 0;
   let stuck = null; // runs while questions are open, and starts again with every sign of life from the thread
   const open = new Map(); // id -> the question
@@ -56,7 +58,7 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
   function rest() { clearTimeout(idle); idle = setTimeout(() => (open.size ? rest() : drop()), idleMs); idle.unref(); }
   function start() {
     threads++;
-    worker = new Worker(file, { resourceLimits: memory, workerData: { limitMs, own } });
+    worker = new Worker(file, { resourceLimits: memory, workerData: { limitMs, own, max: typeof max3 === 'object' ? max3 : undefined } });
     worker.unref(); // it never keeps the server from stopping
     worker.on('message', ({ id, act, cut, error, beat, mem }) => {
       if (beat) for (const [i, q] of [...open]) if (!q.alive()) { worker.postMessage({ cancel: i }); take(i); q.gone(); } // no thinking for nothing
@@ -91,6 +93,7 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
      * check(act): what is wrong with a helper's move, or nothing. notes: in the helper program, what the site sent.
      */
     ask(look, p, level, opts, alive, then, gone, check, notes) {
+      if (max3 && level === 'sam10max') opts = { ...opts, max3: true }; // for the thread that thinks, here or at the helper
       const at = Date.now(), q = { look, p, level, opts, alive, then, gone, at, notes };
       if (!isSam(level)) return classic(q);
       if (!helper?.ready()) return here(q);
