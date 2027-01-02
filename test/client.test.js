@@ -26,7 +26,7 @@ class El {
   removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter((x) => x !== f); }
   fire(t, e) { for (const f of [...(this.listeners[t] || [])]) f(e); }
   setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; }
-  appendChild(e) { e.parent = this; return e; } insertAdjacentHTML(_, h) { this.html += h; } remove() {}
+  appendChild(e) { e.parent = this; return e; } insertAdjacentHTML(_, h) { this.html += h; } remove() {} scrollIntoView() {}
   getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }
 }
 const store = { hx_known: '["knights","seafarers","explorers"]' }; // the slides on the expansions are not opened
@@ -212,6 +212,27 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   assert.match(applyAction(s, me, cards).error, /changed/, 'a click on a yes never takes a counteroffer'); assert.equal(s.trades.length, 1);
   assert.ok(!applyAction(s, me, { ...cards, give: { wood: 2 } }).error, 'the counteroffer itself can be taken'); assert.equal(s.players[me].hand.wood, 0);
   ok('a yes shows how to make the deal');
+}
+{ // the trade menu goes when my turn ends; opened while another plays, to get ready or to counter, it stays
+  const s = game(), me = s.current, o = (me + 1) % 3, x = (me + 2) % 3; s.phase = 'main'; s.players.forEach((p) => { for (const r in p.hand) p.hand[r] = 1; });
+  const u = screen(s, me), menu = () => /class="tbox panel trade tray"/.test(u.html('.g-float')), next = (p) => { s.phase = 'main'; s.pending = null; assert.ok(!applyAction(s, p, { type: 'endTurn' }).error); u.update(); };
+  u.click({ a: 'trade' }); u.click({ a: 'handgive', d: 'wood' }); assert.ok(menu()); u.update(); assert.ok(menu(), 'open as long as it is my turn');
+  next(me); assert.equal(s.current, o); assert.ok(!menu(), 'gone with my turn');
+  u.click({ a: 'trade' }); assert.ok(menu()); s.phase = 'main'; u.update(); assert.ok(menu(), 'opened in their turn: stays'); u.click({ a: 'dooffer' }); assert.deepEqual(u.sent.at(-1).give, {}, 'nothing is left from my turn');
+  next(o); assert.ok(menu(), 'their turn ends'); next(x); assert.equal(s.current, me); assert.ok(menu(), 'ready for my turn');
+  next(me); assert.ok(!menu()); s.phase = 'main'; assert.ok(!applyAction(s, o, { type: 'offerTrade', give: { wood: 1 }, get: { stone: 1 } }).error); u.update();
+  u.click({ a: 'counter', id: String(s.trades[0].id) }); assert.ok(menu(), 'a counteroffer'); u.update(); assert.ok(menu()); next(o); assert.ok(!menu(), 'its offer is gone');
+  ok('the trade menu closes with my turn');
+}
+{ // the line between turns in the log stands above a card played before the roll, not under it
+  const s = game(), a = s.current, b = (a + 1) % 3; s.turn = 5; s.phase = 'main'; s.players[b].dev = [{ type: 'yearOfPlenty', turn: 1 }];
+  const u = screen(s, a), lines = () => (u.root.querySelector('.g-tabbody').innerHTML.match(/<div class="ll[^>]*>/g) || []);
+  assert.ok(!applyAction(s, a, { type: 'endTurn' }).error); assert.equal(s.phase, 'roll');
+  const was = s.log.length; assert.ok(!applyAction(s, b, { type: 'playDev', card: 'yearOfPlenty', cards: { wood: 1, brick: 1 } }).error); u.update();
+  assert.ok(!applyAction(s, b, { type: 'roll' }).error); const u2 = screen(s, a), l = u2.root.querySelector('.g-tabbody').innerHTML.match(/<div class="ll[^>]*>/g);
+  assert.match(s.log[was].text, /plays/); assert.match(l[was], /lturn/, 'above the card'); const roll = s.log.findIndex((x) => x.turn === 6 && /rolls/.test(x.text)); assert.ok(roll > was); assert.doesNotMatch(l[roll], /lturn/, 'not above the roll too');
+  assert.equal(l.filter((x) => /lturn/.test(x)).length, new Set(s.log.map((x) => x.turn)).size - 1, 'one line a turn'); assert.ok(lines().some((x) => /lturn/.test(x)), 'also when lines are added one by one');
+  ok('the line between turns is above what is played before the roll');
 }
 { // the trophy on a card says where the points come from; a hidden card shows to its owner only
   const s = game(), me = s.current, o = (me + 1) % 3; s.players[me].dev.push({ type: 'victoryPoint', turn: 0 });

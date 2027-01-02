@@ -96,7 +96,7 @@
 .pc-st .st svg{width:16px;height:16px;flex:none}.pc-st .st{min-width:0}
 .aw{opacity:1}.pc-st .aw svg{filter:drop-shadow(0 0 3px var(--brass))}
 .ll{display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:2px 0 2px 6px}
-.ll.lroll{margin-top:5px;padding-top:5px;border-top:1px solid rgba(120,90,50,.35)}
+.ll.lturn{margin-top:5px;padding-top:5px;border-top:1px solid rgba(120,90,50,.35)}
 .lbot{display:inline-flex}.lpiece{display:inline-flex;vertical-align:middle}
 .lchips{display:inline-flex;align-items:center}
 .ll .nw{white-space:nowrap}

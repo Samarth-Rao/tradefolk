@@ -72,7 +72,7 @@ export function mountGame(rootEl, { send: post, toast }) {
   const el = { right: $('.g-right'), players: $('.g-players'), bank: $('.g-bank'), rolls: $('.g-rolls'), robbed: $('.g-robbed'), away: $('.g-away'), msgs: $('.g-msgs'), chatbox: $('.g-chat'), cbadge: $('.cbadge'), dice: $('.g-dice'), stat: $('.g-stat'), undo: $('.g-undo'), board: $('.g-board'), float: $('.g-float'), over: $('.g-over'), say: $('.g-say'), prompt: $('.g-prompt'), exp: $('.g-exp'), body: $('.g-tabbody'), bar: $('.g-bar'), drawer: $('.g-drawer'), form: $('.g-chatform') };
   // The app reuses rootEl for the next game (rematch): listeners of this instance stop once its nodes are gone.
   const alive = () => rootEl.contains(el.bar);
-  let P = null, V = null, me = null, mode = null, chatOpen = false, chatSeen = null, tradeOpen = false, sideSig = null;
+  let P = null, V = null, me = null, mode = null, chatOpen = false, chatSeen = null, tradeOpen = false, turnSeen = null, sideSig = null;
   const syncBody = () => { document.body.classList.toggle('in-game', !rootEl.hidden); sideSig = null; if (V && !rootEl.hidden) fitSide(); };
   const seen = new MutationObserver(() => { if (alive()) return syncBody(); seen.disconnect(); document.body.classList.toggle('in-game', !rootEl.hidden); }); // left the game: the header and scrolling come back
   seen.observe(rootEl, { attributes: true, attributeFilter: ['hidden'] }); syncBody();
@@ -189,7 +189,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     return (logFmt = { sig, resName, pieces, names, tok });
   }
   // dk: '' (no roll), '#' (older roll: plain number) or 'a,b' (the current roll: dice faces).
-  function logLine(l, dk, fresh) {
+  function logLine(l, dk, fresh, starts) {
     const { resName, pieces, names, tok } = logFormatter();
     const chip = (r, n) => { const k = Math.min(n, 5); return `<span class="lchips">${miniCard(r, undefined, { w: 18, h: 25 }).repeat(k)}${n > 5 ? `<b>×${n}</b>` : ''}</span>`; };
     const hasP = l.p != null && l.p >= 0 && V.players[l.p];
@@ -232,7 +232,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     body += esc(text.slice(last));
     let dice = '';
     if (dk) dice = dk !== '#' ? `<span class="dice lsm">${diceFaces(...dk.split(',').map(Number))}</span>` : `<span class="ldie">${ROLL.exec(l.text)[1]}</span>`;
-    return `<div class="ll${dk ? ' lroll' : ''}${fresh ? ' fresh' : ''}"${hasP ? ` style="border-left-color:${esc(col)}"` : ''}>${pre}${body}${dice}</div>`;
+    return `<div class="ll${starts ? ' lturn' : ''}${fresh ? ' fresh' : ''}"${hasP ? ` style="border-left-color:${esc(col)}"` : ''}>${pre}${body}${dice}</div>`;
   }
   // The log only grows (and drops its oldest lines past 80): append new lines, restyle the previous roll.
   // It follows new lines while scrolled to the bottom; scroll events keep that flag, so no layout is read here.
@@ -240,21 +240,24 @@ export function mountGame(rootEl, { send: post, toast }) {
   const atBottom = () => el.body.scrollTop + el.body.clientHeight >= el.body.scrollHeight - 30;
   el.body.addEventListener('scroll', () => { if (!scrollLog) logPinned = atBottom(); }, { passive: true });
   const pinLog = () => { if (scrollLog) return; scrollLog = true; requestAnimationFrame(() => { scrollLog = false; logPinned = true; el.body.scrollTop = el.body.scrollHeight; }); };
+  const PAIRED = /takes the paired Action phase/;
   const logKey = l => l.turn + '|' + l.p + '|' + l.text;
   function renderLog(force) {
     const log = V.log, keys = log.map(logKey), body = el.body;
     let lastRoll = -1;
     for (let i = log.length - 1; i >= 0 && lastRoll < 0; i--) if (ROLL.test(log[i].text)) lastRoll = i;
     const dk = log.map((l, i) => { const m = ROLL.exec(l.text); return !m ? '' : i === lastRoll && V.dice && +m[1] === V.dice[0] + V.dice[1] ? V.dice.join() : '#'; });
+    // The line between turns: above the first thing done in a turn, which may be a card played before the roll.
+    const starts = log.map((l, i) => i > 0 && (l.turn !== log[i - 1].turn || PAIRED.test(l.text)));
     const sig = logFormatter().sig + V.players.map((p, i) => p.color + (p.isBot || (P.room.seats || [])[i]?.isBot ? 1 : 0)).join();
     const n = logKeys.length, k = sig === logSig ? overlap(logKeys, keys) : n, kept = n - k;
     const changed = k > 0 || keys.length > kept || dk.some((d, j) => j < kept && d !== logDk[k + j]);
     if (!changed && !force) return;
-    if (k === n) body.innerHTML = log.map((l, i) => logLine(l, dk[i], n === 0 && i === log.length - 1)).join('');
+    if (k === n) body.innerHTML = log.map((l, i) => logLine(l, dk[i], n === 0 && i === log.length - 1, starts[i])).join('');
     else {
       for (let i = 0; i < k; i++) body.firstElementChild.remove();
-      for (let j = 0; j < kept; j++) if (dk[j] !== logDk[k + j]) body.children[j].outerHTML = logLine(log[j], dk[j]);
-      if (log.length > kept) body.insertAdjacentHTML('beforeend', log.slice(kept).map((l, j) => logLine(l, dk[kept + j], true)).join(''));
+      for (let j = 0; j < kept; j++) if (dk[j] !== logDk[k + j]) body.children[j].outerHTML = logLine(log[j], dk[j], false, starts[j]);
+      if (log.length > kept) body.insertAdjacentHTML('beforeend', log.slice(kept).map((l, j) => logLine(l, dk[kept + j], true, starts[kept + j])).join(''));
     }
     logKeys = keys; logDk = dk; logSig = sig;
     if (logPinned || force) pinLog();
@@ -1168,6 +1171,10 @@ export function mountGame(rootEl, { send: post, toast }) {
     const hd0 = hand();
     for (const r in pt.give) pt.give[r] = Math.min(pt.give[r], hd0[r] || 0);
     if (counterFor != null && !openOffers().some(x => x.id === counterFor)) { counterFor = null; tradeOpen = false; pt = { give: {}, get: {} }; }
+    // My turn is over: the trade menu goes with my offers. Opened in somebody else's turn, to get ready, it stays.
+    const turnNow = myTurn() ? `${V.turn} ${me}` : null;
+    if (turnSeen != null && turnNow !== turnSeen && tradeOpen && counterFor == null) { tradeOpen = false; pt = { give: {}, get: {} }; }
+    turnSeen = turnNow;
     const back = keepFocus();
     // Side first: the log reads its scroll position before anything else is written.
     const side = renderSide(force);
