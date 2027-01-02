@@ -46,14 +46,56 @@ export function exPrepare(w, view) {
     for (const h in e.villages) { sacks += e.villages[h].sacks; for (const q of e.villages[h].crews || []) z[q].vil++; }
     x.ep = { z, gold: e.gold, store: e.store, track: e.track, cards: e.cards, fog: fog / B.hexes.length, lairs, hauls, sacks, left: e.hauls || 0, pirate: e.pirateOwner };
   }
+  if (m.wagons) {
+    const g = m.wagons, B = view.board, trade = B.hexes.filter((h) => WA_KIND[h.terrain] !== undefined), sea = new Set();
+    const land = (id) => { const h = B.hexes[id]; return h && h.terrain !== 'sea' && h.terrain !== 'fog'; };
+    for (const h of trade) for (const e of h.sides) if (B.edges[e].hexes.every((i) => i === h.id || !land(i))) sea.add(e); // the engine's closed paths
+    x.wa = { trade, barb: new Set(g.barb || []), ok: B.edges.map((e) => !sea.has(e.id) && e.hexes.some(land)), stacks: trade.map((h) => g.stacks[h.id] || 0), cargo: g.cargo, pos: g.pos, moved: g.moved, done: g.tokens.map((t) => Object.values(t).reduce((a, b) => a + b, 0)), deck: g.deck, memo: new WeakMap() };
+    w.wgd = { gold: g.gold.slice(), level: g.level.slice(), cards: (g.handCounts || view.players.map(() => 0)).slice(), own: WA_CARDS.map((c) => (g.hand || []).filter((z) => z.type === c).length) }; // what a move of this turn can change, so read from the position
+  }
   w.xn = x;
 }
+// wagons: the trade hexes by kind, where each good goes, movement points by level
+const WA_CARDS = ['knight', 'roadBuilding', 'swiftJourney', 'victoryPoint'], WA_MIX = [16 / 25, 3 / 25, 3 / 25, 3 / 25], WA_KIND = { castle: 0, quarry: 1, glassworks: 2 }, WA_DEST = { glass: 0, marble: 0, tools: 1, sand: 2 }, WA_MPS = [4, 5, 6, 7, 7];
+/** Seat q's path costs to the plaza of a trade hex from every corner: movement points + tolls / 64. */
+function waDist(w, q, hex) {
+  const a = w.xn.wa, B = w.board, d = new Float64Array(B.vertices.length).fill(1e9), line = [];
+  for (const v of hex.corners) { d[v] = 2; line.push(v); }
+  for (let i = 0; i < line.length; i++) { // label correcting: a corner comes back when it got cheaper
+    const u = line[i];
+    for (const e of B.vertices[u].edges) {
+      if (!a.ok[e]) continue;
+      const z = B.edges[e].v, t = z[0] === u ? z[1] : z[0], road = w.roads[e], c = d[u] + (road === undefined ? 2 : road === q ? 1 : 1 + 1 / 64) + (a.barb.has(e) ? 2 : 0);
+      if (c < d[t] - 1e-9) { d[t] = c; line.push(t); }
+    }
+  }
+  return d;
+}
+/** Each seat's trips with these roads: { job: points still to go for the delivery under way, load: of them to the loading place, hop: the mean trip between two kinds, toll: its tolls }. */
+function waTrips(w) {
+  const a = w.xn.wa, was = a.memo.get(w.roads);
+  if (was) return was;
+  const out = w.players.map((_, q) => {
+    const D = a.trade.map((h) => waDist(w, q, h)), K = a.trade.map((h) => WA_KIND[h.terrain]), hh = (i, j) => { let b = 1e9; for (const c of a.trade[i].corners) b = Math.min(b, D[j][c]); return b + 2; };
+    const to = (from, k) => { let b = 1e9; for (let j = 0; j < K.length; j++) if (K[j] === k) b = Math.min(b, from(j)); return b; };
+    let tolls = 0, pairs = 0;
+    const load = K.map((k, i) => { let t = 0; for (let z = 0; z < 3; z++) if (z !== k) { const c = to((j) => hh(i, j), z), m = Math.floor(c + 1e-6); t += m; tolls += (c - m) * 64; pairs++; } return t / 2; }); // after loading at i: half the goods go to each other kind
+    let hop = 0; for (const l of load) hop += l / K.length;
+    const o = a.pos[q], from = !o ? () => 20 : o.h != null ? (j) => (a.trade[j].id === o.h ? 0 : Math.min(...B6(w, o.h).map((c) => D[j][c])) + 2) : (j) => D[j][o.v];
+    let job = 1e9, ld = 0;
+    if (a.cargo[q]) job = to(from, WA_DEST[a.cargo[q]]); else for (let j = 0; j < K.length; j++) if (a.stacks[j] > 0) { const c = from(j) + load[j]; if (c < job) { job = c; ld = from(j); } }
+    return { job: Math.min(job, 40), load: ld, hop, toll: Math.round(tolls) / pairs };
+  });
+  a.memo.set(w.roads, out);
+  return out;
+}
+const B6 = (w, h) => w.board.hexes[h].corners;
 const TR = ['lairs', 'fish', 'spice'];
 
-const GEN = 49, KN = 62, RA = 19, EP = 34, SEA = 10;
+const GEN = 49, KN = 62, RA = 19, EP = 34, SEA = 10, WA = 34;
 /** Numbers a seat for this module set. */
-export const exSize = (x) => ROW + GEN + (x.kn ? KN : 0) + (x.ra ? RA : 0) + (x.ep ? EP : 0) + (x.sea ? SEA : 0);
-export const exNames = (x) => [...Object.keys(ROW_AT), ...Array.from({ length: GEN }, (_, i) => 'g' + i), ...[['k', x.kn ? KN : 0], ['r', x.ra ? RA : 0], ['e', x.ep ? EP : 0], ['s', x.sea ? SEA : 0]].flatMap(([l, c]) => Array.from({ length: c }, (_, i) => l + i))];
+export const exSize = (x) => ROW + GEN + (x.kn ? KN : 0) + (x.ra ? RA : 0) + (x.ep ? EP : 0) + (x.sea ? SEA : 0) + (x.wa ? WA : 0);
+export const exNames = (x) => [...Object.keys(ROW_AT), ...Array.from({ length: GEN }, (_, i) => 'g' + i), ...[['k', x.kn ? KN : 0], ['r', x.ra ? RA : 0], ['e', x.ep ? EP : 0], ['s', x.sea ? SEA : 0], ['w', x.wa ? WA : 0]].flatMap(([l, c]) => Array.from({ length: c }, (_, i) => l + i))];
 
 const prob = (w, n) => (n ? (w.diceP ? w.diceP[n] || 0 : (6 - Math.abs(7 - n)) / 36) : 0);
 const LAND = (h) => h && h.terrain !== 'sea' && h.terrain !== 'fog';
@@ -128,7 +170,7 @@ function eta(c, ports) {
   for (const g of WAITS) { if (pays(c, ports, g)) { const m = (lo + g) / 2; return Math.exp(-(pays(c, ports, m) ? (lo + m) / 2 : (m + g) / 2) / 6); } lo = g; }
   return 0;
 }
-const C_CITY = [0, 0, 0, 2, 3], C_SETT = [1, 1, 1, 1, 0], C_ROADSETT = [2, 2, 1, 1, 0], C_KNIGHT = [0, 0, 1, 0, 1], C_WAKE = [0, 0, 0, 1, 0], C_DEV = [0, 0, 1, 1, 1], C_HARBOR = [0, 0, 0, 2, 2], C_SHIP = [1, 0, 1, 0, 0], C_CREW = [0, 0, 1, 0, 1];
+const C_CITY = [0, 0, 0, 2, 3], C_SETT = [1, 1, 1, 1, 0], C_ROADSETT = [2, 2, 1, 1, 0], C_KNIGHT = [0, 0, 1, 0, 1], C_WAKE = [0, 0, 0, 1, 0], C_DEV = [0, 0, 1, 1, 1], C_HARBOR = [0, 0, 0, 2, 2], C_SHIP = [1, 0, 1, 0, 0], C_CREW = [0, 0, 1, 0, 1], C_BAG1 = [1, 0, 1, 0, 1], C_BAG2 = [2, 0, 1, 0, 1];
 const scratch = new Float64Array(8 * ROW), act = new Float64Array(8), idle = new Float64Array(8), cnt = new Int32Array(8 * 4);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -147,6 +189,7 @@ export function exRows(w, current, mid, out) {
     for (let q = 0; q < n; q++) { cities += pc[q].city; strong += act[q]; for (let t = 0; t < 3; t++) if (pc[q].metro[t]) owner[t] = q; }
   }
   let o = 0;
+  const trips = x.wa ? waTrips(w) : null;
   for (let q = 0; q < n; q++) {
     const b = q * ROW, c = pc[q], pl = w.players[q], mine = q === me, v = pts(q), A = w.awards || {}, left = pl.piecesLeft || {};
     for (let i = 0; i < ROW; i++) out[o++] = base[b + i];
@@ -218,6 +261,18 @@ export function exRows(w, current, mid, out) {
       out[o++] = c.shp; out[o++] = c.isl.size; out[o++] = c.isl.size - others; out[o++] = c.newNow; out[o++] = c.newNext; out[o++] = c.newNow > 0 ? eta(C_SETT, c.ports) : 0; out[o++] = c.newNow > 0 ? 1 : 0; out[o++] = c.newNext > 0 ? 1 : 0; out[o++] = eta(C_SHIP, c.ports); out[o++] = (pl.islandVp || 0) * late;
       if (o - k0 !== SEA) throw new Error('exnet SEA ' + (o - k0));
     }
+    if (x.wa) { // wagons: the delivery under way, the trips between the trade hexes, gold, baggage, cards
+      const k0 = o, a = x.wa, t = trips[q], g = w.wgd.gold[q], lv = w.wgd.level[q], mps = WA_MPS[lv - 1], my = mine && x.me === me, free = mid && rel === 0 && !a.moved[q];
+      const turns = (d, m) => Math.max(1, Math.ceil(d / m - 0.02)), T = turns(t.job, mps) + (free || rel !== 0 || !mid ? 0 : 1), rate = Math.min(1, mps / t.hop), next = Math.min(1, WA_MPS[Math.min(4, lv)] / t.hop);
+      let top = 0, fast = 0; for (let j = 0; j < n; j++) if (j !== q) { top = Math.max(top, a.done[j]); fast = Math.max(fast, Math.min(1, WA_MPS[w.wgd.level[j] - 1] / trips[j].hop)); }
+      let left = 0, empty = 0; for (const s of a.stacks) { left += s; if (!s) empty++; }
+      out[o++] = Math.min(12, g) / 4; out[o++] = g >= 2 ? 1 : 0; out[o++] = g >= 4 ? 1 : 0; out[o++] = g === 0 ? 1 : 0;
+      out[o++] = lv / 2; out[o++] = lv >= 2 ? 1 : 0; out[o++] = lv >= 3 ? 1 : 0; out[o++] = lv >= 4 ? 1 : 0; out[o++] = lv === 5 ? 1 : 0; out[o++] = lv < 5 ? eta(lv < 3 ? C_BAG1 : C_BAG2, c.ports) : 0; out[o++] = lv === 4 ? eta(C_BAG2, c.ports) : 0;
+      out[o++] = a.done[q] / 3; out[o++] = clamp(a.done[q] - top, -4, 4) / 2; out[o++] = a.cargo[q] ? 1 : 0; out[o++] = t.job / 8; out[o++] = 1 / T; out[o++] = T === 1 ? 1 : 0; out[o++] = T === 2 ? 1 : 0; out[o++] = Math.exp(-T / 3); out[o++] = late / T;
+      out[o++] = t.hop / 8; out[o++] = rate; out[o++] = next - rate; out[o++] = rate - fast; out[o++] = rate * late; out[o++] = rate * mid1; out[o++] = t.toll / 2; out[o++] = Math.max(0, t.toll - g) / 2;
+      out[o++] = (w.wgd.cards[q] || 0) / 2; for (let j = 0; j < 4; j++) out[o++] = my ? w.wgd.own[j] : 0; out[o++] = left / 18 - empty / 3;
+      if (o - k0 !== WA) throw new Error('exnet WA ' + (o - k0));
+    }
   }
   return out;
 }
@@ -271,4 +326,34 @@ export function exMix(w, asIfEnded, share, p) {
   exForward(N, n, P2);
   for (let q = 0; q < n; q++) p[q] = (1 - share) * p[q] + share * P2[q];
   return p;
+}
+
+// ---------------------------------------------------------------- wagons: baggage and cards against my own moves
+/** The module bot buys the next baggage card as soon as it can, and a card with six or more in hand. Here the judge says: the better of the two, if it beats `bar`
+ *  (the worth of my own best move, or of ending the turn). valueOf(position); null = neither. By rule: `keep`, the costs of the settlement and city I could
+ *  build now, one of which must stay payable, and the last baggage card, a point, is never left lying. */
+export function exWagon(w, view, valueOf, fork, bar, keep = []) {
+  const g = w.wgd, me = w.you;
+  if (!g) return null;
+  let best = null, bv = bar;
+  for (const d of (view.ui && view.ui.actions) || []) {
+    const t = d.action && d.action.type;
+    if ((t !== 'wagons.upgrade' && t !== 'wagons.buy') || d.enabled === false || !d.cost || !Object.keys(d.cost).every((c) => (w.hand[c] || 0) >= d.cost[c])) continue;
+    const left = { ...w.hand }; for (const c in d.cost) left[c] -= d.cost[c];
+    if (keep.length && !keep.some((k) => Object.keys(k).every((c) => (left[c] || 0) >= k[c]))) continue;
+    const paid = () => { const x = fork(w); let k = 0; for (const c in d.cost) { x.hand[c] -= d.cost[c]; x.bank[c] = (x.bank[c] || 0) + d.cost[c]; k += d.cost[c]; } x.players[me].handCount = Math.max(0, (x.players[me].handCount || 0) - k); return x; };
+    const points = (x) => { x.vpTotal = (x.vpTotal || 0) + 1; };
+    let v = 0;
+    if (t === 'wagons.upgrade') {
+      const x = paid(), level = g.level.slice(); level[me]++; x.wgd = { ...g, level };
+      if (level[me] === 5) { points(x); x.players[me].vp = (x.players[me].vp || 0) + 1; }
+      v = valueOf(x) + (level[me] === 5 ? 1 : 0);
+    } else for (let j = 0; j < 4; j++) {
+      const x = paid(), cards = g.cards.slice(), own = g.own.slice(); cards[me]++; own[j]++; x.wgd = { ...g, cards, own };
+      if (j === 3) points(x);
+      v += WA_MIX[j] * valueOf(x);
+    }
+    if (v > bv) { bv = v; best = { ...d.action }; }
+  }
+  return best;
 }

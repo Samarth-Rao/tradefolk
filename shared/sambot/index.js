@@ -16,7 +16,7 @@ import { timeLimit } from '../timers.js';
 import * as R from '../rules.js';
 import { LEVELS, SUGGESTED, MODEL, MODEL_MODULES } from './weights.js';
 import { MODEL_BEFORE } from './weights-before.js';
-import { exPrepare, exHas, exKey, exRows, exSize } from './exnet.js';
+import { exWagon, exPrepare, exHas, exKey, exRows, exSize } from './exnet.js';
 import { trackHands, idleTurns, expectedHand, trackedMem, simMem, swapTracker, comHands, handNotes, readHands, keepHands, TRACK_COM, TRACK_MODS, TRACK_FIX } from './tracker.js';
 import { tradeGain, tradeReasons, ensureHas } from './trade.js';
 import { loadFor, K, searchFast, scoreMoves, settleFast, noteCheck, workBudget, fastStats } from './fast.js';
@@ -119,6 +119,7 @@ function makeBot(opts, w) {
     maxOfferMode: opts.maxOfferMode ?? 1, // max mode: default-mode offers when the forecast offer finds none (+3.5 ±1.9 vs 3 hard, +0.3 ±2.3 at 2 SamBots + hard; 2 = default offers only, +0.5 ±2.2)
     forecast: opts.forecast ?? (max ? 2 : 0), // rounds simulated when judging a trade (0 = static model only)
     counter: opts.counter !== false, // make counteroffers when the engine takes them
+    xnWag: opts.xnwag === true, // and in Wagons it decides on baggage and cards, not the module bot (exWagon)
     xnet: opts.xnet > 0 && variantKey(w) && w.phase !== 'setup' && exHas(exKey(w)) ? Math.min(1, opts.xnet) : 0, // the server's Max in an expansion: how much of a win chance its learned judge says (exnet.js)
     openFilter: opts.openFilter || null, // lab only: restrict my opening spots
     winNow: opts.winNow !== false, // refuse trades that let the player on turn win on the spot
@@ -814,7 +815,7 @@ function bestOffer(bot, w, bestWithout, comOnly = false) {
   const skip = (key) => mem.made.has(key) || (mem.winMade && mem.winMade.has(key)) || (hist && !(bot.offerRepeat && !people) && hist.before.has(key));
   const once = self && bot.offers; // bot.learn, bot.offerOrder
   const screened = (once ? screenedOnce(bot, w, { self, rank }).filter((s) => !skip(offerKey(s.o))) : screenOffers(bot, w, { self, rank, skip, comOnly }))
-    .filter((s) => worthAsking(bot, w, s.o, LONG_SHOT, self && bot.takes ? s.P : null));
+    .filter((s) => worthAsking(bot, w, s.o, LONG_SHOT, self && bot.takes ? s.P : null) && !(bot.xnWag && gives2(s.o)));
   let pick = null, pick2 = null, pv = bestWithout + bot.persona.margin;
   // With bot.selfOffer, offers a player like me would take come first; the others only when none of those pays.
   const selfOnly = people && (mem.selfOnly || 0) >= bot.humanSelfOnly ? [] : screened.filter((x) => !x.ok); // with people: a cap on offers that only I would take
@@ -1103,6 +1104,8 @@ function maxCandidates(hand) {
   return out;
 }
 
+/** An offer of mine that gives two cards more than it asks (Wagons: not with its judge). */
+const gives2 = (o) => { let k = 0; for (const r in o.give) k += o.give[r]; for (const r in o.get) k -= o.get[r]; return k >= 2; };
 function maxOffer(bot, w) {
   const mem = memFor(w);
   if (mem.made.size >= bot.maxOffers) return null;
@@ -1113,7 +1116,7 @@ function maxOffer(bot, w) {
   const dflt = PERSONA('default');
   const cands = [];
   for (const o of maxCandidates(w.hand)) {
-    if (bankBeats(w, o.give, o.get)) continue;
+    if (bankBeats(w, o.give, o.get) || (bot.xnWag && gives2(o))) continue;
     const key = offerKey(o);
     if (mem.made.has(key) || (mem.winMade && mem.winMade.has(key))) continue;
     // Offers go to the whole table: anyone may take it, and I confirm only the taker I like best.
@@ -1396,6 +1399,11 @@ function myTurn(bot, w) {
     (m) => expectOver(bot, m.outs(), (x) => value(bot, x)), (m) => expectOver(bot, m.outs(), (x) => search(bot, x, bot.depth - 1)))];
   const slip = slips(bot);
   let [bv, pick] = choose(slip ? slipBot(bot) : bot, scored);
+  if (bot.xnet > 0 && bot.xnWag && w.wgd && bot.mods && bot.modActs) { // wagons: baggage and cards by the judge, not by the module bot
+    const own = pick.act.type === 'build' && (pick.act.kind === 'settlement' || pick.act.kind === 'city'), a = own ? null : exWagon(w, bot.view, (x) => value(bot, x), fork, Math.max(now, bv), ['settlement', 'city'].filter((k) => cands.some((m) => m.act.type === 'build' && m.act.kind === k)).map((k) => w.costs[k]));
+    if (a) return a;
+    const v = bot.view; if (v.ui && v.ui.actions) bot.view = { ...v, ui: { ...v.ui, actions: v.ui.actions.filter((d) => !d.action || (d.action.type !== 'wagons.upgrade' && d.action.type !== 'wagons.buy')) } };
+  }
   if (bot.playouts && bot.trade && !w.paired) { const offer = bestOffer(bot, w, bv); if (offer) return offer; } // before the forecast and the playouts, which an offer makes moot
   const offers = bot.trade && !w.paired && !bot.playouts && !bot.noOffers;
   const offerNow = () => {

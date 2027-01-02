@@ -18,12 +18,12 @@ export const SET = JSON.parse(readFileSync(new URL('./form.json', import.meta.ur
 const REST_MS = 3 * 60e3;
 useJudge(judge);
 /** The expansions: a judge of positions of its own for each set of modules it was taught on (exnets.json, by exKey), and its share of every win chance. Each only as it was
- *  measured: four seats, the usual points to win. Any other expansion or table: today's Max. */
-const EX = { knights: { share: 1, target: 13 }, 'explorers:full': { share: 0.6, target: 17 } };
+ *  measured: four seats, the usual points to win. Any other expansion or table: today's Max. Wagons, against three of the Max without it, 400 fresh boards: +10.8 ±5.4. */
+const EX = { knights: { share: 1, target: 13 }, 'explorers:full': { share: 0.6, target: 17 }, wagons: { share: 1, target: 13, xnwag: true } }; // xnwag: baggage and cards too
 useExNet(JSON.parse(readFileSync(new URL('./exnets.json', import.meta.url), 'utf8')));
 function expansion(view) {
   const key = exKey(view), e = EX[key], v = view.config.variants || {};
-  return e && exHas(key) && view.players.length === 4 && view.vpTarget === e.target && !v.harbormaster && !v.specialBuild ? { xnet: e.share } : null;
+  return e && exHas(key) && view.players.length === 4 && view.vpTarget === e.target && !v.harbormaster && !v.specialBuild ? { xnet: e.share, ...(e.xnwag && { xnwag: true }) } : null;
 }
 /** of(view, opts): samAction's options for this question, or null where today's Max plays. Not in ranked games (ratings): there Max's rating must stay true. */
 export function createMax({ restMs = REST_MS, form = FORM, weights = SET.weights, counts = SET.counts, also = SET.also, how } = {}) {

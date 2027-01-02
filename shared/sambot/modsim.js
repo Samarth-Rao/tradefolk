@@ -117,7 +117,7 @@ function caravansBuilt(x, q, kind, at) {
 // scored like its others. keep: gold held back for tolls (a wagon without gold cannot cross a rival's road).
 const mainTurn = (view, me) => view.phase === 'main' && view.current === me;
 const offered = (view, type) => ((view.ui && view.ui.actions) || []).find((d) => d.action && d.action.type === type && d.enabled !== false);
-const goldBuys = (w, me, type) => RES.filter((r) => (w.bank[r] || 0) > 0).map((r) => ({ act: { type, res: r }, outs: () => { const x = fork(w); giveCards(x, me, { [r]: 1 }, 1); x.bank[r]--; return [[x, 1]]; } }));
+const goldBuys = (w, me, type) => RES.filter((r) => (w.bank[r] || 0) > 0).map((r) => ({ act: { type, res: r }, outs: () => { const x = fork(w); giveCards(x, me, { [r]: 1 }, 1); x.bank[r]--; if (x.wgd) { const g = x.wgd.gold.slice(); g[me] -= 2; x.wgd = { ...x.wgd, gold: g }; } return [[x, 1]]; } })); // wgd: only with the judge (exnet.js)
 function wagonsMoves(w, view, me, keep) {
   const m = view.mod && view.mod.wagons;
   if (!m || !Array.isArray(m.gold) || m.gold[me] < 2 + keep || !mainTurn(view, me) || !offered(view, 'wagons.goldRes')) return [];
