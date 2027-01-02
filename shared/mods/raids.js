@@ -537,6 +537,7 @@ export default {
 
   bot(v, p, h) {
     if (h.prompt) return null;
+    if (v.raidPlan && !h.windowOnly) { const a = raidPlay(v, p, h); if (a) return a; }
     const M = v.mod.raids, A = v.ui.actions, H = v.board.hexes;
     const find = (type, card) => A.filter((d) => d.action.type === type && d.enabled !== false && (!card || d.action.card === card));
     const stake = (hid) => H[hid].corners.reduce((a, c) => { const b = v.buildings[c]; return a + (b && b.p === p ? (b.kind === 'city' ? 2 : 1) : 0); }, 0);
@@ -579,7 +580,7 @@ export default {
         from.forEach((x, i) => { act['f' + (i + 1)] = x; }); to.forEach((x, i) => { act['t' + (i + 1)] = x; });
         return act;
       }
-      for (const d of find('raids.move')) {
+      if (!v.raidPlan) for (const d of find('raids.move')) {
         const from = d.action.from, opts = d.picks[0].options;
         const cur = score(from, from);
         const dist = edgeDist(v, h, from, 5);
@@ -593,3 +594,70 @@ export default {
     return null;
   },
 };
+
+// ------------------------------------------------------------------ the knights together (view.raidPlan)
+// Fights are fought at the end of my turn, so my knights go where they win one now: every place they can all reach is rated by the
+// points of that evening (prisoners for me and, less, for others, hexes freed) and by how near a later win is.
+const PRISONER = 0.5, LATER = [1, 0.4, 0.17, 0.07]; // points; what is left of a win's worth with 0, 1, 2, 3 knights still missing
+function raidMap(v, p) {
+  const M = v.mod[ID], H = v.board.hexes;
+  const stake = {}; for (const h of M.coast) { let me = 0, ot = 0; for (const c of H[h].corners) { const b = v.buildings[c]; if (!b) continue; const k = b.kind === 'city' ? 2 : 1; if (b.p === p) me += k; else ot += k; } const r = 6 - Math.abs(7 - (H[h].number || 7)); stake[h] = (me - 0.25 * ot) * (0.1 + 0.05 * r); }
+  return { M, H, stake };
+}
+function raidWorth({ M, H, stake }, p, knights, barb) {
+  let t = 0;
+  for (const h of M.coast) {
+    const cnt = {}; let K = 0; for (const e of H[h].sides) { const q = knights[e]; if (q !== undefined) { cnt[q] = (cnt[q] || 0) + 1; K++; } }
+    const b = barb[h] || 0, mine = cnt[p] || 0, lost = b >= M.thresh;
+    const share = (c) => { // prisoners for me and for the others when this hex is won with these knights
+      const ps = Object.keys(c).map(Number), my = c[p] || 0; if (!my) return [0, b]; if (ps.length === 1) return [b, 0];
+      if (b < ps.length) return [b / ps.length + 0.2 * (1 - b / ps.length), b - b / ps.length];
+      const top = Math.max(...Object.values(c)), ties = ps.filter((q) => c[q] === top).length, x = 1 + (my === top ? (b - ps.length) / ties : 0); return [x, b - x];
+    };
+    const val = (c) => { const [a, o] = share(c); return PRISONER * (a - 0.3 * o) + (lost ? stake[h] : 0.3 * stake[h] * b / M.thresh); };
+    if (b && K > b) { t += val(cnt); continue; }
+    const need = b + 1 - K;
+    if (mine && b) t += LATER[Math.min(3, need)] * Math.max(0.1, val({ ...cnt, [p]: mine + need }));
+    else if (mine) t += 0.03 + 0.02 * Math.max(0, stake[h]) + 0.004 * (6 - Math.abs(7 - H[h].number));
+  }
+  return t;
+}
+/** The best places for all my knights that may still move: { worth, to: Map from -> edge }. extra: an edge where a new knight of mine stands. */
+function raidBest(v, p, h, map, { extra, barb = map.M.barb, grain = v.hand.grain || 0 } = {}) {
+  const { M, H } = map, castle = new Set(M.castleEdges), at = {}, free = [];
+  for (const e in M.knights) { const k = M.knights[e]; at[e] = k.p; if (k.p === p && k.moved !== v.turn) free.push(Number(e)); }
+  if (extra !== undefined) { at[extra] = p; free.push(extra); }
+  const sides = new Set(M.coast.flatMap((x) => H[x].sides)), pos = new Map(free.map((e) => [e, e])), reach = new Map();
+  for (const e of free) { const d = edgeDist(v, h, e, 5); reach.set(e, [...sides].filter((f) => !castle.has(f) && d[f] !== undefined).map((f) => [f, d[f]])); }
+  const far = (e, f) => (f === e ? 0 : reach.get(e).find((x) => x[0] === f)?.[1] ?? 0) > 3, cost = () => { let n = 0; for (const [e, f] of pos) if (far(e, f)) n++; return n > grain ? 1e9 : 0.07 * n; };
+  const rate = () => { let c = cost(); for (const f of pos.values()) if (castle.has(f)) c += 0.5; return raidWorth(map, p, at, barb) - c; };
+  const put = (e, f) => { delete at[pos.get(e)]; pos.set(e, f); at[f] = p; };
+  const climb = () => { let best = rate(); for (let g = 0; g < 4; g++) { let moved = false; for (const e of free) { let b = pos.get(e), bv = best; const from = b; for (const [f] of reach.get(e)) { if (at[f] !== undefined) continue; put(e, f); const x = rate(); if (x > bv + 1e-6) { bv = x; b = f; } } put(e, b); if (b !== from) { moved = true; best = bv; } } if (!moved) break; } return best; };
+  let out = { worth: climb(), to: new Map(pos) };
+  for (const x of M.coast) { // a start with as many knights as that hex needs, the nearest first
+    if (!(barb[x] > 0)) continue;
+    for (const e of free) { delete at[pos.get(e)]; } for (const e of free) { pos.set(e, e); at[e] = p; }
+    const K = H[x].sides.filter((e) => at[e] !== undefined).length; let need = barb[x] + 1 - K; if (need <= 0) continue;
+    const near = free.filter((e) => !H[x].sides.includes(e)).map((e) => [e, Math.min(99, ...reach.get(e).filter(([f]) => H[x].sides.includes(f)).map(([, d]) => d))]).filter((y) => y[1] < 99).sort((a, b) => a[1] - b[1]);
+    if (near.length < need) continue;
+    for (const [e] of near) { if (need <= 0) break; const o = reach.get(e).filter(([f]) => H[x].sides.includes(f) && at[f] === undefined).sort((a, b) => a[1] - b[1])[0]; if (o) { put(e, o[0]); need--; } }
+    const w = climb(); if (w > out.worth + 1e-6) out = { worth: w, to: new Map(pos) };
+  }
+  return out;
+}
+function raidPlay(v, p, h) {
+  const M = v.mod[ID], acts = (v.ui.actions || []).filter((d) => d.enabled !== false), find = (t, c) => acts.filter((d) => d.action.type === t && (!c || d.action.card === c)), map = raidMap(v, p);
+  const top = (l, f) => { let b = null, bv = -Infinity; for (const x of l) { const y = f(x); if (y > bv) { bv = y; b = x; } } return b; };
+  for (const c of ['knighthood', 'swiftKnight']) { const d = find('raids.play', c)[0]; if (d && d.picks[0].options.length) return { ...d.action, e: top(d.picks[0].options, (e) => raidBest(v, p, h, map, { extra: e }).worth) }; }
+  const cp = find('raids.play', 'capture')[0];
+  if (cp && cp.picks[0].options.length) return { ...cp.action, h: top(cp.picks[0].options, (x) => raidBest(v, p, h, map, { barb: { ...M.barb, [x]: M.barb[x] - 1 } }).worth + (M.barb[x] >= M.thresh ? map.stake[x] : 0)) };
+  if (M.hand.length) return null;
+  const buy = find('raids.buy')[0]; // first the card: its knight may move this turn
+  if (buy && h.R.canAfford(v.hand, buy.cost)) return { type: 'raids.buy' };
+  const mv = find('raids.move'); if (!mv.length) return null;
+  const { to } = raidBest(v, p, h, map);
+  for (const d of mv) { const f = to.get(d.action.from); if (f !== undefined && f !== d.action.from && d.picks[0].options.includes(f)) return { ...d.action, to: f }; }
+  const castle = new Set(M.castleEdges), d = mv.find((x) => castle.has(x.action.from)); // nothing to win: out of the castle all the same
+  if (d) { const o = d.picks[0].options; if (o.length) return { ...d.action, to: o[0] }; }
+  return null;
+}

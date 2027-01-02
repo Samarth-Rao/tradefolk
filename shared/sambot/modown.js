@@ -41,6 +41,8 @@
 //   exp  Explorers: my ships share the jobs out by points a turn (mods/explorers.js shipPlan); before, each took the first goal of a fixed
 //        list, two for one target. Against three of the bots before it, paired: full map +11.3 ±5.8 (400 fresh boards),
 //        Land Ho +6.7 ±5.6 (300), Lairs +6.2 ±9.0, Fish +11.5 ±11.0, Spices +10.0 ±10.7 (130 each).
+//   rkp  Raids: my knights are moved together, to the fights they win at the end of my turn (mods/raids.js raidPlay); before, each went by
+//        itself. Against three of the bots before it, paired: 26.3 to 32.5%, +6.2 ±4.1 (600 fresh boards).
 //   cvote Caravans: SamBot votes by the junctions a camel makes, and bids 1 or 2 cards for a point (mxVote).
 //   fsave Fishing: fish are kept for the free action card (mods/fishing.js bot).
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth
@@ -71,7 +73,7 @@ export function mxOptions(opts, view, temperature = 0) {
 // +0.2, spices +1.8 (500 each), land ho -4.2 ±4.8. On land ho (1,000 each): exg +3.7 ±3.1, exh +3.8 ±2.3,
 // exs -4.0 ±3.1 (-3.1 ±3.1 when kept to the nearest spots' turn count), so exs stays off.
 // Knights: kna+knp, 2,200 games: 35.0% vs 28.7%, +6.3 ±2.2.
-const DEFAULTS = [['explorers', ['exg', 'exh', 'exw', 'exp']], ['caravans', ['cvote']], ['fishing', ['fsave']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt', 'kca']]];
+const DEFAULTS = [['explorers', ['exg', 'exh', 'exw', 'exp']], ['caravans', ['cvote']], ['fishing', ['fsave']], ['raids', ['rkp']], ['knights', ['kna', 'knp', 'knb', 'knk', 'kcb', 'kdf', 'kdt', 'kca']]];
 
 // ---------------------------------------------------------------- explorers
 export function mxPrepare(w, view, on) {

@@ -8,7 +8,7 @@ import * as classic from '../shared/bot-classic.js';
 import { botStart } from '../shared/bot.js';
 import { think } from '../shared/think.js';
 import { createBots } from '../server/bots.js';
-import { createMax } from '../server/max/index.js';
+import { createMax, SET } from '../server/max/index.js';
 import { mulberry } from './helpers.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), ok = (what) => console.log('  ok ' + what), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,6 +38,13 @@ assert.notDeepEqual(strong, today);
   assert.ok(max.of(viewFor(s, 0), {})); assert.equal(max.of(viewFor(s, 0), { ratings: [1, 2, 3, 4] }), null, 'ranked');
   for (const [why, x] of [['3 seats', table(5, {}, 3)], ['5 seats', table(5, {}, 5)], ['a module it was not taught', table(5, { modules: { raids: true } })], ['another target', table(5, { vpTarget: 12 })]]) assert.equal(max.of(viewFor(x, 0), {}), null, why);
   ok('only unranked base games with four players, to 10 points');
+  for (const m of Object.keys(SET.also)) {
+    const on = { modules: { [m]: true } }; assert.ok(max.of(viewFor(table(5, on), 0), {}), m); assert.equal(max.of(viewFor(table(5, { ...on, vpTarget: 14 }), 0), {}), null, m + ' to 14');
+    const t = table(6, on); let n = 0, differ = 0;
+    for (; n < 120 && t.phase !== 'over'; n++) { const a = direct(t, 'm' + m, max), b = direct(t, 'n' + m); if (JSON.stringify(a) !== JSON.stringify(b)) differ++; play(t, a); }
+    assert.ok(differ > 0, m);
+  }
+  assert.equal(max.of(viewFor(table(5, { modules: { events: true, fishing: true } }), 0), {}), null, 'two at once'); ok('and the small expansions, one at a time');
   // the expansions' judge: Knights as it was taught, nothing else
   const kn = (o = {}, n = 4) => table(5, { modules: { knights: true, ...o.modules }, ...(o.vpTarget && { vpTarget: o.vpTarget }), ...(o.variants && { variants: o.variants }) }, n), of = (x, o = {}) => max.of(viewFor(x, 0), o);
   assert.ok(of(kn()).xnet > 0); assert.equal(of(kn(), { ratings: [1, 2, 3, 4] }), null, 'ranked');

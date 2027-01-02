@@ -1404,7 +1404,7 @@ function myTurn(bot, w) {
     return bot.max && mom === 3 ? bestOffer(bot, w, bv) || maxOffer(bot, w) : bot.max && mom !== 2 ? maxOffer(bot, w) || (mom === 1 ? bestOffer(bot, w, bv) : null) : bestOffer(bot, w, bv); // 3 (lab): default offers first
   };
   // Module actions (bridges, knights, wagons, ...) come from the module's own bot.
-  const modAct = () => { const v0 = mxStrip(modStrip(bot.view, bot), bot.mx); return mxRefine(modMain(v0, w.you, false, ownModules), w, v0, bot.mx, (x) => value(bot, x), (v) => modMain(v, w.you, false, ownModules)); };
+  const modAct = () => { const v1 = mxStrip(modStrip(bot.view, bot), bot.mx), v0 = bot.mx && bot.mx.has('rkp') ? { ...v1, raidPlan: true } : v1; return mxRefine(modMain(v0, w.you, false, ownModules), w, v0, bot.mx, (x) => value(bot, x), (v) => modMain(v, w.you, false, ownModules)); };
   const mods = bot.mods && bot.modActs, forecast = !slip && bot.rootRounds > 0 && !(bot.temperature > 0);
   // The forecast is the slow part, and only a module action waits for its answer: with none, an offer comes first and saves it.
   const early = forecast && !bot.onMoves;

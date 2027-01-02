@@ -430,6 +430,7 @@ const roadBreaks = (bot, w, scored) => bot.roadKeep && scored.some(isSettle) && 
  */
 function priorPick(bot, w, scored, keep) {
   const top = scored.slice().sort((a, b) => b[0] - a[0]).slice(0, 30), bias = rootBias(bot, w, false), L = top.map(([, m]) => bot.adv(m.act)), most = Math.max(...L), all = [];
+  L.forEach((x, i) => { if (x === -99) L[i] = most; }); // a move the network doesn't know (an expansion's own): no opinion
   let best = null, bv = -Infinity;
   top.forEach(([v, m], i) => {
     const end = m.act.type === 'endTurn'; let f = 0, p = 0;
