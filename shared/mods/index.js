@@ -37,9 +37,14 @@ const SEAFARERS = {
         ['piece:settlement', 'Start', 'Anywhere', 'Home island only'],
         ['card:action', '{roadBuilding}', '2 free {road+s}', '2 free {road+s} or {ship+s}'],
       ] },
-      { title: '{ship+s}', g: 'piece:ship', intro: '{A:ship} is {a:road} for water.', items: [
-        { g: 'piece:ship', name: '{ship}', cost: costs.ship, tag: `${PIECE_LIMITS.ship} each`, text: ['Place it on an edge that touches {sea}.', 'It must join your own {ship}, {road}, {settlement} or {city}.', 'One piece per edge.'] },
-        { g: 'piece:ship', name: 'Moving', text: ['Once per turn, move one {ship} to another legal edge.', 'It must be {a:ship} you did not build this turn.', 'Only {a:ship} with an open end can move. An end is closed if you own a building or another {ship} there. A line of {ship+s} joining two of your buildings is locked, even if an opponent builds in the middle.', '{A:ship} next to the {pirate} cannot move.'] },
+      { title: 'Reaching another island', g: 'piece:ship', pic: 'crossing', intro: '{ship+s} never sail. They are {road+s} on water: you build a line of them.', items: [
+        { g: 'piece:settlement', name: '1. Start at the coast', text: 'Your first {ship} must touch your {settlement} or {city} on the shore. {A:road} there is not enough.' },
+        { g: 'piece:ship', name: '2. Build a line', cost: costs.ship, text: 'Add {ship+s} end to end along the edges of {sea} tiles until the line touches a corner of the other island.' },
+        { g: 'piece:settlement', name: '3. Settle there', cost: costs.settlement, ...(fog ? {} : { tag: '{islandBonus}: +2 {vp}' }), text: 'Build {a:settlement} on that corner.' },
+      ] },
+      { title: '{ship+s}', g: 'piece:ship', items: [
+        { g: 'piece:ship', name: '{ship}', cost: costs.ship, tag: `${PIECE_LIMITS.ship} each`, text: ['Place it on an edge that touches {sea}.', 'It must join your own {ship}, {settlement} or {city}, never {a:road} directly.', 'One piece per edge.'] },
+        { g: 'piece:ship', name: 'Moving', text: ['You do not need this to travel. Once per turn you may pick up {a:ship} at the open end of a line and place it on another legal edge.', 'It must be {a:ship} you did not build this turn.', 'Only {a:ship} with an open end can move. An end is closed if you own a building or another {ship} there. A line of {ship+s} joining two of your buildings is locked, even if an opponent builds in the middle.', '{A:ship} next to the {pirate} cannot move.'] },
         { g: ['piece:ship', 'road'], name: 'Longest route', tag: '2 {vp}', text: `A chain of ${LONGEST_ROAD_MIN} {road+s} and {ship+s} counts. They join only at your own {settlement} or {city}.` },
         { g: 'piece:pirate', name: 'Blocked edges', text: 'No {ship} may be placed or moved to an edge next to the {pirate}.' },
       ] },

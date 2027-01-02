@@ -784,7 +784,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     const kinds = ['road', ...(m.seafarers ? ['ship'] : []), 'settlement', ...(m.explorers ? [] : ['city'])]; // Exploration has no cities
     const bb = kinds.map(k => {
       const ck = costOf(k), w = why(k, ck);
-      return tile('build', k, mine(k), N(k), { on: !w, act: mode?.kind === k, badge: pl[k], cost: ck, why: w, info: k === 'ship' ? rule('{A:ship} is {a:road} for water.') : '' });
+      return tile('build', k, mine(k), N(k), { on: !w, act: mode?.kind === k, badge: pl[k], cost: ck, why: w, info: k === 'ship' ? `${rule('{ship+s} never sail. They are {road+s} on water: you build a line of them.')}\n${rule('Your first {ship} must touch your {settlement} or {city} on the shore. {A:road} there is not enough.')}` : '' });
     });
     const mv = m.seafarers && bn && !tf.shipMoved && movableShips(V, me).length > 0;
     const dc = costOf('devCard');
@@ -862,7 +862,7 @@ export function mountGame(rootEl, { send: post, toast }) {
     const dealt = putList(el.hand, [...handList, ...(cardList.length || progList.length ? ['<i class="sep"></i>', ...cardList, ...progList] : [])]);
     const trade = tile('trade', '', uiIcon('trade', 34), L('Trade'), { on: V.phase !== 'over', act: tradeOpen });
     const dev = V.devEnabled ? tile('buydev', '', uiIcon('devCard', 34), N('devCard'), { on: !dw, badge: V.deckCount, cost: dc, why: dw, short: N('devCardShort') }) : '';
-    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: V.phase !== 'window' && !myTurn() ? L('not your turn') : tf.shipMoved ? L('already moved one this turn') : L('no {ship} can move'), info: rule('Once per turn, move one {ship} to another legal edge.') }) : '';
+    const move = m.seafarers ? tile('moveship', '', uiIcon('ship', 34), L('Move {ship}'), { on: mv, act: mode?.kind === 'move', why: V.phase !== 'window' && !myTurn() ? L('not your turn') : tf.shipMoved ? L('already moved one this turn') : L('no {ship} can move'), info: rule('You do not need this to travel. Once per turn you may pick up {a:ship} at the open end of a line and place it on another legal edge.') }) : '';
     const end = tile('end', '', chev, L('End turn'), { on: endOk, pri: endOk, why: L('not your turn') });
     const cls = `b-acts ${nT > 9 ? 'sm' : ''}`;
     if (el.acts.className !== cls) el.acts.className = cls;

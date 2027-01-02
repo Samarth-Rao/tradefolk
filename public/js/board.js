@@ -285,7 +285,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     .replace(/<(path|rect|polygon|circle|ellipse)/g, `<$1 stroke="${HALO}" stroke-width="${w}" stroke-linejoin="round"`)}</g>`);
   function drawDynamic(v) {
     const B = v.board;
-    let rh = '', r = '', s = '', b = '', pw = '';
+    let rh = '', r = '', s1 = '', s2 = '', s3 = '', s = '', b = '', pw = '';
     for (const [eid, p] of Object.entries(v.roads || {})) {
       const e = B.edges[eid]; if (!e) continue;
       rh += `<rect transform="${tr(e.x, e.y, e.angle)}" x="-0.395" y="-0.115" width="0.79" height="0.23" rx="0.05" fill="${HALO}"/>`; // all under all roads
@@ -293,7 +293,10 @@ export function createBoard(container, { onClick, frame = false, gestures = true
     }
     for (const [eid, sh] of Object.entries(v.ships || {})) {
       const e = B.edges[eid]; if (!e) continue;
-      s += `<g transform="${tr(e.x, e.y, 0, 1.3)}">${haloed('ship', Art.piece('ship', '#888888'), 0.075)}${Art.piece('ship', colorOf(v, sh.p))}</g>`;
+      // The edge itself, from corner to corner in the player's colour: a line of ships is seen to join up, and to what.
+      const lane = (w, c) => `<line transform="${tr(e.x, e.y, e.angle)}" x1="-0.5" x2="0.5" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+      s1 += lane(0.24, HALO); s2 += lane(0.17, '#2b1a0e'); s3 += lane(0.11, colorOf(v, sh.p));
+      s += `<g transform="${tr(e.x, e.y - 0.1, 0, 1.1)}">${haloed('ship', Art.piece('ship', '#888888'), 0.075)}${Art.piece('ship', colorOf(v, sh.p))}</g>`;
     }
     for (const [vid, bd] of Object.entries(v.buildings || {})) {
       const x = B.vertices[vid]; if (!x) continue;
@@ -308,7 +311,7 @@ export function createBoard(container, { onClick, frame = false, gestures = true
       const k = hb ? 0.42 / d : 0;
       pw += `<g transform="${tr(ch.x - (hb ? (hb.x - ch.x) * k : 0), ch.y - (hb ? (hb.y - ch.y) * k : 0), 0, 1.6)}">${haloed('pirate', Art.piece('pirate', '#222222'), 0.06)}${Art.piece('pirate', '#222222')}</g>`;
     }
-    set(roadsG, rh + r); set(shipsG, s); set(bldG, b); set(pawnsG, pw); set(marksG, drawPieces(v, 'marks')); set(underG, drawPieces(v, 'under')); set(modG, drawPieces(v, 'mods'));
+    set(roadsG, rh + r); set(shipsG, s1 + s2 + s3 + s); set(bldG, b); set(pawnsG, pw); set(marksG, drawPieces(v, 'marks')); set(underG, drawPieces(v, 'under')); set(modG, drawPieces(v, 'mods'));
 
     let g = '';
     if (v.dice) {

@@ -5,7 +5,7 @@ import { N, t } from '/shared/names.js';
 import { DEV_CARDS, DEV_TEXT, VARIANTS, LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, HARBORMASTER_MIN, DISCARD_OVER, COSTS, PIECE_LIMITS, BIG_TABLE_VP_CUT, scaleFor } from '/shared/constants.js';
 import { TIMER_PRESETS } from '/shared/timers.js';
 import { MODULE_LIST } from '/shared/mods/index.js';
-import { glyph, GLYPH_CSS } from './glyph.js';
+import { crossing, glyph, GLYPH_CSS } from './glyph.js';
 import { card } from './cards.js';
 import { rule } from './say.js';
 
@@ -25,6 +25,7 @@ const tint = (x) => (x.color ? ` style="--c:${esc(x.color)}"` : '');
 export function renderPage(pg, ctx) {
   let h = '';
   if (pg.intro) h += `<p class="hp-intro">${T(pg.intro)}</p>`;
+  if (pg.pic === 'crossing') h += `<div class="hp-pic">${crossing()}</div>`;
   if (pg.changes && pg.changes.length) {
     h += `<table class="hp-chg"><thead><tr><th></th><th>${T(ctx.before || 'Base game')}</th><th></th><th>${T(ctx.after || 'Now')}</th></tr></thead><tbody>` +
       pg.changes.map(([g, label, from, to]) => `<tr><td class="hp-lab">${glyph(g, 30)}<b>${T(label)}</b></td><td class="hp-from">${T(from)}</td><td class="hp-arr">\u2192</td><td class="hp-to">${T(to)}</td></tr>`).join('') + '</tbody></table>';
@@ -234,6 +235,7 @@ export function modulePoints(V) {
 
 export const RULEBOOK_CSS = GLYPH_CSS + `
 .hp-intro{font-size:1rem;margin:0 0 10px!important}
+.hp-pic{margin:0 0 10px;text-align:center}.hp-pic svg{width:100%;max-width:520px;height:auto;border-radius:10px;border:2px solid #2b2b2b;background:#2f7fc0}
 .hp-items{display:flex;flex-direction:column;gap:8px}
 .hp-it{display:flex;gap:12px;align-items:flex-start;padding:8px 10px;background:#f6ecd4;border:1px solid #cdb98e;border-radius:8px}
 .hp-it.tint{border-left:6px solid var(--c)}

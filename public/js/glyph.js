@@ -60,6 +60,16 @@ export function glyph(spec, size = 30) {
   }
 }
 
+/** The way to another island, as a picture: 1 a settlement on the coast, 2 a line of ships along the edges of the sea tiles, 3 a settlement over there. */
+export function crossing() {
+  const w = Math.sqrt(3), hex = (x, y, t, n) => `<g transform="translate(${x * w} ${y})"><polygon points="${Art.hexPoints(0.992)}" fill="${Art.TERRAIN_COLOR[t]}" stroke="rgba(40,28,16,.55)" stroke-width="0.03"/>${Art.terrainArt(t, n)}</g>`;
+  const at = (x, y, k, art) => `<g transform="translate(${x * w} ${y}) scale(${k})">${art}</g>`, step = (x, y, n) => `<g transform="translate(${x * w} ${y})"><circle r="0.24" fill="#fff" stroke="#2b2b2b" stroke-width="0.05"/><text y="0.12" text-anchor="middle" font-size="0.34" font-weight="700" fill="#2b2b2b" style="font-family:var(--font-number)">${n}</text></g>`;
+  const line = [[0.5, 0.5], [1, 1], [1.5, 0.5], [2, 1], [2.5, 0.5]], ship = Art.piece('ship', SAMPLE), home = Art.piece('settlement', SAMPLE);
+  return `<svg viewBox="-0.95 -1.05 7.1 3.1" aria-hidden="true">${[0.5, 1.5, 2.5].map((x, i) => hex(x, 1.5, 'sea', i)).join('')}${hex(1, 0, 'sea', 4)}${hex(2, 0, 'sea', 5)}${hex(0, 0, 'pasture', 2)}${hex(3, 0, 'gold', 3)}` +
+    [[0.24, '#fffaf0'], [0.17, '#2b1a0e'], [0.11, SAMPLE]].map(([k, c]) => `<polyline points="${line.map(([x, y]) => `${x * w},${y}`).join(' ')}" fill="none" stroke="${c}" stroke-width="${k}" stroke-linejoin="round"/>`).join('') +
+    line.slice(1).map(([x, y], i) => at((x + line[i][0]) / 2, (y + line[i][1]) / 2 - 0.1, 1.1, ship)).join('') + at(0.5, 0.5, 1.5, home) + at(2.5, 0.5, 1.5, home) + step(0.5, -0.12, 1) + step(1.5, -0.05, 2) + step(2.5, -0.12, 3) + '</svg>';
+}
+
 export const GLYPH_CSS = `
 .gly{display:inline-flex;align-items:center;justify-content:center;width:var(--gs);height:var(--gs);flex:none;vertical-align:middle}
 .gly .rc{flex:none}
