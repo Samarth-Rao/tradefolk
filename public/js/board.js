@@ -237,7 +237,10 @@ export function createBoard(container, { onClick, frame = false, gestures = true
           `<line x1="${f(p.x)}" y1="${f(p.y)}" x2="${f(v.x)}" y2="${f(v.y)}" stroke="#5a3a1c" stroke-width="0.1" stroke-dasharray="0.012 0.09"/>`;
       }
     }
-    for (const hb of board.harbors || []) { const p = harborPos(board, hb); out += `<g transform="${tr(p.x, p.y, 0, 0.78)}">${Art.harborMarker(hb.type, hb.ratio)}</g>`; }
+    for (const hb of board.harbors || []) { 
+      const p = harborPos(board, hb), down = hb.vertices.some((id) => { const v = board.vertices[id]; return v.y > p.y && Math.abs(v.x - p.x) < 0.7 * (v.y - p.y); }); // a pier where the post would stand
+      out += `<g transform="${tr(p.x, p.y, 0, 0.78)}">${Art.harborMarker(hb.type, hb.ratio, !down)}</g>`;
+    }
     set(harborsG, out);
   }
 

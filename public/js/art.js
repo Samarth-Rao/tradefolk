@@ -473,15 +473,16 @@ function drawRoad(color) {
 
 // ---------------------------------------------------------------- harbours
 
-export function harborMarker(type, ratio) {
+/** post: the sign stands on a post of its own; false where a pier runs down behind it and holds it. */
+export function harborMarker(type, ratio, post = true) {
   const res = RES_COLORS[type]?.bg;
   const col = res || '#3d6fa8';
   const icon = res && ART[type]
     ? `<g transform="translate(-0.22 -0.48) scale(0.0044)">${ART[type]}</g>`
     : `<g transform="translate(0 -0.29)" fill="none" stroke="#fff" stroke-width="0.05" stroke-linecap="round" stroke-linejoin="round"><path d="M-0.17 -0.06H0.15M0.15 -0.06l-0.07 -0.07M0.15 -0.06l-0.07 0.07M0.17 0.1H-0.15M-0.15 0.1l0.07 -0.07M-0.15 0.1l0.07 0.07"/></g>`;
   return `<g class="harbor">` +
-    `<rect x="-0.07" y="0.18" width="0.14" height="0.3" fill="#6b4524" stroke="#2a1a0c" stroke-width="0.025"/>` +
-    `<ellipse cx="0" cy="0.5" rx="0.2" ry="0.06" fill="#4a301a" stroke="#2a1a0c" stroke-width="0.025"/>` +
+    (post ? `<rect x="-0.07" y="0.18" width="0.14" height="0.3" fill="#6b4524" stroke="#2a1a0c" stroke-width="0.025"/>` +
+    `<ellipse cx="0" cy="0.5" rx="0.2" ry="0.06" fill="#4a301a" stroke="#2a1a0c" stroke-width="0.025"/>` : '') +
     `<rect x="-0.36" y="-0.46" width="0.72" height="0.72" rx="0.15" fill="rgba(0,0,0,.35)" transform="translate(0.02 0.04)"/>` +
     `<rect x="-0.36" y="-0.5" width="0.72" height="0.72" rx="0.15" fill="${col}" stroke="#2a1a0c" stroke-width="0.045"/>` +
     icon +
