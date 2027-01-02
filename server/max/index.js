@@ -19,7 +19,7 @@ const REST_MS = 3 * 60e3;
 useJudge(judge);
 /** The expansions: a judge of positions of its own for each set of modules it was taught on (exnets.json, by exKey), and its share of every win chance. Each only as it was
  *  measured: four seats, the usual points to win. Any other expansion or table: today's Max. */
-const EX = { knights: { share: 1, target: 13 } };
+const EX = { knights: { share: 1, target: 13 }, 'explorers:full': { share: 0.6, target: 17 } };
 useExNet(JSON.parse(readFileSync(new URL('./exnets.json', import.meta.url), 'utf8')));
 function expansion(view) {
   const key = exKey(view), e = EX[key], v = view.config.variants || {};

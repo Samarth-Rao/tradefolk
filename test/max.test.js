@@ -51,6 +51,13 @@ assert.notDeepEqual(strong, today);
   for (const [why, x] of [['3 seats', kn({}, 3)], ['5 seats', kn({}, 5)], ['6 seats', kn({}, 6)], ['another target', kn({ vpTarget: 10 })], ['with islands', kn({ modules: { seafarers: true } })], ['with another module', kn({ modules: { fishing: true } })], ['extra build', kn({ variants: { specialBuild: true } })]]) assert.equal(of(x), null, why);
   const s2 = kn(), a = await moves((x) => direct(x, 'k', max), 260, s2), b = await moves((x) => direct(x, 'l'), 260, kn());
   assert.notDeepEqual(a, b); assert.ok(s2.turn > 8, 'turn ' + s2.turn); ok('Knights with four players to 13 points: its own judge, by the rules; other tables and expansions: today\'s Max');
+  // the full Explorers map in the same way: own weights, own points to win, moves by the rules
+  for (const [name, modules, goal] of [['explorers', { explorers: true, exScenario: 'full' }, 17]]) {
+    const t = (o = {}, n = 4) => table(5, { modules: { ...modules, ...o.modules }, ...(o.vpTarget && { vpTarget: o.vpTarget }) }, n); assert.equal(t().vpTarget, goal); assert.ok(of(t()).xnet > 0, name); assert.equal(of(t(), { ratings: [1, 2, 3, 4] }), null, name + ' ranked');
+    for (const [why, x] of [['3 seats', t({}, 3)], ['5 seats', t({}, 5)], ['another target', t({ vpTarget: 10 })]]) assert.ok(of(x) === null, `${name} ${why}`);
+    const s3 = t(), a = await moves((x) => direct(x, name + 'a', max), 260, s3), b = await moves((x) => direct(x, name + 'b'), 260, t()); assert.notDeepEqual(a, b, name); assert.ok(s3.turn > 5, `${name} turn ${s3.turn}`);
+  }
+  assert.ok(of(table(5, { modules: { explorers: true, exScenario: 'landHo' } })) === null, 'another Explorers map'); ok('the full Explorers map too; its other maps: today\'s Max');
 }
 {
   const errors = console.error; console.error = () => {};
