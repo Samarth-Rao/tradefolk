@@ -47,7 +47,7 @@ assert.notDeepEqual(strong, today);
   assert.equal(max.of(viewFor(table(5, { modules: { events: true, fishing: true } }), 0), {}), null, 'two at once'); ok('and the small expansions, one at a time');
   // the expansions' judge: Knights as it was taught, nothing else
   const kn = (o = {}, n = 4) => table(5, { modules: { knights: true, ...o.modules }, ...(o.vpTarget && { vpTarget: o.vpTarget }), ...(o.variants && { variants: o.variants }) }, n), of = (x, o = {}) => max.of(viewFor(x, 0), o);
-  assert.ok(of(kn()).xnet > 0); assert.equal(of(kn(), { ratings: [1, 2, 3, 4] }), null, 'ranked');
+  assert.ok(of(kn()).xnet > 0); assert.ok(of(kn()).xntidy); assert.equal(of(kn(), { ratings: [1, 2, 3, 4] }), null, 'ranked');
   for (const [why, x] of [['3 seats', kn({}, 3)], ['5 seats', kn({}, 5)], ['6 seats', kn({}, 6)], ['another target', kn({ vpTarget: 10 })], ['with islands', kn({ modules: { seafarers: true } })], ['with another module', kn({ modules: { fishing: true } })], ['extra build', kn({ variants: { specialBuild: true } })]]) assert.equal(of(x), null, why);
   const s2 = kn(), a = await moves((x) => direct(x, 'k', max), 260, s2), b = await moves((x) => direct(x, 'l'), 260, kn());
   assert.notDeepEqual(a, b); assert.ok(s2.turn > 8, 'turn ' + s2.turn); ok('Knights with four players to 13 points: its own judge, by the rules; other tables and expansions: today\'s Max');

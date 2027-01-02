@@ -120,6 +120,7 @@ function makeBot(opts, w) {
     forecast: opts.forecast ?? (max ? 2 : 0), // rounds simulated when judging a trade (0 = static model only)
     counter: opts.counter !== false, // make counteroffers when the engine takes them
     xnWag: opts.xnwag === true, // and in Wagons it decides on baggage and cards, not the module bot (exWagon)
+    xnTidy: opts.xntidy === true, // in Knights: no payable city left lying, no offer that gives two cards more
     xnet: opts.xnet > 0 && variantKey(w) && w.phase !== 'setup' && exHas(exKey(w)) ? Math.min(1, opts.xnet) : 0, // the server's Max in an expansion: how much of a win chance its learned judge says (exnet.js)
     openFilter: opts.openFilter || null, // lab only: restrict my opening spots
     winNow: opts.winNow !== false, // refuse trades that let the player on turn win on the spot
@@ -815,7 +816,7 @@ function bestOffer(bot, w, bestWithout, comOnly = false) {
   const skip = (key) => mem.made.has(key) || (mem.winMade && mem.winMade.has(key)) || (hist && !(bot.offerRepeat && !people) && hist.before.has(key));
   const once = self && bot.offers; // bot.learn, bot.offerOrder
   const screened = (once ? screenedOnce(bot, w, { self, rank }).filter((s) => !skip(offerKey(s.o))) : screenOffers(bot, w, { self, rank, skip, comOnly }))
-    .filter((s) => worthAsking(bot, w, s.o, LONG_SHOT, self && bot.takes ? s.P : null) && !(bot.xnWag && gives2(s.o)));
+    .filter((s) => worthAsking(bot, w, s.o, LONG_SHOT, self && bot.takes ? s.P : null) && !((bot.xnWag || bot.xnTidy) && gives2(s.o)));
   let pick = null, pick2 = null, pv = bestWithout + bot.persona.margin;
   // With bot.selfOffer, offers a player like me would take come first; the others only when none of those pays.
   const selfOnly = people && (mem.selfOnly || 0) >= bot.humanSelfOnly ? [] : screened.filter((x) => !x.ok); // with people: a cap on offers that only I would take
@@ -1104,7 +1105,7 @@ function maxCandidates(hand) {
   return out;
 }
 
-/** An offer of mine that gives two cards more than it asks (Wagons: not with its judge). */
+/** An offer of mine that gives two cards more than it asks (not with the judge of Wagons or Knights). */
 const gives2 = (o) => { let k = 0; for (const r in o.give) k += o.give[r]; for (const r in o.get) k -= o.get[r]; return k >= 2; };
 function maxOffer(bot, w) {
   const mem = memFor(w);
@@ -1116,7 +1117,7 @@ function maxOffer(bot, w) {
   const dflt = PERSONA('default');
   const cands = [];
   for (const o of maxCandidates(w.hand)) {
-    if (bankBeats(w, o.give, o.get) || (bot.xnWag && gives2(o))) continue;
+    if (bankBeats(w, o.give, o.get) || ((bot.xnWag || bot.xnTidy) && gives2(o))) continue;
     const key = offerKey(o);
     if (mem.made.has(key) || (mem.winMade && mem.winMade.has(key))) continue;
     // Offers go to the whole table: anyone may take it, and I confirm only the taker I like best.
@@ -1422,6 +1423,7 @@ function myTurn(bot, w) {
   if (ma && offers && w.ct && w.ct.offers && ma.type === 'bankTrade') { const offer = bestOffer(bot, w, bv, true); if (offer) return offer; }
   if (forecast) pick = forecastPick(bot, w, scored) || pick; // where the next rounds lead (next.js)
   if (bot.xnet > 0 && pick.act.type === 'endTurn') { const b = scored.filter(([, m]) => m.act.type === 'build' && m.act.kind === 'settlement').sort((x, y) => y[0] - x[0])[0]; if (b) pick = b[1]; } // a settlement that can be paid is never left lying: the judge undervalues poor corners
+  if (bot.xnet > 0 && bot.xnTidy && !ma && pick.act.type === 'endTurn' && !(w.xn && w.xn.kn && w.xn.kn.barb >= 5)) { const b = scored.filter(([, m]) => m.act.type === 'build' && m.act.kind === 'city').sort((x, y) => y[0] - x[0])[0]; if (b) pick = b[1]; } // nor a city, unless a module action wants the cards or the barbarians are about to land
   if (bot.onMoves) bot.onMoves(scored.map(([v, m]) => [v, m.act]), pick.act); // research tap
   if (mods && (ma || !early)) {
     // After any building that scores points, as Tradefolk's hard bot does.
