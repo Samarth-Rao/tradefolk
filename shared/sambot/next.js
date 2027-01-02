@@ -29,6 +29,7 @@ import { value, asSeat } from './brain.js';
 import { build } from './sim.js';
 import { settleFast, noteCheck } from './fast.js';
 import { rollout, openRollout, runRollout, closeRollouts, pairedDiff, raceSe, raceStats, RACE_BLOCK, RACE_Z } from './forecast.js';
+import { islandsOf } from './features.js';
 import { openingFeatures, openingProbsOf } from './opening.js';
 import { OPENING_MODEL } from './opening-weights.js';
 import { OPENING_BOOK } from './opening-book.js';
@@ -178,6 +179,7 @@ export function nextOptions(opts, w, temperature) {
   // Module games with any part of next on: the offer and endgame pieces by capability (modCaps).
   const port = !next.fk && next.rootf && (opts.modport ?? ROOT_MODPORT) ? modCaps(w) : null;
   const fkMods = opts.fkMods !== undefined ? !!opts.fkMods && fkModulesOk(w) : !!(port && port.fk);
+  const seaPlan = w && w.sea && moduleIds(w).join() === 'seafarers:islands' ? opts.seaplan ?? (isMax && !old ? ROOT_SEAPLAN : 0) : 0;
   return {
     fast: opts.fast ?? true, // the typed-array kernel (kernel.js): same numbers, much faster; 'check' runs both and compares
     nodes: opts.nodes || 0, // with a node budget the turn search deepens step by step past `depth` (fast.js rootSearch)
@@ -227,7 +229,8 @@ export function nextOptions(opts, w, temperature) {
     waits: plain ? opts.waits ?? (r10 || pairs ? ROOT_WAITS : 0) : 0,
     pHold: opts.phold ?? ROOT_PHOLD, // lab: a partner may hold the cards I ask for at this chance, not only by expected counts (index.js mayHold; 0 = off; lab: hpN, N percent)
     shipTerm: opts.shipterm ?? (!!ROOT_SHIPTERM && !old), // Seafaring: building a ship gets the road's root corrections (rootTerm; lab: shp)
-    shipBias: opts.shipbias ?? (old ? 0 : ROOT_SHIPBIAS), // Seafaring: added to building a ship in the forecast move choice, and my best ship is always compared (lab: shbN)
+    seaPlan, // Seafaring, islands map: win chance a point for coming nearer to the next settlement spot, over any number of roads and ships (seaNear; lab: seaplan)
+    shipBias: opts.shipbias ?? (old || seaPlan ? 0 : ROOT_SHIPBIAS), // Seafaring: added to building a ship in the forecast move choice, and my best ship is always compared (lab: shbN)
     winGet: opts.winget ?? ROOT_WINGET, // the most cards such an offer asks for
     winSteal: opts.winsteal ?? (next.fk || (port && port.steal) ? ROOT_WINSTEAL : 0), // a steal on my turn that may complete a winning line: bonus = its chance; a knight is played for one from this chance (0 = off)
     winTurn: opts.winturn ?? (next.fk || (port && port.winTurn) ? ROOT_WINTURN : 0), // a line of builds and bank trades that wins this turn is played when there is one (winturn.js); on where the corrections are
@@ -281,6 +284,11 @@ export const ROOT_RVIN = 1;
 // Seafaring: level 10 built 1.4 ships a game where winning hard bots built 4.2. A bonus for a ship in the forecast move choice, with the best ship always compared.
 // Round 9 idea I: 0.020 on top of ROOT_SHIPTERM +2.7 ±1.2 vs 3 hard bots on the islands map (4,000 boards); 0.040 no better. Islands only: in the fog -2.1 ±1.0. 0.02 = on at level 10.
 export const ROOT_SHIPBIAS = 0.02;
+// Seafaring, the islands map without other modules, in max mode: in place of that bonus, a road or ship counts for what it brings me nearer to the next spot, a new
+// island's three points included, however many pieces away (seaNear). 0.05, paired: three of today's Max +5.0 ±4.7 (400 fresh boards, 25.0 to
+// 30.0%), three hard bots +6.5 ±3.7 (400 fresh, 68.3 to 74.8%); another island 60 against 51%. 0 = off; lab: seaplan.
+export const ROOT_SEAPLAN = 0.05;
+const SEA_FADE = 0.7; // what each piece still missing leaves of a spot's points
 export const ROOT_WINGET = 3; // the most cards such an offer asks for (1 before 12/25 01:00)
 export const ROOT_WINSTEAL = 0.2; // a steal that may complete a winning line this turn (index.js winAfter): play a knight for it from this chance; 0 = off
 export const ROOT_PICKANS = 0; // the asker uses the cards at once, so an answer must gain this much more win chance than my margin (0 = off)
@@ -457,18 +465,55 @@ function rootBias(bot, w, keep) {
  */
 const isShip = ([, m]) => m.act.type === 'build' && m.act.kind === 'ship';
 const isIslands = (w) => !!w.sea && moduleIds(w).includes('seafarers:islands');
+/**
+ * How near I am to settling again, as points: the best free spot by what it scores (1, a new island 3) times SEA_FADE for every road or ship
+ * still missing on the way. Unlike the win model (two steps) and the forecast (three) it looks as far as the map goes.
+ * Ships go on from a building or a ship, roads from a building or a road, never the one from the other.
+ */
+export function seaNear(w) {
+  const me = w.you, B = w.board, isl = islandsOf(B), ships = w.ships || {}, home = new Set(), own = []; let v = 0;
+  for (const k in w.buildings) if (w.buildings[k].p === me) { own.push(Number(k)); home.add(isl[k]); }
+  for (const sail of [false, true]) {
+    const dist = new Map(); let layer = [];
+    const start = (x) => { if (!dist.has(x)) { dist.set(x, 0); layer.push(x); } }, pieces = sail ? ships : w.roads;
+    own.forEach(start); for (const e in pieces) if (sail ? pieces[e] && pieces[e].p === me : pieces[e] === me) B.edges[e].v.forEach(start);
+    for (let d = 0; layer.length; d++) {
+      const next = [];
+      for (const x of layer) {
+        const b = w.buildings[x]; if (b && b.p !== me) continue;
+        if (!b && isl[x] >= 0 && R.distanceOk(w, x)) v = Math.max(v, (home.has(isl[x]) ? 1 : 3) * SEA_FADE ** d);
+        for (const e of B.vertices[x].edges) {
+          const [a, c] = B.edges[e].v, y = a === x ? c : a, hs = B.edges[e].hexes;
+          if (dist.has(y) || w.roads[e] !== undefined || ships[e] || (w.eblocked && w.eblocked[e]) || !hs.some((h) => (sail ? R.isWaterHex : R.isLandHex)(B.hexes[h])) || (sail && w.pirate != null && hs.includes(w.pirate))) continue;
+          dist.set(y, d + 1); next.push(y);
+        }
+      }
+      layer = next;
+    }
+  }
+  return v;
+}
+const isRoute = ([, m]) => (m.act.type === 'build' && (m.act.kind === 'ship' || m.act.kind === 'road')) || m.act.type === 'moveShip';
+/** What my road and ship moves do for that: move -> the gain in points. */
+function seaGains(w, scored) {
+  const now = seaNear(w), gain = new Map();
+  for (const x of scored) if (isRoute(x)) gain.set(x[1], seaNear(x[1].outs()[0][0]) - now);
+  return gain;
+}
 export function forecastPick(bot, w, scored) {
+  const sea = bot.seaPlan ? seaGains(w, scored) : null;
   const top = bot.rootDiv ? rootCands(bot, scored) : scored.slice().sort((a, b) => b[0] - a[0]).slice(0, bot.rootK);
   if (bot.shipBias > 0 && isIslands(w) && !bot.rootDiv && scored.length > bot.rootK && !top.some(isShip)) { // my best ship is compared too
     const e = scored.slice().sort((a, b) => b[0] - a[0]).slice(bot.rootK).find(isShip);
     if (e) top.push(e);
   }
+  if (sea) { let e = null, g = 1e-9; for (const x of scored) if ((sea.get(x[1]) || 0) > g) { g = sea.get(x[1]); e = x; } if (e && !top.includes(e)) top.push(e); } // the move that brings me nearest is compared too
   const keep = roadBreaks(bot, w, scored);
   if (keep && !top.some(isSettle)) top.push(scored.slice().sort((a, b) => b[0] - a[0]).find(isSettle));
   if (top.length < 2) return null;
   if (bot.prior && bot.adv) return priorPick(bot, w, scored, keep);
   if (bot.roadGate || bot.onePly) return roadGatePick(bot, w, top);
-  if (bot.race && bot.fast === true) { const m = racePick(bot, w, top, keep); if (m !== undefined) return m; }
+  if (bot.race && bot.fast === true) { const m = racePick(bot, w, top, keep, sea); if (m !== undefined) return m; }
   let best = null, bv = -Infinity;
   const bias = rootBias(bot, w, keep);
   const compared = bot.playOut ? [] : null; // as racePick's scored
@@ -479,7 +524,7 @@ export function forecastPick(bot, w, scored) {
     let f = 0, tot = 0;
     for (const [x, p] of outs) { f += p * rollout(bot, x, { rounds: bot.rootRounds, samples: bot.rootSamples, seed: w.turn, buildNow: !end }).value; tot += p; }
     if (!(tot > 0)) continue;
-    const blended = (1 - bot.rootMix) * v + bot.rootMix * (f / tot) + bias(m.act);
+    const blended = (1 - bot.rootMix) * v + bot.rootMix * (f / tot) + bias(m.act) + (sea ? bot.seaPlan * (sea.get(m) || 0) : 0);
     if (compared) { compared.push({ m, prior: blended }); if (f / tot > fv) { fv = f / tot; fTop = m; } if (v > vv) { vv = v; vTop = m; } }
     if (blended > bv) { bv = blended; best = m; }
   }
@@ -603,10 +648,10 @@ const mixed = []; // per-sample values of a move with several outcomes, one arra
  * samples gets exactly the score forecastPick gives it. undefined: a position
  * the kernel does not model (forecastPick then runs the plain way).
  */
-function racePick(bot, w, top, keep) {
+function racePick(bot, w, top, keep, sea = null) {
   const S = bot.rootSamples, mix = bot.rootMix;
   const bias = rootBias(bot, w, keep);
-  const cands = top.map(([v, m], i) => ({ v, m, i, bias: bias(m.act) }));
+  const cands = top.map(([v, m], i) => ({ v, m, i, bias: bias(m.act) + (sea ? bot.seaPlan * (sea.get(m) || 0) : 0) }));
   for (const c of cands) c.prior = (1 - mix) * c.v + c.bias; // the score without the forecast
   cands.sort((a, b) => b.prior - a.prior || a.i - b.i);
   let best = null, bestVals = null, bestScore = -Infinity, nMixed = 0;

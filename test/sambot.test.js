@@ -86,6 +86,17 @@ function play(specs, seed, check) {
     }
   });
   assert.ok(errCount < 0.6 * errGuess, `card counter beats guessing (${(errCount / checked).toFixed(2)} vs ${(errGuess / checked).toFixed(2)} cards off)`);
+  // Games in which the fit stops early: the totals hold there too.
+  for (const seed of [10018, 10150, 40090]) {
+    const random = Math.random; Math.random = mulberry(seed * 7 + 1);
+    try {
+      play(['hard', 'hard', 'hard', 'hard'], seed, (s) => {
+        if (s.phase === 'setup') return;
+        const tr = trackHands(viewFor(s, 0), 0);
+        for (let q = 1; q < 4; q++) assert.equal(RES.reduce((t, r) => t + tr[q][r], 0), RES.reduce((t, r) => t + s.players[q].hand[r], 0), `counts match card totals, game ${seed}`);
+      });
+    } finally { Math.random = random; }
+  }
   ok(`card counting (${((100 * exact) / checked).toFixed(0)}% of hands exact)`);
 }
 

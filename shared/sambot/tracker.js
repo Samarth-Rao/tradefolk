@@ -748,6 +748,12 @@ function whole(h, n) {
     for (const r of RES) if (cut[r] >= 0 && (best === null || cut[r] > cut[best])) best = r;
     out[best]++; cut[best] = -1;
   }
+  for (; left < 0; left++) { // the fit stopped a little early and left a card too many: the one it was least sure of goes
+    let least = null;
+    for (const r of RES) if (out[r] > 0 && (least === null || cut[r] < cut[least])) least = r;
+    if (least === null) break;
+    out[least]--; cut[least]++;
+  }
   for (const r of RES) out[r] = Math.max(0, out[r]);
   return out;
 }

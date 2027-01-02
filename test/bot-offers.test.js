@@ -112,7 +112,8 @@ function check(seen, where) {
   const game = startPractice(root, { name: 'Me', bots: 2, config: {}, toast: (m) => assert.fail(m) });
   try { await until(() => done, 'practice: the withdrawal'); } finally { game.stop(); }
   check(seen.map((v) => ({ trades: v.trades || [] })), 'practice');
-  assert.ok(done - shownAt > TRADE_ANSWER_MS - 1000, 'practice: both offers stayed for my full time to answer');
+  const broke = !Object.values(seen.at(-1).hand || {}).some((n) => n > 0); // as above
+  assert.ok(broke || done - shownAt > TRADE_ANSWER_MS - 1000, 'practice: both offers stayed for my full time to answer');
   ok('practice: two offers in one step; both stay while I can answer');
 }
 
