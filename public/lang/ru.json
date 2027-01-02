@@ -300,6 +300,7 @@
  "There is nothing to take back": "Отменять нечего",
  "You have taken back enough moves this turn": "В этом ходу вы отменили достаточно действий",
  "{who} stole this from you.": "{who} крадёт у вас эту карту.",
+ "{who} took this from you with {card}.": "{who} забирает это у вас картой «{card}».",
  "Show {bank} counts": "Показать запас банка",
  "Home": "Главная",
  "Game board": "Игровое поле",

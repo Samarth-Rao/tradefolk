@@ -294,6 +294,14 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   s.current = me; s.phase = 'roll'; s.pending = null; assert.ok(!applyAction(s, me, { type: 'roll' }).error); u.update(); assert.equal(u.html('.g-robbed'), '');
   ok('a card stolen from me');
 }
+{ // Monopoly says to each victim how many cards it took; who had none, and everyone else, hears nothing of it
+  const s = game(), p = s.current, me = (p + 1) % 3, none = (p + 2) % 3; s.phase = 'main'; s.pending = null; s.turn = 5; s.stolen = [];
+  s.players[p].dev = [{ type: 'monopoly', turn: 2 }]; s.players[me].hand.wood = 3; s.players[none].hand.wood = 0;
+  assert.ok(!applyAction(s, p, { type: 'playDev', card: 'monopoly', res: 'wood' }).error); assert.equal(s.players[me].hand.wood, 0);
+  const u = screen(s, me); u.update(); assert.match(u.html('.g-robbed'), /data-res="wood"[\s\S]*3[\s\S]*took this from you with Monopoly/);
+  for (const q of [p, none]) assert.equal(viewFor(s, q).robbed.length, 0);
+  ok('cards taken by Monopoly');
+}
 { // more cards than a 7 lets a player keep
   const s = game(), u = screen(s, 0), tag = u.root.querySelector('.g-bar').children[2], set = (p, n) => { for (const r in s.players[p].hand) s.players[p].hand[r] = 0; s.players[p].hand.wood = n; };
   s.phase = 'main'; s.players.forEach((_, p) => set(p, 7)); u.update();
@@ -317,7 +325,9 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   s.turnFlags.devPlayed = 1; assert.match(why(), /Only one/); s.turnFlags.devPlayed = 0;
   s.phase = 'robber'; s.pending = { reason: 'seven' }; assert.match(why(), /Finish/);
   s.phase = 'main'; s.pending = null; s.current = (me + 1) % 3; assert.match(why(me), /your own turn/);
-  ok('why a card cannot be played');
+  s.players[me].dev = [{ type: 'monopoly', turn: 2 }]; assert.match(why(me), /Name a resource.*your own turn/, 'and what it does'); assert.match(hand(screen(s, me)), /title="Monopoly: Name a resource[^"]*\n[^"]*your own turn/);
+  s.current = me; assert.match(hand(screen(s, me)), /title="Monopoly: Name a resource[^"\n]*"/);
+  ok('a card says what it does, and why it cannot be played');
 }
 console.log(`client OK (${checks} checks)`);
 process.exit(0);

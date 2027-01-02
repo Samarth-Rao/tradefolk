@@ -300,6 +300,7 @@
  "There is nothing to take back": "Não há nada para desfazer",
  "You have taken back enough moves this turn": "Você já desfez jogadas suficientes neste turno",
  "{who} stole this from you.": "{who} roubou esta carta de você.",
+ "{who} took this from you with {card}.": "{who} tomou isto de você com {card}.",
  "Show {bank} counts": "Mostrar quantidades do banco",
  "Home": "Início",
  "Game board": "Tabuleiro",

@@ -300,6 +300,7 @@
  "There is nothing to take back": "Nie ma czego cofnąć",
  "You have taken back enough moves this turn": "W tej turze cofnięto już wystarczająco dużo ruchów",
  "{who} stole this from you.": "{who} kradnie ci tę kartę.",
+ "{who} took this from you with {card}.": "{who} zabiera ci to kartą {card}.",
  "Show {bank} counts": "Pokaż stan banku",
  "Home": "Strona główna",
  "Game board": "Plansza",

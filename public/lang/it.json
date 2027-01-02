@@ -300,6 +300,7 @@
  "There is nothing to take back": "Non c’è niente da annullare",
  "You have taken back enough moves this turn": "Hai annullato abbastanza mosse in questo turno",
  "{who} stole this from you.": "{who} ti ha rubato questa carta.",
+ "{who} took this from you with {card}.": "{who} ti ha preso questo con {card}.",
  "Show {bank} counts": "Mostra le scorte della banca",
  "Home": "Home",
  "Game board": "Tabellone di gioco",

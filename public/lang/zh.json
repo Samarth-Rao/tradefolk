@@ -300,6 +300,7 @@
  "There is nothing to take back": "没有可撤销的操作",
  "You have taken back enough moves this turn": "你本回合撤销的次数已达上限",
  "{who} stole this from you.": "{who}偷走了你的这张牌。",
+ "{who} took this from you with {card}.": "{who}用{card}拿走了你的这些牌。",
  "Show {bank} counts": "显示银行存量",
  "Home": "首页",
  "Game board": "游戏版图",

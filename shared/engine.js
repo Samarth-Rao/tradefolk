@@ -912,8 +912,12 @@ function stealFrom(s, p, victim) {
   const r = pool[Math.floor(Math.random() * pool.length)];
   vh[r]--; s.players[p].hand[r] = (s.players[p].hand[r] || 0) + 1;
   log(s, p, `${nm(s, p)} steals a card from ${nm(s, victim)}.`);
-  (s.stolen ||= []).push({ p, victim, r, turn: s.turn }); // told to the victim alone (viewFor), until they roll again
+  noteTaken(s, p, victim, r);
   return r;
+}
+// Told to the victim alone (viewFor), until they roll again. by: the card that took them, when it was not a plain steal.
+function noteTaken(s, p, victim, r, n = 1, by) {
+  if (n > 0) (s.stolen ||= []).push({ p, victim, r, turn: s.turn, ...(n > 1 ? { n } : {}), ...(by ? { by } : {}) });
 }
 
 function fullRates(s, p) {
@@ -985,7 +989,7 @@ function playDev(s, p, a) {
     case 'monopoly': {
       if (!RES.includes(a.res)) return err('Name a resource');
       let total = 0;
-      s.players.forEach((o, i) => { if (i === p) return; const k = o.hand[a.res] || 0; o.hand[a.res] -= k; pl.hand[a.res] += k; total += k; });
+      s.players.forEach((o, i) => { if (i === p) return; const k = o.hand[a.res] || 0; o.hand[a.res] -= k; pl.hand[a.res] += k; total += k; noteTaken(s, p, i, a.res, k, 'monopoly'); });
       log(s, p, `${nm(s, p)} collects ${total} ${N(a.res, total)}.`);
       break;
     }
@@ -1000,7 +1004,7 @@ function playDev(s, p, a) {
 const ctx = {
   OK, err, N, t, R, shuffle, d6, clone,
   log, nm, fmt, pay, give, transfer, validCards, hasCards, handSize: (s, p) => handSize(s.players[p].hand),
-  pushPhase, popPhase, startRobber, goldPhase, stealFrom, drawDev, recompute, produce,
+  pushPhase, popPhase, startRobber, goldPhase, stealFrom, noteTaken, drawDev, recompute, produce,
   built: (s, p, kind, at) => hook(s, 'built', p, kind, at, false), // for modules that upgrade a building themselves
   canBuildNow, finishTurn, nextTurn, placeSettlement, placeEdge, revealAround, kindInfo, costOf,
   logPlayed, handLimit, publicVp, totalVp, fullRates, islandOfVertex, devEnabled, pips,
@@ -1033,7 +1037,7 @@ export function viewFor(s, p, opts) {
   const me = p != null && s.players[p] ? p : null;
   const trades = tradesFor(s, me), focus = focusTrade(s, me);
   const v = {
-    v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ p, r, turn }) => ({ p, r, turn })), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
+    v: s.v, boardV: s.boardV, rolls: s.rolls || [], robbed: (s.stolen || []).filter((x) => x.victim === me).map(({ victim, ...x }) => x), config: s.config, vpTarget: s.vpTarget, board: opts && opts.board === false ? undefined : s.board, you: me, res: s.res,
     buildings: s.buildings, roads: s.roads, ships: s.ships, vpieces: s.vpieces, eblocked: s.eblocked, vblocked: s.vblocked, noRoads: s.noRoads,
     robber: s.robber, pirate: s.pirate, phase: s.phase, first: s.setupOrder?.[0] ?? 0, pending: s.pending, current: s.current, turn: s.turn, dice: s.dice,
     bank: s.bank, bankMax: s.bankMax, deckCount: s.devDeck.length, deckMax: s.deckMax, devEnabled: devEnabled(s), trade: focus && trades.find((x) => x.id === focus.id), trades, awards: s.awards,

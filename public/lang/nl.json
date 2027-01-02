@@ -300,6 +300,7 @@
  "There is nothing to take back": "Er is niets om terug te nemen",
  "You have taken back enough moves this turn": "Je hebt deze beurt genoeg zetten teruggenomen",
  "{who} stole this from you.": "{who} heeft deze kaart van je gestolen.",
+ "{who} took this from you with {card}.": "{who} heeft dit van je afgepakt met {card}.",
  "Show {bank} counts": "Voorraad van de bank tonen",
  "Home": "Startpagina",
  "Game board": "Speelbord",

@@ -300,6 +300,7 @@
  "There is nothing to take back": "取り消せる操作がありません",
  "You have taken back enough moves this turn": "この手番ではこれ以上取り消せません",
  "{who} stole this from you.": "{who}にこのカードを盗まれました。",
+ "{who} took this from you with {card}.": "{who}に{card}でこれを取られました。",
  "Show {bank} counts": "銀行の枚数を表示",
  "Home": "ホーム",
  "Game board": "ゲームボード",

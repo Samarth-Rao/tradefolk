@@ -300,6 +300,7 @@
  "There is nothing to take back": "No hay nada que deshacer",
  "You have taken back enough moves this turn": "Ya has deshecho bastantes jugadas este turno",
  "{who} stole this from you.": "{who} te ha robado esta carta.",
+ "{who} took this from you with {card}.": "{who} te ha quitado esto con {card}.",
  "Show {bank} counts": "Mostrar cantidades del banco",
  "Home": "Inicio",
  "Game board": "Tablero de juego",

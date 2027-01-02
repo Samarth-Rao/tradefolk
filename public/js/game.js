@@ -748,7 +748,8 @@ export function mountGame(rootEl, { send: post, toast }) {
       // A card that can't be played now looks it, and says why when clicked.
       const why = can ? '' : !myTurn() ? L('You can play this on your own turn.') : tf.devPlayed >= 1 ? L('Only one {devCard} per turn')
         : !g.ok ? L('You bought this card this turn. You can play it from your next turn on.') : L('Finish what you are doing first.');
-      return `<button class="stk ac ${can ? 'can' : 'no'}" ${w} data-a="${can ? 'play' : 'cantplay'}" data-d="${k}" ${can ? '' : `aria-disabled="true" data-why="${esc(why)}"`} title="${esc(N(k) + ': ' + (why || L(DEV_TEXT[k] || '')))}">${f}</button>`;
+      const does = `${N(k)}: ${L(DEV_TEXT[k] || '')}`; // always what it does, then why not now
+      return `<button class="stk ac ${can ? 'can' : 'no'}" ${w} data-a="${can ? 'play' : 'cantplay'}" data-d="${k}" ${can ? '' : `aria-disabled="true" data-why="${esc(`${does} ${why}`)}"`} title="${esc(why ? `${does}\n${why}` : does)}">${f}</button>`;
     });
     const bn = canBuildNow();
     // short: the visible label when the full name (title, aria-label) doesn't fit the tile.
@@ -883,12 +884,12 @@ export function mountGame(rootEl, { send: post, toast }) {
   function renderRobbed() {
     const now = Date.now(), all = V.robbed || [], was = robSeen; robSeen = new Map();
     clearTimeout(robTimer);
-    const list = all.filter(({ p, r, turn }, i) => {
-      const k = `${i}|${turn}|${p}|${r}`, at = was.get(k) ?? now; robSeen.set(k, at);
+    const list = all.filter(({ p, r, turn, n }, i) => {
+      const k = `${i}|${turn}|${p}|${r}|${n || 1}`, at = was.get(k) ?? now; robSeen.set(k, at);
       return turn == null || turn === V.turn || now - at < ROB_SHOWN_MS;
     });
     if (list.some(x => x.turn != null && x.turn !== V.turn)) robTimer = setTimeout(() => { if (alive() && V) renderRobbed(); }, 1000);
-    put(el.robbed, list.slice(-3).map(({ p, r }) => `<div class="rob">${card(r, { w: 34, h: 48 })}<span>${esc(L('{who} stole this from you.', { who: nm(p) }))}</span></div>`).join(''));
+    put(el.robbed, list.slice(-3).map(({ p, r, n, by }) => `<div class="rob">${by ? miniCard(r, n || 1, { w: 34, h: 48 }) : card(r, { w: 34, h: 48 })}<span>${esc(by ? L('{who} took this from you with {card}.', { who: nm(p), card: N(by) }) : L('{who} stole this from you.', { who: nm(p) }))}</span></div>`).join(''));
   }
 
   // ---------- every roll so far, newest first: evidence for complaints about the dice ----------

@@ -279,6 +279,7 @@ function answer(s, ctx, p, a) {
       for (const t of [a.a, a.b].slice(0, k)) { if (!s.res.includes(t)) return ctx.err('Pick a card'); take[t] = (take[t] || 0) + 1; }
       if (handN(take) !== k || !ctx.hasCards(vh, take)) return ctx.err('They do not hold those');
       ctx.transfer(s, d.victim, p, take);
+      for (const r in take) ctx.noteTaken(s, p, d.victim, r, take[r], 'masterMerchant');
       ctx.log(s, p, `${ctx.nm(s, p)} takes ${k} cards from ${ctx.nm(s, d.victim)}.`);
       break;
     }
@@ -399,7 +400,7 @@ function playCard(s, ctx, p, a) {
       const pool = id === 'resourceMonopoly' ? RES : COMMODITIES, per = id === 'resourceMonopoly' ? 2 : 1;
       if (!pool.includes(a.res)) return ctx.err('Name a valid type');
       let tot = 0;
-      s.players.forEach((o, i) => { if (i === p) return; const k = Math.min(per, o.hand[a.res] || 0); o.hand[a.res] -= k; pl.hand[a.res] += k; tot += k; });
+      s.players.forEach((o, i) => { if (i === p) return; const k = Math.min(per, o.hand[a.res] || 0); o.hand[a.res] -= k; pl.hand[a.res] += k; tot += k; ctx.noteTaken(s, p, i, a.res, k, id); });
       ctx.log(s, p, `${ctx.nm(s, p)} collects ${tot} ${ctx.N(a.res, tot)}.`);
       break;
     }
