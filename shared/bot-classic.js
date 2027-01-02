@@ -387,7 +387,7 @@ export const botLabel = (id) => (BOT_PRESETS.find((l) => l.id === id) || BOT_LEV
 
 // opts.ratings: { seat: rating } in ranked games, so SamBot can weigh strong players as bigger threats.
 // opts.gameId: a stable id per game, so SamBot's per-game memory never mixes two games.
-// opts.max: in the server's thread, how Max plays the base game at 3-4 seats instead of with PLAYOUTS (server/max).
+// opts.max: in the server's thread, how Max plays the base game at 3-4 seats instead of with PLAYOUTS, or what it adds in an expansion (server/max).
 export function botAction(view, p, level = 'normal', opts = {}) {
   const job = botStart(view, p, level, opts);
   while (!job.done) job.step(8);
@@ -424,7 +424,7 @@ function decideFor(view, p, level, opts, later) {
   const sam = /^sam(\d+)(max)?$/.exec(level);
   if (sam && samStart) {
     const so = { ratings: opts.ratings, gameId: opts.gameId };
-    const job = samStart(view, p, !sam[2] ? { ...so, level: Number(sam[1]) } : playsOut(view) ? { ...so, level: 10, ...(opts.max || { playouts: PLAYOUTS }) } : bigBase(view) ? { ...so, level: 10 } : { ...so, mode: 'max' }), a = job.act;
+    const job = samStart(view, p, !sam[2] ? { ...so, level: Number(sam[1]) } : playsOut(view) ? { ...so, level: 10, ...(opts.max || { playouts: PLAYOUTS }) } : bigBase(view) ? { ...so, level: 10 } : { ...so, mode: 'max', ...(opts.max || {}) }), a = job.act;
     if (!job.done) later(job);
     if (a && a.type === 'wait') return a; // waiting for answers to its own offer: not a move, so not counted
     st.n++;

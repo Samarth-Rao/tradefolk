@@ -92,12 +92,11 @@ function events(ctx, view) {
 // Knights prompts: only what modown.js decides (lab flag mx), the rest goes to the module bot.
 const knights = (ctx, view) => mxCap(view, ctx.bot.mx) ?? mxPillage(view, ctx.bot.mx, ctx.w, ctx.value);
 
-const PLAN_MAPS = new Set(['full']); // part exp: where it is measured
 // Explorers movement: settler ships go where SamBot's model says (modown.js, lab flag mx).
 // Otherwise the module bot sails, paying wool for extra movement where that arrives this turn (part exw), and
 // shares the jobs out among my ships (part exp).
 const explorers = (ctx, view) => mxExMove({ ...ctx, build, modMain }, view)
-  ?? (view.phase === 'explorers.move' && ctx.bot.mx && ctx.bot.mx.has('exw') ? modMain({ ...view, extraMoves: true, exPlan: ctx.bot.mx.has('exp') && PLAN_MAPS.has(view.config.modules.exScenario) }, ctx.w.you) || undefined : undefined);
+  ?? (view.phase === 'explorers.move' && ctx.bot.mx && ctx.bot.mx.has('exw') ? modMain({ ...view, extraMoves: true, exPlan: ctx.bot.mx.has('exp') }, ctx.w.you) || undefined : undefined);
 
 const caravans = (ctx, view) => mxVote(view, ctx.bot.mx, ctx.w.you);
 

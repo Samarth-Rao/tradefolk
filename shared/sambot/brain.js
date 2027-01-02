@@ -9,6 +9,7 @@ import { handSize, handOf } from './sim.js';
 import { probsOf, noteCheck } from './fast.js';
 import { gapSum } from './kernel.js';
 import { comTilt } from './comtrade.js';
+import { exMix } from './exnet.js';
 
 // ---------------------------------------------------------------- model
 const cache = new Map();
@@ -146,7 +147,7 @@ function winProbsPlain(bot, w, asIfEnded, persona, me, n) {
   const xs = logits(bot.terms, rows, n, CONST.DISCARD_COST * persona.discard_fear);
   if (bot.roadThin || bot.winGaps) for (let q = 0; q < n; q++) xs[q] += beside(bot, w, q, (j, k) => rows[j * ROW + ROW_AT[k]]);
   if (w.skillOff) for (let q = 0; q < n; q++) xs[q] += w.skillOff[q] || 0; // stronger players are bigger threats
-  return softmax(xs);
+  return bot.xnet > 0 && w.xn ? exMix(w, asIfEnded, bot.xnet, softmax(xs)) : softmax(xs); // the expansions' learned judge (exnet.js)
 }
 
 export function value(bot, w, asIfEnded = true) {

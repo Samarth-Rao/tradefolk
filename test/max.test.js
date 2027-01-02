@@ -36,8 +36,14 @@ assert.notDeepEqual(strong, today);
 {
   const s = table();
   assert.ok(max.of(viewFor(s, 0), {})); assert.equal(max.of(viewFor(s, 0), { ratings: [1, 2, 3, 4] }), null, 'ranked');
-  for (const [why, x] of [['3 seats', table(5, {}, 3)], ['5 seats', table(5, {}, 5)], ['a module', table(5, { modules: { knights: true } })], ['another target', table(5, { vpTarget: 12 })]]) assert.equal(max.of(viewFor(x, 0), {}), null, why);
+  for (const [why, x] of [['3 seats', table(5, {}, 3)], ['5 seats', table(5, {}, 5)], ['a module it was not taught', table(5, { modules: { raids: true } })], ['another target', table(5, { vpTarget: 12 })]]) assert.equal(max.of(viewFor(x, 0), {}), null, why);
   ok('only unranked base games with four players, to 10 points');
+  // the expansions' judge: Knights as it was taught, nothing else
+  const kn = (o = {}, n = 4) => table(5, { modules: { knights: true, ...o.modules }, ...(o.vpTarget && { vpTarget: o.vpTarget }), ...(o.variants && { variants: o.variants }) }, n), of = (x, o = {}) => max.of(viewFor(x, 0), o);
+  assert.ok(of(kn()).xnet > 0); assert.equal(of(kn(), { ratings: [1, 2, 3, 4] }), null, 'ranked');
+  for (const [why, x] of [['3 seats', kn({}, 3)], ['5 seats', kn({}, 5)], ['6 seats', kn({}, 6)], ['another target', kn({ vpTarget: 10 })], ['with islands', kn({ modules: { seafarers: true } })], ['with another module', kn({ modules: { fishing: true } })], ['extra build', kn({ variants: { specialBuild: true } })]]) assert.equal(of(x), null, why);
+  const s2 = kn(), a = await moves((x) => direct(x, 'k', max), 260, s2), b = await moves((x) => direct(x, 'l'), 260, kn());
+  assert.notDeepEqual(a, b); assert.ok(s2.turn > 8, 'turn ' + s2.turn); ok('Knights with four players to 13 points: its own judge, by the rules; other tables and expansions: today\'s Max');
 }
 {
   const errors = console.error; console.error = () => {};

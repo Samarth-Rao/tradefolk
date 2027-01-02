@@ -39,7 +39,8 @@
 //   wg   Wagons: SamBot steers its wagon by path cost (see wgMove) instead of the module bot's straight line.
 //   exw  Explorers: 1 wool for 2 more movement when that brings a ship to its goal this turn (mods/explorers.js botMove).
 //   exp  Explorers: my ships share the jobs out by points a turn (mods/explorers.js shipPlan); before, each took the first goal of a fixed
-//        list, two for one target. Full map only so far (modplay.js PLAN_MAPS), three of the bots before it: 27.0 to 38.3%, +11.3 ±5.8 (400 fresh boards, paired).
+//        list, two for one target. Against three of the bots before it, paired: full map +11.3 ±5.8 (400 fresh boards),
+//        Land Ho +6.7 ±5.6 (300), Lairs +6.2 ±9.0, Fish +11.5 ±11.0, Spices +10.0 ±10.7 (130 each).
 //   cvote Caravans: SamBot votes by the junctions a camel makes, and bids 1 or 2 cards for a point (mxVote).
 //   fsave Fishing: fish are kept for the free action card (mods/fishing.js bot).
 //   kncN Knights: a city on forest, pasture or mountains counts 1 resource + a commodity worth

@@ -16,6 +16,7 @@ import { timeLimit } from '../timers.js';
 import * as R from '../rules.js';
 import { LEVELS, SUGGESTED, MODEL, MODEL_MODULES } from './weights.js';
 import { MODEL_BEFORE } from './weights-before.js';
+import { exPrepare, exHas, exKey, exRows, exSize } from './exnet.js';
 import { trackHands, idleTurns, expectedHand, trackedMem, simMem, swapTracker, comHands, handNotes, readHands, keepHands, TRACK_COM, TRACK_MODS, TRACK_FIX } from './tracker.js';
 import { tradeGain, tradeReasons, ensureHas } from './trade.js';
 import { loadFor, K, searchFast, scoreMoves, settleFast, noteCheck, workBudget, fastStats } from './fast.js';
@@ -118,6 +119,7 @@ function makeBot(opts, w) {
     maxOfferMode: opts.maxOfferMode ?? 1, // max mode: default-mode offers when the forecast offer finds none (+3.5 ±1.9 vs 3 hard, +0.3 ±2.3 at 2 SamBots + hard; 2 = default offers only, +0.5 ±2.2)
     forecast: opts.forecast ?? (max ? 2 : 0), // rounds simulated when judging a trade (0 = static model only)
     counter: opts.counter !== false, // make counteroffers when the engine takes them
+    xnet: opts.xnet > 0 && variantKey(w) && w.phase !== 'setup' && exHas(exKey(w)) ? Math.min(1, opts.xnet) : 0, // the server's Max in an expansion: how much of a win chance its learned judge says (exnet.js)
     openFilter: opts.openFilter || null, // lab only: restrict my opening spots
     winNow: opts.winNow !== false, // refuse trades that let the player on turn win on the spot
     wnRobber: opts.wnRobber === true, // rob a player who could win next turn (lab: wr)
@@ -307,6 +309,7 @@ function robberHexes(bot, w) {
     || (a.dots <= 2 && a.vics.length > 0 && a.vics.every((q) => at.some((b) => b.dots > 2 && b.on[me] <= a.on[me] && b.vics.includes(q))))
     || (a.vics.length === 0 && a.all === 0 && at.some((b) => b.all > 0 && b.on[me] <= a.on[me]));
   const good = at.filter((a) => !worse(a)).map((a) => a.id);
+  if (bot.xnet > 0) { const off = at.filter((a) => a.on[me] === 0 && a.vics.length && a.all > 0); if (off.length) { const k = off.filter((a) => good.includes(a.id)); return (k.length ? k : off).map((a) => a.id); } } // the expansions' judge: never my own hex while another one robs somebody
   return good.length ? good : legal;
 }
 function bestRobber(bot, w, all = null) {
@@ -1410,6 +1413,7 @@ function myTurn(bot, w) {
   // Knights: a commodity the module bot would buy at the bank is asked of the players first.
   if (ma && offers && w.ct && w.ct.offers && ma.type === 'bankTrade') { const offer = bestOffer(bot, w, bv, true); if (offer) return offer; }
   if (forecast) pick = forecastPick(bot, w, scored) || pick; // where the next rounds lead (next.js)
+  if (bot.xnet > 0 && pick.act.type === 'endTurn') { const b = scored.filter(([, m]) => m.act.type === 'build' && m.act.kind === 'settlement').sort((x, y) => y[0] - x[0])[0]; if (b) pick = b[1]; } // a settlement that can be paid is never left lying: the judge undervalues poor corners
   if (bot.onMoves) bot.onMoves(scored.map(([v, m]) => [v, m.act]), pick.act); // research tap
   if (mods && (ma || !early)) {
     // After any building that scores points, as Tradefolk's hard bot does.
@@ -1561,6 +1565,17 @@ export function samWinProb(view, p, opts = {}) {
   return value(makeBot(opts, w), w, false);
 }
 
+/** What the expansions' judge sees from seat p (exnet.js), and the linear model's chances: { rows, size, p }. For research tools. */
+export function samRows(view, p, opts = {}, ended = false) {
+  const w = prepare(view, p, opts.peekHands, opts), bot = makeBot(opts, w), n = view.players.length;
+  if (bot.mx) mxPrepare(w, view, bot.mx);
+  exPrepare(w, view);
+  const cur = ended ? (view.current + 1) % n : view.current;
+  if (ended) { w.current = cur; w.phase = 'roll'; }
+  const size = exSize(w.xn), rows = exRows(w, cur, ended || view.phase === 'roll' ? 0 : 1, new Float64Array(n * size));
+  return { rows, size, p: winProbs({ ...bot, xnet: 0 }, w, { asIfEnded: false }) };
+}
+
 export function samAction(view, p, opts = {}) {
   if (!samSupports(view) || view.phase === 'over' || p == null) return undefined;
   if (opts.gameId != null && view.gameId == null) view.gameId = opts.gameId;
@@ -1581,6 +1596,7 @@ export function samAction(view, p, opts = {}) {
   if (bot.mx) mxPrepare(w, view, bot.mx);
   // In max mode only to answer an offer with a commodity in it: its own trades are judged by the forecast, which knows none.
   if (comOn(bot.mx) && view.phase === 'main' && (!bot.max || (view.trade && view.trade.from !== p && hasCom(view.trade)))) w.ct = comPrepare(view, bot.mx, comHands(view, p)) || undefined; // Knights: commodities in trades with players (comtrade.js)
+  if (bot.xnet > 0) exPrepare(w, view);
   bot.mods = hasMods(view);
   if (modDecision) return modPrompt({ bot, w, value: (x) => value(bot, x), expect: (outs) => expectOver(bot, outs, (x) => value(bot, x)) }, view);
   if (bot.persona.suspicion !== 1) w.hidden = hiddenVp(w, p, bot.persona.suspicion, idleTurns(view, p), opts.hvCal ? HV_CAL : null);
