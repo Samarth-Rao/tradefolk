@@ -8,13 +8,22 @@ import { think, THINK_MS } from '../shared/think.js';
 
 const LIMIT_MS = workerData?.limitMs || THINK_MS, BEAT_MS = 1000;
 const open = new Set();
+// The boards of the last games, by their text: read once, and what SamBot works out about a board stays with the object.
+const BOARDS = 12, boards = new Map();
+function boardOf(text) {
+  const b = boards.get(text) || JSON.parse(text);
+  boards.delete(text); boards.set(text, b); // the newest last
+  if (boards.size > BOARDS) boards.delete(boards.keys().next().value);
+  return b;
+}
 setInterval(() => { if (open.size) parentPort.postMessage({ beat: true }); }, BEAT_MS); // busy, not stuck
 
-parentPort.on('message', ({ id, view, p, level, opts, cancel }) => {
+parentPort.on('message', ({ id, text, board, p, level, opts, cancel }) => {
   if (cancel) return void open.delete(cancel); // its game has moved on
   open.add(id);
   try {
     const { limitMs = LIMIT_MS, ...o } = opts || {}; // the server gives less when much of the turn is gone
+    const view = JSON.parse(text); view.board = boardOf(board);
     const job = botStart(view, p, level, o);
     think(job, () => open.has(id), (act) => { open.delete(id); parentPort.postMessage({ id, act: act ?? null, cut: !job.done }); }, () => {}, Math.min(limitMs, LIMIT_MS));
   } catch (e) { open.delete(id); parentPort.postMessage({ id, error: String(e?.stack || e) }); }

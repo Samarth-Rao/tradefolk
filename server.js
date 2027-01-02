@@ -18,6 +18,7 @@ import { noteGame, idleRoom } from './server/tally.js';
 import { createBots } from './server/bots.js';
 import { openStore, FILE } from './server/store.js';
 import { N, SITE } from './shared/names.js';
+import { roomText } from './server/board-text.js';
 import { fontCss, firstFonts } from './shared/fonts.js';
 import { think, thinkLimit } from './shared/think.js';
 
@@ -344,7 +345,7 @@ function askBot(room, p, then, gone) {
   const spent = botThought.get(room) || {}; if (spent.turn !== turn) { spent.turn = turn; spent.ms = 0; } botThought.set(room, spent);
   const limitMs = thinkLimit(spent.ms, t0 - clockStart(room), timeLimit(g, g.config?.timer ?? 'normal'));
   const done = (f) => (...x) => { if (spent.turn === turn) spent.ms += Date.now() - t0; return f(...x); };
-  bots.ask(viewFor(g, p), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId, limitMs }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), done(then), done(gone));
+  bots.ask((raw) => viewFor(g, p, { raw }), p, room.seats[p].level, { ratings: rankedRatings(room), gameId: room.gameId, limitMs }, () => room.game === g && g.v === v0 && !!room.seats[p]?.isBot && rooms.get(room.id) === room && !deserted(room), done(then), done(gone));
 }
 // Makes a bot's move; what came of it, or nothing when it only waits.
 function botPlays(room, bs, p, a) {
@@ -373,7 +374,7 @@ function roomTexts() {
   const out = new Map();
   for (const [id, r] of rooms) {
     let j = roomJson.get(r);
-    if (j === undefined) roomJson.set(r, j = JSON.stringify(r));
+    if (j === undefined) roomJson.set(r, j = roomText(r));
     out.set(id, j);
   }
   return out;
@@ -533,6 +534,7 @@ function serverAction(room, seat, a) {
 // ---- http
 // gzip unless the browser said q=0 for it
 const acceptsGzip = (req) => /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/.test(req?.headers['accept-encoding'] || '');
+const acceptsBrotli = (req) => /\bbr\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/.test(req?.headers['accept-encoding'] || '');
 const send = (res, code, obj) => {
   const b = JSON.stringify(obj);
   const head = { 'content-type': 'application/json', 'cache-control': 'no-store' };
@@ -552,8 +554,14 @@ function body(req) {
 }
 const PUB = path.join(ROOT, 'public'), SHR = path.join(ROOT, 'shared');
 // Static files are kept in memory with an ETag. The browser still checks every load (no-cache), so edits show on
-// reload, but an unchanged file costs a 304 with no body. Text over 1 KB goes out gzipped when the browser accepts it.
-const fileCache = new Map(); // absolute path -> { mtimeMs, size, type, body, gz, etag }
+// reload, but an unchanged file costs a 304 with no body. Text over 1 KB goes out gzipped when the browser accepts it, and as
+// Brotli (an eighth smaller) once that is made: it takes up to 50 ms a file, so off the main thread, from the file's first request.
+const fileCache = new Map(); // absolute path -> { mtimeMs, size, type, body, gz, br, etag }
+function makeBrotli(f) {
+  f.br = false; // on its way
+  const c = zlib.constants;
+  zlib.brotliCompress(f.body, { params: { [c.BROTLI_PARAM_MODE]: c.BROTLI_MODE_TEXT, [c.BROTLI_PARAM_SIZE_HINT]: f.body.length } }, (e, out) => { if (!e) f.br = out; });
+}
 const zippable = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
 
 // The page shell with its tab title and link-preview tags filled in. Words come from shared/names.js,
@@ -683,7 +691,9 @@ function serveFile(req, res, base, rel, v = '') {
   if (zip) head.vary = 'accept-encoding';
   if (etagMatch(req, f.etag)) { res.writeHead(304, head); res.end(); return true; }
   let out = f.body;
-  if (zip && acceptsGzip(req)) { out = f.gz ||= zlib.gzipSync(f.body, { level: 9 }); head['content-encoding'] = 'gzip'; }
+  if (zip && acceptsBrotli(req) && f.br === undefined) makeBrotli(f);
+  if (zip && f.br && acceptsBrotli(req)) { out = f.br; head['content-encoding'] = 'br'; }
+  else if (zip && acceptsGzip(req)) { out = f.gz ||= zlib.gzipSync(f.body, { level: 9 }); head['content-encoding'] = 'gzip'; }
   head['content-length'] = out.length;
   res.writeHead(200, head); res.end(out);
   return true;

@@ -4,7 +4,7 @@
 
 import { RES } from '../constants.js';
 import { MODEL, STYLES, PERSONAS, CONST } from './weights.js';
-import { features, production, vpScale, bestUpgrade, sharedSpots } from './features.js';
+import { featureRows, ROW, ROW_AT, production, vpScale, bestUpgrade, sharedSpots } from './features.js';
 import { handSize, handOf } from './sim.js';
 import { probsOf, noteCheck } from './fast.js';
 import { gapSum } from './kernel.js';
@@ -27,12 +27,24 @@ export function modelTerms(styles = [], base = null) {
   return terms;
 }
 
-function logits(terms, feats, discardCost) {
-  return feats.map((f) => {
+const places = new WeakMap(); // terms -> [the features' places in a row, their weights], in the terms' order
+function placesOf(terms) {
+  let p = places.get(terms);
+  if (!p) {
+    const ok = terms.filter(([name]) => ROW_AT[name] !== undefined);
+    places.set(terms, p = [Int32Array.from(ok.map(([name]) => ROW_AT[name])), Float64Array.from(ok.map(([, wt]) => wt))]);
+  }
+  return p;
+}
+function logits(terms, rows, n, discardCost) {
+  const [at, wt] = placesOf(terms), out = [];
+  for (let q = 0; q < n; q++) {
+    const o = q * ROW;
     let s = 0;
-    for (const [name, wt] of terms) s += (f[name] || 0) * wt;
-    return s - discardCost * f.discard_exp;
-  });
+    for (let t = 0; t < at.length; t++) s += (rows[o + at[t]] || 0) * wt[t];
+    out.push(s - discardCost * rows[o + ROW - 1]);
+  }
+  return out;
 }
 
 function softmax(xs) {
@@ -126,12 +138,13 @@ export function beside(bot, w, q, f) {
     G.length > 5 ? bestUpgrade(w, q) : 0, Math.min(f(q, 'tprod_wheat'), f(q, 'tprod_ore')), G.length > 5 ? sharedSpots(w, q) : 0, mine ? (w.dev || []).filter((d) => d.type === 'monopoly').length : 0);
 }
 
+const scratch = new Float64Array(8 * ROW); // every seat's features, for one call
 function winProbsPlain(bot, w, asIfEnded, persona, me, n) {
   if ((w.vpTotal || 0) >= w.vpTarget) return w.players.map((_, i) => (i === me ? 1 : 0));
   const current = asIfEnded ? (w.nextRoller ?? (me + 1) % n) : w.current;
-  const feats = features(w, me, { current, hidden: w.hidden, hands: w.est });
-  const xs = logits(bot.terms, feats, CONST.DISCARD_COST * persona.discard_fear);
-  if (bot.roadThin || bot.winGaps) for (let q = 0; q < n; q++) xs[q] += beside(bot, w, q, (j, k) => feats[j][k]);
+  const rows = featureRows(w, me, { current, hidden: w.hidden, hands: w.est }, scratch);
+  const xs = logits(bot.terms, rows, n, CONST.DISCARD_COST * persona.discard_fear);
+  if (bot.roadThin || bot.winGaps) for (let q = 0; q < n; q++) xs[q] += beside(bot, w, q, (j, k) => rows[j * ROW + ROW_AT[k]]);
   if (w.skillOff) for (let q = 0; q < n; q++) xs[q] += w.skillOff[q] || 0; // stronger players are bigger threats
   return softmax(xs);
 }

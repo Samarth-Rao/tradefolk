@@ -52,14 +52,22 @@ const NB = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 // s.memo: set only by playouts of the base game (sambot/playout.js), which replace s.buildings and s.roads whenever
 // they change: what follows from the pieces alone is then worked out once. { b, r, len, pts }.
 const NONE = [];
-const active = (s) => s.memo ? NONE : MOD_ORDER.filter((id) => s.config.modules[id] && MODS[id] && !MODS[id].info.disabled).map((id) => MODS[id]);
+const ON_OFFER = MOD_ORDER.filter((id) => MODS[id] && !MODS[id].info.disabled);
+function active(s) { // asked for dozens of times a move: a game without modules makes no list
+  if (s.memo) return NONE;
+  let out = NONE;
+  for (const id of ON_OFFER) if (s.config.modules[id]) { if (out === NONE) out = []; out.push(MODS[id]); }
+  return out;
+}
 function hook(s, name, ...args) {
+  const mods = active(s);
+  if (mods === NONE) return NONE;
   const out = [];
-  for (const m of active(s)) if (typeof m[name] === 'function') out.push(m[name](s, ctx, ...args));
+  for (const m of mods) if (typeof m[name] === 'function') out.push(m[name](s, ctx, ...args));
   return out;
 }
 const hookAny = (s, name, ...args) => hook(s, name, ...args).some(Boolean);
-const hookSum = (s, name, ...args) => hook(s, name, ...args).reduce((a, b) => a + (Number(b) || 0), 0);
+function hookSum(s, name, ...args) { let t = 0; for (const x of hook(s, name, ...args)) t += Number(x) || 0; return t; }
 function hookFirst(s, name, ...args) {
   for (const m of active(s)) if (typeof m[name] === 'function') { const r = m[name](s, ctx, ...args); if (r != null && r !== false) return r; }
   return null;
@@ -200,13 +208,13 @@ function logPlayed(s, p, last, text) {
   if (s.log.length > LOG_CAP) s.log.splice(0, s.log.length - LOG_CAP);
 }
 const nm = (s, p) => s.players[p].name;
-const fmt = (h) => Object.keys(h).filter((r) => h[r]).map((r) => `${h[r]} ${N(r, h[r])}`).join(', ') || 'nothing';
+function fmt(h) { let out = ''; for (const r in h) if (h[r]) out += `${out ? ', ' : ''}${h[r]} ${N(r, h[r])}`; return out || 'nothing'; }
 
 // ---------------------------------------------------------------- helpers
 function pay(s, p, cost) { for (const r in cost) { s.players[p].hand[r] -= cost[r]; s.bank[r] = (s.bank[r] || 0) + cost[r]; } }
 function give(s, p, r, k) { const g = Math.max(0, Math.min(k, s.bank[r] || 0)); s.bank[r] -= g; s.players[p].hand[r] = (s.players[p].hand[r] || 0) + g; return g; }
 function validCards(s, h) { return !!h && typeof h === 'object' && Object.keys(h).every((r) => s.res.includes(r) && Number.isInteger(h[r]) && h[r] >= 0); }
-function hasCards(hand, h) { return Object.keys(h || {}).every((r) => (hand[r] || 0) >= (h[r] || 0)); }
+function hasCards(hand, h) { for (const r in h) if (!((hand[r] || 0) >= (h[r] || 0))) return false; return true; }
 function transfer(s, from, to, cards) { for (const r in cards) { s.players[from].hand[r] -= cards[r]; s.players[to].hand[r] = (s.players[to].hand[r] || 0) + cards[r]; } }
 export function costOf(s, p, kind) { return hookFirst(s, 'cost', p, kind) || COSTS[kind]; }
 function handLimit(s, p) { return DISCARD_OVER + hookSum(s, 'handLimit', p); }
@@ -245,48 +253,48 @@ function routePieces(s) {
   for (const e in s.ships) add(s.ships[e].p, e, 'ship');
   return by;
 }
+let line = new Uint8Array(256); // longestRoad's scratch: 1 a road, 2 a ship, 3 and 4 the same in use; all 0 between calls
 // mine: p's roads and ships from routePieces (modules add theirs through the roadPieces hook).
 function longestRoad(s, p, mine) {
   for (const [e, k] of hook(s, 'roadPieces', p).flat()) mine.push([Number(e), k || 'road']);
   if (!mine.length) return 0;
-  const ship = new Map(); // edge -> is a ship (a later entry for the same edge wins)
-  for (const [e, k] of mine) ship.set(e, k === 'ship');
-  const blockedAt = new Map();
-  const blocked = (v) => { let b = blockedAt.get(v); if (b === undefined) blockedAt.set(v, b = R.vertexBlocks(s, v, p)); return b; };
+  const { edges, vertices } = s.board;
+  if (line.length < edges.length) line = new Uint8Array(edges.length);
+  let all = 0; // no trail is longer than every piece: stop searching once one uses them all
+  for (const [e, k] of mine) { if (!line[e]) all++; line[e] = k === 'ship' ? 2 : 1; } // a later entry for the same edge wins
   const own = (v) => s.buildings[v] && s.buildings[v].p === p;
-  const all = ship.size; // no trail is longer than every piece: stop searching once one uses them all
   let best = 0;
-  const used = new Set();
-  // Longest trail on from vertex atV, having arrived over a ship (isShip) or road. Roads and ships join only at own buildings.
-  const dfs = (isShip, atV, len) => {
+  // Longest trail on from vertex atV, having arrived over a ship (kind 2) or road (1). Roads and ships join only at own buildings.
+  const dfs = (kind, atV, len) => {
     if (len > best) best = len;
-    if (best === all || blocked(atV)) return;
-    for (const f of s.board.vertices[atV].edges) {
-      const fShip = ship.get(f);
-      if (fShip === undefined || used.has(f)) continue;
-      if (fShip !== isShip && !own(atV)) continue;
-      used.add(f);
-      const ev = s.board.edges[f].v;
-      dfs(fShip, ev[0] === atV ? ev[1] : ev[0], len + 1);
-      used.delete(f);
+    if (best === all || R.vertexBlocks(s, atV, p)) return;
+    const es = vertices[atV].edges;
+    for (let i = 0; i < es.length; i++) {
+      const f = es[i], k = line[f];
+      if (!k || k > 2 || (k !== kind && !own(atV))) continue;
+      line[f] = k + 2; // in use
+      const ev = edges[f].v;
+      dfs(k, ev[0] === atV ? ev[1] : ev[0], len + 1);
+      line[f] = k;
     }
   };
-  for (const [e] of mine) for (const v of s.board.edges[e].v) {
-    if (best === all) break;
-    used.add(e);
-    const ev = s.board.edges[e].v;
-    dfs(ship.get(e), ev[0] === v ? ev[1] : ev[0], 1);
-    used.delete(e);
+  for (const [e] of mine) {
+    const k = line[e], ev = edges[e].v;
+    line[e] = k + 2;
+    if (best !== all) dfs(k, ev[1], 1);
+    if (best !== all) dfs(k, ev[0], 1);
+    line[e] = k;
   }
+  for (const [e] of mine) line[e] = 0;
   return best + hookSum(s, 'roadBonus', p);
 }
 
 function updateAward(s, key, scores, min) {
   const holder = s.awards[key];
-  const max = Math.max(...scores);
+  let max = -Infinity, next = null, n = 0; // n: how many share the most
+  for (let i = 0; i < scores.length; i++) { const v = scores[i]; if (v > max) { max = v; next = i; n = 1; } else if (v === max) n++; }
   if (holder != null && scores[holder] >= min && scores[holder] === max) return;
-  const leaders = scores.map((v, i) => [v, i]).filter(([v]) => v === max && v >= min);
-  const next = leaders.length === 1 ? leaders[0][1] : null;
+  if (n !== 1 || !(max >= min)) next = null;
   if (next !== holder) {
     s.awards[key] = next;
     if (next != null) log(s, next, `${nm(s, next)} takes ${N(key)}.`);
@@ -413,8 +421,7 @@ function placeEdge(s, p, e, kind, setup) {
 
 // ---------------------------------------------------------------- dice & production
 function produce(s, sum) {
-  const n = s.players.length;
-  const want = Array.from({ length: n }, () => ({}));
+  const want = s.players.map(() => ({}));
   const gold = {};
   for (const h of s.board.hexes) {
     if (h.number !== sum || h.id === s.robber || h.noProduce) continue;
@@ -429,11 +436,11 @@ function produce(s, sum) {
       if (res) want[b.p][res] = (want[b.p][res] || 0) + k; else gold[b.p] = (gold[b.p] || 0) + k;
     }
   }
-  const got = Array.from({ length: n }, () => ({}));
+  const got = s.players.map(() => ({}));
   for (const r of s.res) {
-    const total = want.reduce((t, w) => t + (w[r] || 0), 0);
+    let total = 0, takers = 0;
+    for (const w of want) if (w[r]) { total += w[r]; if (w[r] > 0) takers++; }
     if (!total) continue;
-    const takers = want.filter((w) => w[r] > 0).length;
     if (total > (s.bank[r] || 0) && takers > 1) { log(s, null, `The ${N('bank')} is short of ${N(r)}; nobody receives it.`); continue; }
     want.forEach((w, i) => { if (w[r]) got[i][r] = give(s, i, r, w[r]); });
   }

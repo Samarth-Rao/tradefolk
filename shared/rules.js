@@ -26,7 +26,7 @@ export function countPieces(s, p) {
 }
 export function piecesLeft(s, p) {
   const c = countPieces(s, p);
-  return Object.fromEntries(Object.keys(PIECE_LIMITS).map((k) => [k, PIECE_LIMITS[k] - c[k]]));
+  return { road: PIECE_LIMITS.road - c.road, ship: PIECE_LIMITS.ship - c.ship, settlement: PIECE_LIMITS.settlement - c.settlement, city: PIECE_LIMITS.city - c.city };
 }
 
 // Module pieces that sit on intersections (e.g. knights): s.vpieces[v] = { p, kind }.
@@ -188,16 +188,14 @@ export function legalRobberHexes(s, p) {
   const pd = s.pending || {};
   const allowSea = !!pd.allowSea, landOk = pd.allowLand !== false;
   const friendly = s.config && s.config.variants && s.config.variants.friendlyRobber;
-  const protectedBy = (owners) => friendly && owners.some((o) => o !== p && publicVp(s, o) <= 2);
+  const protectedBy = (owners) => owners.some((o) => o !== p && publicVp(s, o) <= 2);
   for (const h of s.board.hexes) {
     if (isLandHex(h)) {
       if (!landOk || h.id === s.robber || h.noRobber) continue;
-      const owners = h.corners.map((v) => s.buildings[v] && s.buildings[v].p).filter((o) => o != null);
-      if (protectedBy(owners)) continue;
+      if (friendly && protectedBy(h.corners.map((v) => s.buildings[v] && s.buildings[v].p).filter((o) => o != null))) continue;
       out.push(h.id);
     } else if (allowSea && h.terrain === 'sea' && h.id !== s.pirate) {
-      const owners = h.sides.map((e) => shipOf(s, e)).filter((o) => o != null);
-      if (protectedBy(owners)) continue;
+      if (friendly && protectedBy(h.sides.map((e) => shipOf(s, e)).filter((o) => o != null))) continue;
       out.push(h.id);
     }
   }
@@ -223,14 +221,14 @@ export function stealVictims(s, p, hexId) {
 // 2:1 harbors only their resource. The engine adds module adjustments and sends the result as view.rates.
 export function bankRates(s, p) {
   const types = handTypes(s);
-  const rates = Object.fromEntries(types.map((r) => [r, 4]));
-  const set = (r, k) => { if (rates[r] !== undefined) rates[r] = Math.min(rates[r], k); };
+  const rates = {};
+  for (const r of types) rates[r] = 4;
   for (const v in s.buildings) {
     if (s.buildings[v].p !== p) continue;
     const hb = s.board.vertices[v].harbor;
     if (hb == null) continue;
     const t = s.board.harbors[hb].type;
-    if (t === 'any') types.forEach((r) => set(r, 3)); else set(t, 2);
+    if (t === 'any') { for (const r of types) if (rates[r] > 3) rates[r] = 3; } else if (rates[t] !== undefined) rates[t] = 2;
   }
   return rates;
 }

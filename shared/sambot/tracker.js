@@ -82,11 +82,14 @@ export function parseCards(str) {
 // Which action cards have been played (playout.js: what is left among the cards nobody has seen).
 const CARD_OF = new Map(['soldier', 'roadBuilding', 'yearOfPlenty', 'monopoly'].map((k) => [N(k), k]));
 
-const total = (h) => RES.reduce((s, r) => s + (h[r] || 0), 0);
-const H0 = (mem, q) => (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+// Written out, not looped over RES: every view SamBot sees comes through here, in playouts many thousand times a move.
+const total = (h) => 0 + (h.wood || 0) + (h.brick || 0) + (h.wool || 0) + (h.grain || 0) + (h.stone || 0);
+const five = (h) => ({ wood: h.wood || 0, brick: h.brick || 0, wool: h.wool || 0, grain: h.grain || 0, stone: h.stone || 0 });
+const none = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, stone: 0 });
+const H0 = (mem, q) => (mem.hands[q] = mem.hands[q] || none());
 
 function mixOf(view, q) {
-  const mix = Object.fromEntries(RES.map((r) => [r, 0.02]));
+  const mix = { wood: 0.02, brick: 0.02, wool: 0.02, grain: 0.02, stone: 0.02 };
   for (const k in view.buildings) {
     const b = view.buildings[k];
     if (b.p !== q) continue;
@@ -244,7 +247,7 @@ function apply(mem, view, me, e) {
   const name = view.players[q].name;
   if (!e.text.startsWith(name + ' ')) return;
   const rest = e.text.slice(name.length + 1).replace(/\.$/, '');
-  const H = (s) => (mem.hands[s] = mem.hands[s] || Object.fromEntries(RES.map((r) => [r, 0])));
+  const H = (s) => (mem.hands[s] = mem.hands[s] || none());
   const nameToSeat = (nm) => view.players.findIndex((p) => p.name === nm);
   let m;
   if (GRAINLOG && (m = /^moves their .+\(paid (\d+) (.+?) for extra moves/.exec(rest)) && RES_NAME.get(m[2].toLowerCase())) {
@@ -472,7 +475,7 @@ function settleMySteals(mem, view, me, mine) {
     const other = st.thief === me ? st.victim : st.thief;
     const sign = st.thief === me ? 1 : -1; // +1: I gained the card, -1: I lost it
     const known = steals.length === 1 ? RES.filter((r) => Math.sign(diff[r]) === sign) : [];
-    const H = (mem.hands[other] = mem.hands[other] || Object.fromEntries(RES.map((r) => [r, 0])));
+    const H = (mem.hands[other] = mem.hands[other] || none());
     if (known.length === 1) {
       H[known[0]] = (H[known[0]] || 0) - sign;
     } else {
@@ -491,7 +494,7 @@ function settleMySteals(mem, view, me, mine) {
 function settleDiscards(mem, view, me, mine) {
   const ds = mem.discards;
   if (!ds.length) return;
-  const H = (q) => (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+  const H = (q) => (mem.hands[q] = mem.hands[q] || none());
   let residual = null;
   if (mem.prevBank && view.bank) {
     residual = {};
@@ -562,7 +565,7 @@ function production(view, n) {
 function recoverGap(mem, view, me) {
   const prev = mem.snap;
   if (!prev) return;
-  const H = (q) => (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+  const H = (q) => (mem.hands[q] = mem.hands[q] || none());
   const charge = (q, cost) => { if (q !== me) pay(H(q), cost); bankFlow(mem, cost, 1); };
   for (const k in view.buildings) {
     const b = view.buildings[k], was = prev.b[k];
@@ -591,6 +594,7 @@ function recoverGap(mem, view, me) {
   for (const q in fits[0]) { if (Number(q) !== me) add(H(Number(q)), fits[0][q]); bankFlow(mem, fits[0][q], -1); }
 }
 
+const FIT = new Float64Array(64 * 5);
 /**
  * Fit the tracked hands to what is public: each player's card count (rows)
  * and, from the bank, how many of each resource the opponents hold in all
@@ -615,44 +619,55 @@ function reconcile(mem, view, me) {
     }
   }
   mem.cnt = cnt;
+  let cards = 0, rows = true; // what the opponents hold in all; rows: whole cards that meet each count
   for (const q of opps) {
-    const h = (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+    const h = H0(mem, q);
     for (const r of RES) h[r] = Math.max(0, h[r] || 0);
     // A hand with cards we have no trace of: spread them by production.
     const want = cnt[q];
     if (total(h) < 1e-6 && want > 0) { const mix = mixOf(view, q); for (const r of RES) h[r] = want * mix[r]; }
+    cards += want;
   }
+  const held = (r) => { let t = 0; for (let i = 0; i < opps.length; i++) t += mem.hands[opps[i]][r]; return t; };
   const mine = mem.hands[me] || {};
   const max = view.bankMax || {};
-  const col = view.bank ? Object.fromEntries(RES.map((r) => [r, Math.max(0, (max[r] ?? 19) - (view.bank[r] || 0) - (mine[r] || 0))])) : null;
+  const col = view.bank ? none() : null;
   if (col) {
     // The bank says someone holds a resource we credited to nobody: open it up a little.
     for (const r of RES) {
-      if (col[r] > 0 && opps.reduce((t, q) => t + mem.hands[q][r], 0) < 1e-6) {
+      col[r] = Math.max(0, (max[r] ?? 19) - (view.bank[r] || 0) - (mine[r] || 0));
+      if (col[r] > 0 && held(r) < 1e-6) {
         for (const q of opps) mem.hands[q][r] += 0.05 * mixOf(view, q)[r] + 1e-3;
       }
     }
   }
-  const rowOk = () => opps.every((q) => Math.abs(total(mem.hands[q]) - cnt[q]) < 1e-6);
-  if (col && Math.abs(total(col) - opps.reduce((t, q) => t + cnt[q], 0)) > 0.5) mem.colBad = (mem.colBad || 0) + 1;
-  const useCol = col && Math.abs(total(col) - opps.reduce((t, q) => t + cnt[q], 0)) < 0.5;
+  const off = col ? Math.abs(total(col) - cards) : 0;
+  if (off > 0.5) mem.colBad = (mem.colBad || 0) + 1;
+  const useCol = col && off < 0.5;
   // Whole cards that already meet every count: the fit below would leave them as they are (every factor is 1).
-  mem.exact = !!useCol && opps.every((q) => total(mem.hands[q]) === cnt[q] && RES.every((r) => Number.isInteger(mem.hands[q][r]))) && RES.every((r) => opps.reduce((t, q) => t + mem.hands[q][r], 0) === col[r]);
+  if (useCol) for (const q of opps) { const h = mem.hands[q]; if (total(h) !== cnt[q] || !Number.isInteger(h.wood) || !Number.isInteger(h.brick) || !Number.isInteger(h.wool) || !Number.isInteger(h.grain) || !Number.isInteger(h.stone)) { rows = false; break; } }
+  mem.exact = !!useCol && rows && RES.every((r) => held(r) === col[r]);
   if (mem.exact) { mem.col = col; return; }
+  const m = opps.length; // the fit, on one row of numbers: five for each opponent
+  for (let i = 0; i < m; i++) { const h = mem.hands[opps[i]]; for (let j = 0; j < 5; j++) FIT[i * 5 + j] = h[RES[j]]; }
   for (let it = 0; it < 40; it++) {
-    for (const q of opps) {
-      const h = mem.hands[q];
-      const want = cnt[q];
-      const have = total(h);
-      if (have > 1e-9) for (const r of RES) h[r] *= want / have;
+    for (let i = 0, a = 0; i < m; i++, a += 5) {
+      const have = FIT[a] + FIT[a + 1] + FIT[a + 2] + FIT[a + 3] + FIT[a + 4];
+      if (have > 1e-9) { const f = cnt[opps[i]] / have; for (let j = 0; j < 5; j++) FIT[a + j] *= f; }
     }
     if (!useCol) break;
-    for (const r of RES) {
-      const have = opps.reduce((t, q) => t + mem.hands[q][r], 0);
-      if (have > 1e-9) for (const q of opps) mem.hands[q][r] *= col[r] / have;
+    for (let j = 0; j < 5; j++) {
+      let have = 0;
+      for (let i = 0; i < m; i++) have += FIT[i * 5 + j];
+      if (have > 1e-9) { const f = col[RES[j]] / have; for (let i = 0; i < m; i++) FIT[i * 5 + j] *= f; }
     }
-    if (it > 3 && rowOk()) break;
+    if (it > 3) { // every row meets its count
+      let ok = true;
+      for (let i = 0, a = 0; ok && i < m; i++, a += 5) ok = Math.abs(FIT[a] + FIT[a + 1] + FIT[a + 2] + FIT[a + 3] + FIT[a + 4] - cnt[opps[i]]) < 1e-6;
+      if (ok) break;
+    }
   }
+  for (let i = 0; i < m; i++) { const h = mem.hands[opps[i]]; for (let j = 0; j < 5; j++) h[RES[j]] = FIT[i * 5 + j]; }
   mem.col = useCol ? col : null;
 }
 
@@ -675,7 +690,7 @@ function reconcileJoint(mem, view, me) {
   mem.coms = mem.coms || {};
   const e = {};
   for (const q of opps) {
-    const h = (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+    const h = (mem.hands[q] = mem.hands[q] || none());
     e[q] = Object.fromEntries(RES.map((r) => [r, Math.max(0, h[r] || 0)]));
     e[q].com = Math.max(0, mem.coms[q] || 0);
     const tot = K.reduce((t, k) => t + e[q][k], 0);
@@ -723,12 +738,18 @@ function comKeys(view, me, out) {
   }
 }
 
+/** h in n whole cards: rounded down, the cards left over where the most was cut off (the first of equals). */
 function whole(h, n) {
-  const fl = RES.map((r) => Math.floor(h[r] || 0));
-  let left = n - fl.reduce((a, b) => a + b, 0);
-  const order = RES.map((r, i) => [(h[r] || 0) - Math.floor(h[r] || 0), i]).sort((a, b) => b[0] - a[0]);
-  for (let k = 0; k < order.length && left > 0; k++, left--) fl[order[k][1]]++;
-  return Object.fromEntries(RES.map((r, i) => [r, Math.max(0, fl[i])]));
+  const out = none(), cut = none();
+  let left = n;
+  for (const r of RES) { const x = h[r] || 0; out[r] = Math.floor(x); cut[r] = x - out[r]; left -= out[r]; }
+  for (let k = 0; k < RES.length && left > 0; k++, left--) {
+    let best = null;
+    for (const r of RES) if (cut[r] >= 0 && (best === null || cut[r] > cut[best])) best = r;
+    out[best]++; cut[best] = -1;
+  }
+  for (const r of RES) out[r] = Math.max(0, out[r]);
+  return out;
 }
 
 /** Whole cards per opponent: rows match card counts; columns match the bank where possible. */
@@ -740,9 +761,14 @@ function wholeAll(mem, view, me) {
   const col = mem.col;
   if (!col) return out;
   for (let guard = 0; guard < 60; guard++) {
-    const diff = Object.fromEntries(RES.map((r) => [r, opps.reduce((t, q) => t + out[q][r], 0) - col[r]]));
-    const over = RES.filter((r) => diff[r] > 0.5).sort((a, b) => diff[b] - diff[a])[0];
-    const under = RES.filter((r) => diff[r] < -0.5).sort((a, b) => diff[a] - diff[b])[0];
+    let over = null, under = null, hi = 0.5, lo = -0.5;
+    for (const r of RES) {
+      let d = 0;
+      for (const q of opps) d += out[q][r];
+      d -= col[r];
+      if (d > hi) { hi = d; over = r; }
+      if (d < lo) { lo = d; under = r; }
+    }
     if (!over || !under) break;
     // Move one card in the hand where the fit wants it most.
     let best = null, bs = -Infinity;
@@ -780,7 +806,7 @@ function trackRun(view, me) {
     games.set(key, mem);
   }
   const start = sim ? Math.max(mem.seen, lines.length - 80) : fresh ? (view.turn <= 1 || (view.phase === 'setup') ? 0 : -1) : newEntries(mem.prev, cur);
-  const mine = Object.fromEntries(RES.map((r) => [r, (view.hand && view.hand[r]) || 0]));
+  const mine = five(view.hand || {});
   if (start === -1 && fresh) {
     mem.hands = { [me]: mine }; // joined mid-game: estimate from production, count from here
     reconcile(mem, view, me);
@@ -790,7 +816,7 @@ function trackRun(view, me) {
     // hand sizes and the bank correct the rest.
     const from = start === -1 ? 0 : start;
     mem.gap = start === -1;
-    if (!mem.hands[me]) mem.hands[me] = fresh ? Object.fromEntries(RES.map((r) => [r, 0])) : { ...mine };
+    if (!mem.hands[me]) mem.hands[me] = fresh ? none() : { ...mine };
     mem.mySteals = [];
     mem.wagonMoves = null;
     mem.discards = [];
@@ -811,7 +837,7 @@ function trackRun(view, me) {
   // An open offer proves its maker holds what they offer; a counter proves the counterer holds their side.
   const tr = view.trade;
   if (tr) {
-    const H = (q) => (mem.hands[q] = mem.hands[q] || Object.fromEntries(RES.map((r) => [r, 0])));
+    const H = (q) => (mem.hands[q] = mem.hands[q] || none());
     if (tr.from !== me && tr.give) held(H(tr.from), tr.give);
     for (const q in tr.counters || {}) if (Number(q) !== me && tr.counters[q]) held(H(Number(q)), tr.counters[q].get);
   }

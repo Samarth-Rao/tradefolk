@@ -112,6 +112,7 @@ function makeBot(opts, w) {
   const persona = max ? PURE : PERSONA(opts.persona || 'default');
   const trader = styles.includes('trader');
   return {
+    ...nextOptions(opts, w, temperature), // the fast path, the forecast move choice and the opening model (next.js)
     max,
     onGap: opts.onGap || null, // analysis only (ranked/engine-match.js)
     maxOfferMode: opts.maxOfferMode ?? 1, // max mode: default-mode offers when the forecast offer finds none (+3.5 ±1.9 vs 3 hard, +0.3 ±2.3 at 2 SamBots + hard; 2 = default offers only, +0.5 ±2.2)
@@ -157,7 +158,6 @@ function makeBot(opts, w) {
     topK: opts.topK ?? TOP_K,
     deadline: Date.now() + (opts.budgetMs ?? BUDGET_MS),
     work: workBudget(opts), // positions the turn search may still look at in this decision (fast.js)
-    ...nextOptions(opts, w, temperature), // the fast path, the forecast move choice and the opening model (next.js)
   };
 }
 

@@ -3,6 +3,7 @@
 // none was asked for a while, so a quiet server holds no memory for it. If it fails or is stuck, or with SAMBOT=off
 // in the environment, SamBot's seats play as the Classic hard bot.
 import { Worker } from 'node:worker_threads';
+import { boardText } from './board-text.js';
 
 const IDLE_MS = 5 * 60e3, SLOW_MS = 12e3, REST_MS = 30e3;
 const MEMORY = { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 }; // small new space: the thread makes much short-lived data, and without a limit it keeps some 50 MB more
@@ -13,8 +14,9 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
   const open = new Map(); // id -> the question
   const stats = { asked: 0, failed: 0, cut: 0, ms: 0, max: 0 }; // cut: moves that ran out of time (bot-worker.js LIMIT_MS)
 
-  const classic = ({ view, p, level, opts, alive, then, gone }) => {
+  const classic = ({ view, text, board, p, level, opts, alive, then, gone }) => {
     if (!alive()) return gone();
+    if (!view) { view = JSON.parse(text); view.board = JSON.parse(board); }
     let job = { act: null, done: true };
     try { job = botStart(view, p, isSam(level) ? 'hard' : level, opts); } catch (e) { log('bot', e); }
     think(job, alive, then, gone);
@@ -43,14 +45,20 @@ export function createBots({ botStart, think, isSam, off = process.env.SAMBOT ==
     worker.on('exit', (code) => drop(`exit ${code}`));
   }
   return {
-    /** Asks for seat p's move. Then calls then(act), or gone() when alive() says that the game has moved on. */
-    ask(view, p, level, opts, alive, then, gone) {
-      const q = { view, p, level, opts, alive, then, gone, at: Date.now() };
-      if (!isSam(level) || off || Date.now() < restUntil) return classic(q);
+    /**
+     * Asks for seat p's move. Then calls then(act), or gone() when alive() says that the game has moved on.
+     * look(raw): the seat's view; raw may share objects with the game. For the thread it is written out at once: as JSON
+     * that is twice as fast as a copy, and the board goes as its own text, which both sides keep.
+     */
+    ask(look, p, level, opts, alive, then, gone) {
+      const q = { p, level, opts, alive, then, gone, at: Date.now() };
+      if (!isSam(level) || off || Date.now() < restUntil) return classic({ ...q, view: look(false) });
+      const v = look(true);
+      q.text = JSON.stringify({ ...v, board: 0 }); q.board = boardText(v);
       try {
         if (!worker) start();
         const id = nextId++;
-        worker.postMessage({ id, view, p, level, opts });
+        worker.postMessage({ id, text: q.text, board: q.board, p, level, opts });
         stats.asked++;
         open.set(id, q); if (open.size === 1) watch();
         rest();

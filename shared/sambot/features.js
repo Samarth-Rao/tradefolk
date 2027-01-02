@@ -86,15 +86,23 @@ export function islandsOf(board) {
 }
 
 const COM_TERRAIN = { forest: 1, pasture: 1, mountains: 1 };
-/** Production of seat i: robber-aware and total, per Tradefolk resource. */
-export function production(w, i) {
+/** What stands on the board by seat: { b: vertices, r: road edges, s: ship edges }, each in the order of the position's object. One pass instead of one a seat. */
+function piecesBySeat(w) {
+  const at = w.players.map(() => ({ b: [], r: [], s: [] }));
+  for (const k in w.buildings) { const o = at[w.buildings[k].p]; if (o) o.b.push(+k); }
+  for (const e in w.roads) { const o = at[w.roads[e]]; if (o) o.r.push(+e); }
+  if (w.ships && seaOn(w)) for (const e in w.ships) { const o = at[w.ships[e].p]; if (o) o.s.push(+e); }
+  return at;
+}
+
+/** Production of seat i: robber-aware and total, per Tradefolk resource. own: piecesBySeat(w)[i]. */
+export function production(w, i, own = piecesBySeat(w)[i]) {
   const prod = {};
   const tprod = {};
   let robbed = 0, comG = 0, comR = 0;
   const prob = w.diceP ? (n) => w.diceP[n] || 0 : probDice; // event deck: the odds of the rolls ahead (dice.js)
-  for (const k in w.buildings) {
+  for (const k of own.b) {
     const bd = w.buildings[k];
-    if (bd.p !== i) continue;
     const mult = bd.kind === 'city' ? 2 : 1;
     for (const hid of w.board.vertices[k].hexes) {
       const h = w.board.hexes[hid];
@@ -110,8 +118,8 @@ export function production(w, i) {
     }
   }
   if (comG + comR > 0) spreadWild(prod, tprod, comG, comR);
-  if (seaOn(w)) addGold(w, i, prod, tprod);
-  if (fishOn(w)) addFish(w, i, prod, tprod);
+  if (seaOn(w)) addGold(w, own, prod, tprod);
+  if (fishOn(w)) addFish(w, own, prod, tprod);
   return { prod, tprod, robbed };
 }
 
@@ -126,11 +134,10 @@ export function fishProb(w, h) {
   if (h.terrain === 'lake') return LAKE_P;
   return 0;
 }
-function addFish(w, i, prod, tprod) {
+function addFish(w, own, prod, tprod) {
   let g = 0, gr = 0;
-  for (const k in w.buildings) {
+  for (const k of own.b) {
     const bd = w.buildings[k];
-    if (bd.p !== i) continue;
     for (const hid of w.board.vertices[k].hexes) {
       const p = fishProb(w, w.board.hexes[hid]) * (bd.kind === 'settlement' ? 1 : 2) * FISH_CARD;
       if (!p) continue;
@@ -141,11 +148,10 @@ function addFish(w, i, prod, tprod) {
 }
 
 /** Gold tiles pay a resource of the player's choice: credit it where they produce least. */
-function addGold(w, i, prod, tprod) {
+function addGold(w, own, prod, tprod) {
   let g = 0, gr = 0;
-  for (const k in w.buildings) {
+  for (const k of own.b) {
     const bd = w.buildings[k];
-    if (bd.p !== i) continue;
     for (const hid of w.board.vertices[k].hexes) {
       const h = w.board.hexes[hid];
       if (!isGold(h)) continue;
@@ -180,16 +186,17 @@ function buildable(w, info, x) {
 }
 
 /** Settlement spots reachable with 0, 1 and 2 more roads (sam_features.expansion). */
-export function expansion(w, i, info = boardInfo(w.board)) {
+export function expansion(w, i, info = boardInfo(w.board), own = piecesBySeat(w)[i]) {
   // "Seen" vertices are marked with this call's stamp (no Set per call).
   const V = w.board.vertices, nV = V.length;
   if (!info.mark || info.mark.length < nV || info.tick > 2e9) { info.mark = new Int32Array(nV); info.tick = 0; }
   const mark = info.mark, tick = ++info.tick;
   const zero = [];
-  for (const e in w.roads) if (w.roads[e] === i) for (const x of w.board.edges[e].v) if (mark[x] !== tick) { mark[x] = tick; zero.push(x); }
-  for (const k in w.buildings) if (w.buildings[k].p === i) { const x = Number(k); if (mark[x] !== tick) { mark[x] = tick; zero.push(x); } }
+  const add = (x) => { if (mark[x] !== tick) { mark[x] = tick; zero.push(x); } };
+  for (const e of own.r) { const v = w.board.edges[e].v; add(v[0]); add(v[1]); }
+  for (const x of own.b) add(x);
   const sea = seaOn(w) && w.ships;
-  if (sea) for (const e in w.ships) if (w.ships[e].p === i) for (const x of w.board.edges[e].v) if (mark[x] !== tick) { mark[x] = tick; zero.push(x); }
+  if (sea) for (const e of own.s) { const v = w.board.edges[e].v; add(v[0]); add(v[1]); }
   const best = [0, 0, 0];
   let nNow = 0;
   let nReach = 0;
@@ -262,10 +269,9 @@ function passable(w, e, i) {
   return !(w.pirate != null && hs.includes(w.pirate));
 }
 
-function harborsOf(w, i) {
+function harborsOf(w, own) {
   const out = new Set();
-  for (const k in w.buildings) {
-    if (w.buildings[k].p !== i) continue;
+  for (const k of own.b) {
     const hb = w.board.vertices[k].harbor;
     if (hb != null && w.board.harbors[hb]) out.add(w.board.harbors[hb].type);
   }
@@ -273,7 +279,6 @@ function harborsOf(w, i) {
 }
 
 const P7 = [1, 2, 3, 4, 5].map((k) => 1 - (5 / 6) ** k);
-const C_SETTLE = { wood: 1, brick: 1, wool: 1, grain: 1 }, C_DEV = { wool: 1, grain: 1, stone: 1 }, C_ROAD = { wood: 1, brick: 1 };
 
 // Each seat's piece-dependent features (production, harbors, expansion, cities) depend only on the
 // pieces, robber, pirate and blocked spots. A position carries a token, w.pk, that every change to
@@ -289,7 +294,7 @@ export function setPieceCache(on) { cacheOn = !!on; }
 //   road, ship, pirate, bridge: production, harbors and cities stay; expansion is redone (it can block paths);
 //   settlement or city by q: everyone else's production, harbors and cities stay; a city changes no expansion;
 //   robber: expansion and harbors stay; production is redone.
-function seatPieces(w, i, info, tok) {
+function seatPieces(w, i, info, tok, own) {
   const prev = tok && tok.parent ? (pieceCache.get(tok.parent) || [])[i] : undefined;
   const k = prev && tok.kind;
   const keepProd = !!k && (k === 'road' || k === 'ship' || k === 'pirate' || ((k === 'settlement' || k === 'city') && tok.q !== i));
@@ -297,106 +302,93 @@ function seatPieces(w, i, info, tok) {
   let prod, tprod, robbed, prodTotal, tprodTotal, ports, cities;
   if (keepProd) ({ prod, tprod, robbed, prodTotal, tprodTotal, ports, cities } = prev);
   else {
-    ({ prod, tprod, robbed } = production(w, i));
+    ({ prod, tprod, robbed } = production(w, i, own));
     prodTotal = RES.reduce((t, r) => t + (prod[r] || 0), 0);
     tprodTotal = RES.reduce((t, r) => t + (tprod[r] || 0), 0);
     if (k === 'robber') ({ ports, cities } = prev);
     else {
-      ports = harborsOf(w, i);
+      ports = harborsOf(w, own);
       cities = 0;
-      for (const b in w.buildings) if (w.buildings[b].p === i && w.buildings[b].kind === 'city') cities++;
+      for (const b of own.b) if (w.buildings[b].kind === 'city') cities++;
     }
   }
   const port2 = keepProd ? prev.port2 : [...ports].reduce((t, r) => t + (r !== 'any' ? prod[r] || 0 : 0), 0);
-  const ex = keepEx ? prev.ex : expansion(w, i, info);
+  const ex = keepEx ? prev.ex : expansion(w, i, info, own);
   return { prod, tprod, robbed, prodTotal, tprodTotal, ports, port3: ports.has('any') ? 1 : 0, port2, ex, cities };
 }
 
+export const ROW = BASE_NAMES.length + 1; // numbers per seat in featureRows: BASE_NAMES and discard_exp
+export const ROW_AT = Object.fromEntries([...BASE_NAMES, 'discard_exp'].map((nm, i) => [nm, i]));
+
 /** Feature maps for every seat, from `me`'s point of view. */
-export function features(w, me, { current = w.current, hidden = {}, hands = {} } = {}) {
+export function features(w, me, opts) {
+  const rows = featureRows(w, me, opts);
+  return w.players.map((_, i) => { const f = {}; for (const k in ROW_AT) f[k] = rows[i * ROW + ROW_AT[k]]; return f; });
+}
+
+/** The same as one array, seat after seat, into `out` when it is given (this runs for every position the plain search looks at). */
+export function featureRows(w, me, { current = w.current, hidden = {}, hands = {} } = {}, out = null) {
   const n = w.players.length;
+  if (!out) out = new Float64Array(n * ROW);
   const info = boardInfo(w.board);
   const sc = vpScale(w);
-  const roadLens = w.players.map((pl) => pl.roadLen || 0);
-  const knights = w.players.map((pl) => pl.soldiers || 0);
   let pc = null;
   if (cacheOn && w.pk) { pc = pieceCache.get(w.pk); if (!pc) { pc = []; pieceCache.set(w.pk, pc); } }
-  const out = [];
   const adj = w.vpAdj ? w.vpAdj(w) : null; // module points the board doesn't show yet, in expectation (modown.js)
   // Lab (forecast.js PH_DEV, PH_ROAD): no card terms where the game has no action cards, no road terms where it has no awards.
   const noDev = (w.ph & 4) && !w.devEnabled, noRoad = (w.ph & 8) && w.noAwards;
   // Lab (ph0): module gold buys a card for 2, twice a turn (rivers, explorers, wagons, raids): up to 2 wild cards in can_* / miss_*.
   const gold = w.ph & 1 ? (w.rv ? w.rv.gold : w.ex ? w.ex.gold : w.goldPub) : null;
   const cityOre = (w.ph & 16) && w.config && w.config.modules && w.config.modules.explorers ? 2 : 3; // lab (forecast.js PH_EXH): explorers' harbor settlement, 2 grain + 2 ore
-  for (let i = 0; i < n; i++) {
+  let own = null;
+  for (let i = 0, o = 0; i < n; i++) {
     const pl = w.players[i];
     const vp = sc * ((i === me ? (w.vpTotal ?? pl.vp ?? 0) : (pl.vp || 0) + (hidden[i] || 0)) + (adj ? adj[i] : 0));
-    const sp = pc ? pc[i] || (pc[i] = seatPieces(w, i, info, w.pk)) : seatPieces(w, i, info, null);
-    const { prod, tprod, robbed, prodTotal, tprodTotal, port2, ex, cities } = sp;
+    let sp = pc && pc[i];
+    if (!sp) { own ??= piecesBySeat(w); sp = seatPieces(w, i, info, pc ? w.pk : null, own[i]); if (pc) pc[i] = sp; }
+    const { prod, tprod, prodTotal, tprodTotal, ex } = sp;
     const h = i === me ? w.hand || {} : hands[i] || {};
-    const c = (r) => h[r] || 0;
+    const wood = h.wood || 0, brick = h.brick || 0, wool = h.wool || 0, grain = h.grain || 0, stone = h.stone || 0;
     const wild = gold ? Math.min(2, Math.floor((gold[i] || 0) / 2)) : 0;
-    const short = (need) => { let m = 0; for (const r in need) m += Math.max(0, need[r] - c(r)); return m; };
+    const missCity = 0 + Math.max(0, 2 - grain) + Math.max(0, cityOre - stone);
+    const missSettle = 0 + Math.max(0, 1 - wood) + Math.max(0, 1 - brick) + Math.max(0, 1 - wool) + Math.max(0, 1 - grain);
+    const missDev = 0 + Math.max(0, 1 - wool) + Math.max(0, 1 - grain) + Math.max(0, 1 - stone);
+    const missRoad = 0 + Math.max(0, 1 - wood) + Math.max(0, 1 - brick);
     // Every card in hand counts toward a 7 (module cards too, e.g. commodities); my own limit may be raised (city walls).
-    const handN = i === me ? Object.values(h).reduce((t, k) => t + (k > 0 ? k : 0), 0) : pl.handCount || 0;
+    let handN = 0;
+    if (i === me) { for (const r in h) { const k = h[r]; if (k > 0) handN += k; } } else handN = pl.handCount || 0;
     const limit = i === me && w.handLimit > 0 ? w.handLimit : 7;
+    const road = pl.roadLen || 0, army = pl.soldiers || 0;
     let othersRoad = 0;
     let othersArmy = 0;
-    for (let j = 0; j < n; j++) if (j !== i) { othersRoad = Math.max(othersRoad, roadLens[j]); othersArmy = Math.max(othersArmy, knights[j]); }
+    for (let j = 0; j < n; j++) if (j !== i) { othersRoad = Math.max(othersRoad, w.players[j].roadLen || 0); othersArmy = Math.max(othersArmy, w.players[j].soldiers || 0); }
     const rel = (i - current + n) % n;
-    const devs = i === me ? (w.dev ? w.dev.length : pl.devCount || 0) : pl.devCount || 0;
     // Lab (relFix, next.js ROOT_RELFIX): 5-8 players. Bit 1: rolls before my next turn capped at 5 (as forecast.js), not 1 for seats 4+ on; bit 2: turn_rel3 for every seat 3+ on.
     const k7 = 1 + (w.relFix & 1 ? Math.min(rel, 4) : rel === 1 ? 1 : rel === 2 ? 2 : rel === 3 ? 3 : 0);
-    const r3 = rel === 3 || (rel > 3 && (w.relFix & 2)) ? 1 : 0;
-    out.push({
-      vp,
-      prod_wood: prod.wood || 0,
-      prod_brick: prod.brick || 0,
-      prod_sheep: prod.wool || 0,
-      prod_wheat: prod.grain || 0,
-      prod_ore: prod.stone || 0,
-      prod_div: RES.filter((r) => (prod[r] || 0) > 0).length,
-      robbed,
-      port3: sp.port3,
-      port2_prod: port2,
-      hand_n: handN,
-      hand_over7: Math.max(0, handN - limit),
-      can_city: (wild ? short({ grain: 2, stone: cityOre }) <= wild : c('grain') >= 2 && c('stone') >= cityOre) ? 1 : 0,
-      can_settle: (wild ? short(C_SETTLE) <= wild : c('wood') >= 1 && c('brick') >= 1 && c('wool') >= 1 && c('grain') >= 1) ? 1 : 0,
-      can_dev: !noDev && (wild ? short(C_DEV) <= wild : c('wool') >= 1 && c('grain') >= 1 && c('stone') >= 1) ? 1 : 0,
-      can_road: (wild ? short(C_ROAD) <= wild : c('wood') >= 1 && c('brick') >= 1) ? 1 : 0,
-      hand_wood: Math.min(c('wood'), 4),
-      hand_brick: Math.min(c('brick'), 4),
-      hand_sheep: Math.min(c('wool'), 4),
-      hand_wheat: Math.min(c('grain'), 4),
-      hand_ore: Math.min(c('stone'), 4),
-      n_cities: cities,
-      settle_left0: pl.piecesLeft && pl.piecesLeft.settlement === 0 ? 1 : 0,
-      bnodes: Math.min(ex.nNow, 4),
-      bnode_best: ex.best0,
-      reach1_best: ex.best1,
-      reach2_best: ex.best2,
-      reach_n: Math.min(ex.nReach, 10),
-      road_len: noRoad ? 0 : roadLens[i],
-      road_gap: noRoad ? 0 : Math.max(-5, Math.min(5, roadLens[i] - othersRoad)),
-      knights: knights[i],
-      army_gap: Math.max(-3, Math.min(3, knights[i] - othersArmy)),
-      devs_hidden: devs,
-      turn_rel1: rel === 1 ? 1 : 0,
-      turn_rel2: rel === 2 ? 1 : 0,
-      turn_rel3: r3,
-      prod_x_vp: prodTotal * vp,
-      tprod_wood: tprod.wood || 0,
-      tprod_brick: tprod.brick || 0,
-      tprod_sheep: tprod.wool || 0,
-      tprod_wheat: tprod.grain || 0,
-      tprod_ore: tprod.stone || 0,
-      miss_city: Math.max(0, Math.max(0, 2 - c('grain')) + Math.max(0, cityOre - c('stone')) - wild),
-      miss_settle: Math.max(0, ['wood', 'brick', 'wool', 'grain'].reduce((t, r) => t + Math.max(0, 1 - c(r)), 0) - wild),
-      miss_dev: noDev ? 0 : Math.max(0, ['wool', 'grain', 'stone'].reduce((t, r) => t + Math.max(0, 1 - c(r)), 0) - wild),
-      tprod_x_vp: tprodTotal * vp,
-      discard_exp: handN > limit ? Math.floor(handN / 2) * P7[k7 - 1] : 0,
-    });
+    const p0 = prod.wood || 0, p1 = prod.brick || 0, p2 = prod.wool || 0, p3 = prod.grain || 0, p4 = prod.stone || 0;
+    // In the order of BASE_NAMES.
+    out[o++] = vp;
+    out[o++] = p0; out[o++] = p1; out[o++] = p2; out[o++] = p3; out[o++] = p4; // prod_*
+    out[o++] = (p0 > 0 ? 1 : 0) + (p1 > 0 ? 1 : 0) + (p2 > 0 ? 1 : 0) + (p3 > 0 ? 1 : 0) + (p4 > 0 ? 1 : 0); // prod_div
+    out[o++] = sp.robbed; out[o++] = sp.port3; out[o++] = sp.port2;
+    out[o++] = handN; out[o++] = Math.max(0, handN - limit); // hand_n, hand_over7
+    out[o++] = (wild ? missCity <= wild : grain >= 2 && stone >= cityOre) ? 1 : 0; // can_*
+    out[o++] = (wild ? missSettle <= wild : wood >= 1 && brick >= 1 && wool >= 1 && grain >= 1) ? 1 : 0;
+    out[o++] = !noDev && (wild ? missDev <= wild : wool >= 1 && grain >= 1 && stone >= 1) ? 1 : 0;
+    out[o++] = (wild ? missRoad <= wild : wood >= 1 && brick >= 1) ? 1 : 0;
+    out[o++] = Math.min(wood, 4); out[o++] = Math.min(brick, 4); out[o++] = Math.min(wool, 4); out[o++] = Math.min(grain, 4); out[o++] = Math.min(stone, 4); // hand_*
+    out[o++] = sp.cities;
+    out[o++] = pl.piecesLeft && pl.piecesLeft.settlement === 0 ? 1 : 0; // settle_left0
+    out[o++] = Math.min(ex.nNow, 4); out[o++] = ex.best0; out[o++] = ex.best1; out[o++] = ex.best2; out[o++] = Math.min(ex.nReach, 10); // bnodes, bnode_best, reach*
+    out[o++] = noRoad ? 0 : road; out[o++] = noRoad ? 0 : Math.max(-5, Math.min(5, road - othersRoad));
+    out[o++] = army; out[o++] = Math.max(-3, Math.min(3, army - othersArmy));
+    out[o++] = i === me ? (w.dev ? w.dev.length : pl.devCount || 0) : pl.devCount || 0; // devs_hidden
+    out[o++] = rel === 1 ? 1 : 0; out[o++] = rel === 2 ? 1 : 0; out[o++] = rel === 3 || (rel > 3 && (w.relFix & 2)) ? 1 : 0; // turn_rel*
+    out[o++] = prodTotal * vp;
+    out[o++] = tprod.wood || 0; out[o++] = tprod.brick || 0; out[o++] = tprod.wool || 0; out[o++] = tprod.grain || 0; out[o++] = tprod.stone || 0; // tprod_*
+    out[o++] = Math.max(0, missCity - wild); out[o++] = Math.max(0, missSettle - wild); out[o++] = noDev ? 0 : Math.max(0, missDev - wild); // miss_*
+    out[o++] = tprodTotal * vp;
+    out[o++] = handN > limit ? Math.floor(handN / 2) * P7[k7 - 1] : 0; // discard_exp
   }
   return out;
 }

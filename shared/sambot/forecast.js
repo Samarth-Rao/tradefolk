@@ -17,7 +17,7 @@
 import { RES, TERRAIN_RES, pips, scaleFor, LARGEST_ARMY_MIN } from '../constants.js';
 import * as R from '../rules.js';
 import { CONST } from './weights.js';
-import { features, boardInfo, vpScale, islandsOf } from './features.js';
+import { featureRows, boardInfo, vpScale, islandsOf } from './features.js';
 import { handOf } from './sim.js';
 import { winProbs, beside } from './brain.js';
 import { K, loadFor, noteCheck } from './fast.js';
@@ -382,18 +382,17 @@ const FK_V2 = new Float64Array(64); // per seat: (points + 1)^2, the robber's we
 function fkRobber(F, S, q, HA, HO, CV, ev, k) {
   const nh = F.nh, n = F.n, hw = S.hw;
   let best = -1, bs = 0;
-  const ph = F.prodHexes, V2 = FK_V2;
+  const ph = F.prodHexes, pips = F.pip, mine = q * nh, rob = S.rob, V2 = FK_V2;
   for (let o = 0; o < n; o++) { const v = fkVp(F, S, CV, o); V2[o] = F.friendly && v <= 2 ? -1 : (v + F.hv[o] + 1) * (v + F.hv[o] + 1) * F.rw[o]; } // -1: protected (friendly robber)
   for (let t = 0; t < ph.length; t++) {
     const h = ph[t];
-    if (h === S.rob || hw[q * nh + h] > 0) continue;
+    if (h === rob || hw[mine + h] > 0) continue;
     let sc = 0, prot = false;
-    for (let o = 0; o < n; o++) {
-      if (o === q) continue;
-      const wg = hw[o * nh + h];
+    for (let o = 0, at = h; o < n; o++, at += nh) {
+      const wg = hw[at]; // none of q's own here
       if (!(wg > 0)) continue;
       if (V2[o] < 0) { prot = true; break; }
-      sc += V2[o] * wg * F.pip[h];
+      sc += V2[o] * wg * pips[h];
     }
     if (!prot && sc > bs) { bs = sc; best = h; }
   }
@@ -600,40 +599,54 @@ function rolloutPlain(bot, w, { rounds = 2, samples = 160, seed = 1, buildNow = 
   const base = w.players.map((_, q) => seatModel(w, q, info));
   const me = w.you;
   const start = w.nextRoller ?? (w.current + 1) % n;
-  const f0 = features(w, me, { current: start, hidden: w.hidden, hands: w.est });
+  const FB = featureRows(w, me, { current: start, hidden: w.hidden, hands: w.est }), seats = base.map((_, q) => q); // the features at the start
   const vsc = vpScale(w);
   // The score of a seat is summed in three parts: the terms the simulation never changes, those
   // that change when the seat builds, those of its hand. The first one or two are the same in
   // every sample and are summed once (the typed-array version below does exactly the same sums).
-  const parts = termParts(bot.terms);
-  const sumFixed = f0.map((f, q) => { let s = (w.skillOff && w.skillOff[q]) || 0; for (const [name, wt] of parts.fixed) s += (f[name] || 0) * wt; return s; });
-  const thin = f0.map((f, q) => beside(bot, w, q, (j, k) => f0[j][k])); // what the win model adds, as it is at the start
+  setTerms(bot.terms);
+  const sum = (s, q, at, wt, m) => { for (let t = 0; t < m; t++) s += (FB[q * NFK + at[t]] || 0) * wt[t]; return s; };
+  const sumFixed = seats.map((q) => sum((w.skillOff && w.skillOff[q]) || 0, q, iFix, wFix, nFix));
+  const thin = seats.map((q) => beside(bot, w, q, (j, k) => FB[j * NFK + FX[k]])); // what the win model adds, as it is at the start
   const sumStatic = sumFixed.map((s, q) => s + thin[q]);
-  const sumUnbuilt = f0.map((f, q) => { let s = sumFixed[q]; for (const [name, wt] of parts.built) s += (f[name] || 0) * wt; return s + thin[q]; });
-  const cost = CONST.DISCARD_COST * bot.persona.discard_fear;
+  const sumUnbuilt = sumFixed.map((s, q) => sum(s, q, iBuilt, wBuilt, nBuilt) + thin[q]);
+  const cost = CONST.DISCARD_COST * bot.persona.discard_fear, won = vsc * (w.vpTarget || 10) - 1e-9;
   const r = rng(seed * 7919 + 17);
   // Event deck: the odds of the rolls ahead (dice.js); otherwise two dice.
   const cum = w.diceP ? w.diceP.reduce((a, x, i) => { a.push((a[i - 1] || 0) + x); return a; }, []) : null;
   const rollNow = cum ? () => { const u = r() * cum[12]; let k = 2; while (k < 12 && cum[k] < u) k++; return k; } : () => roll(r);
   const agg = w.players.map(() => ({ vp: 0, city: Array(rounds).fill(0), settlement: Array(rounds).fill(0), dev: Array(rounds).fill(0) }));
   let value = 0;
-  const scratch = f0.map(() => ({})); // each seat's features at the end of a sample (overwritten every sample)
   const F = fkModel(bot, w, seed), S = F ? fkState(n) : null, HO = new Array(n).fill(0); // knights and the robber (bot.fkForecast)
   const saved = FKC;
   // PH_WILD: production the rebuild from base yields leaves out (gold tiles, fishing grounds), kept per seat.
   const wild = (w.ph & PH_WILD) && w.config && w.config.modules && (w.config.modules.seafarers || w.config.modules.fishing)
-    ? f0.map((f, q) => { const tp0 = perRoll(base[q].yieldBySum); return ['prod_wood', 'prod_brick', 'prod_sheep', 'prod_wheat', 'prod_ore'].map((k, i) => Math.max(0, (f[k] || 0) - tp0[i])); }) : null;
+    ? seats.map((q) => perRoll(base[q].yieldBySum).map((x, i) => Math.max(0, (FB[q * NFK + iPr + i] || 0) - x))) : null;
   const noDev = (w.ph & PH_DEV) && !w.devEnabled, exh = exHarbors(w);
+  // The seats as the simulation changes them: made once, put back to the start before every sample.
+  const st = base.map((b, q) => ({
+    hand: [...b.hand], yieldBySum: b.yieldBySum.map((row) => [...row]), upgrades: [...b.upgrades],
+    spots: [], rates: b.rates, pieces: { ...b.pieces }, vp: 0, cities: 0, settled: 0, roads: 0, devs: 0, q, hb: !!b.hb,
+  }));
+  if (bot.roadLayer) for (const x of st) { x.all = st; x.board = w.board; }
+  const spots = base.map((b) => b.spots.map((x) => ({ ...x }))), marks = st.map(() => ({ cityAt: 99, settleAt: 99, devAt: 99 }));
+  const HA = st.map((x) => x.hand), CV = st.map((x) => x.vp), LGS = new Array(n);
+  const cvNow = () => { for (let q = 0; q < n; q++) CV[q] = st[q].vp; return CV; };
+  const reset = (x, b, own, m) => {
+    for (let i = 0; i < 5; i++) x.hand[i] = b.hand[i];
+    if (x.vp) { // it built: its production and its settlements changed
+      for (let s = 2; s <= 12; s++) for (let i = 0; i < 5; i++) x.yieldBySum[s][i] = b.yieldBySum[s][i];
+      x.upgrades = b.upgrades.slice();
+    }
+    for (let i = 0; i < own.length; i++) { own[i].d = b.spots[i].d; if (own[i].ib !== undefined) own[i].ib = b.spots[i].ib; }
+    x.spots = own.slice();
+    Object.assign(x.pieces, b.pieces);
+    x.vp = x.cities = x.settled = x.roads = x.devs = 0;
+    m.cityAt = m.settleAt = m.devAt = 99;
+  };
   for (let k = 0; k < samples; k++) {
-    const st = base.map((b, q) => ({
-      hand: [...b.hand], yieldBySum: b.yieldBySum.map((row) => [...row]), upgrades: [...b.upgrades],
-      spots: b.spots.map((x) => ({ ...x })), rates: b.rates, pieces: { ...b.pieces }, vp: 0, cities: 0, settled: 0, roads: 0, devs: 0, q, hb: !!b.hb,
-    }));
-    if (bot.roadLayer) for (const x of st) { x.all = st; x.board = w.board; }
-    const HA = st.map((x) => x.hand), CV = st.map((x) => x.vp);
-    const cvNow = () => { for (let q = 0; q < n; q++) CV[q] = st[q].vp; return CV; };
+    for (let q = 0; q < n; q++) reset(st[q], base[q], spots[q], marks[q]);
     if (F) { fkReset(F, S, k); FKC = { F, S, k }; }
-    const marks = st.map(() => ({ cityAt: 99, settleAt: 99, devAt: 99, city: [] }));
     const deck = { n: (w.ph & PH_DECK) && !w.devEnabled ? 0 : w.deckCount || 0 }; // PH_DECK: no cards to buy where the game has none
     if (buildNow) buildTurn(st[w.current], 0, marks[w.current], deck); // the rest of the current turn
     if (sbw) windowPlain(st, w.current, 0, marks, deck);
@@ -662,63 +675,66 @@ function rolloutPlain(bot, w, { rounds = 2, samples = 160, seed = 1, buildNow = 
       }
     }
     FKC = saved;
-    // Score the end position with the learned model.
-    const logits = f0.map((f, q) => {
-      const x = st[q];
-      const g = scratch[q];
-      for (const key in f) g[key] = f[key];
-      let s = sumUnbuilt[q];
+    // Score the end position with the learned model (the features a sample changed in GS, as runRollout does).
+    for (let q = 0; q < n; q++) {
+      const x = st[q], fo = q * NFK;
+      let s = sumUnbuilt[q], vp = FB[fo + iVp];
       const dvp = F ? vsc * S.laD[q] : 0;
       if (x.vp || x.devs) {
-        g.vp = f.vp + vsc * (x.vp + (q === me ? 0 : 0.2 * x.devs)); // features are on the 10-point scale
-        if (F) g.vp += dvp;
-        g.n_cities = f.n_cities + x.cities;
-        g.devs_hidden = f.devs_hidden + x.devs;
-        if (F) g.devs_hidden -= fkPlayed(F, S, q);
-        g.settle_left0 = x.pieces.settlement === 0 ? 1 : 0;
-        const tp = perRoll(x.yieldBySum);
-        if (wild) for (let i = 0; i < 5; i++) tp[i] += wild[q][i];
-        const keys = ['tprod_wood', 'tprod_brick', 'tprod_sheep', 'tprod_wheat', 'tprod_ore'];
-        const pk = ['prod_wood', 'prod_brick', 'prod_sheep', 'prod_wheat', 'prod_ore'];
-        let tot = 0;
-        keys.forEach((kk, i) => { g[kk] = tp[i]; g[pk[i]] = tp[i]; tot += tp[i]; });
-        g.prod_div = tp.filter((v) => v > 0).length;
-        g.tprod_x_vp = tot * g.vp;
-        g.prod_x_vp = tot * g.vp;
-        if (F && F.robTot && F.rob0 >= 0 && F.rob0 < F.nh && F.res[F.rob0] >= 0) { const back = S.hw[q * F.nh + F.rob0] * F.pr[F.rob0]; g[keys[F.res[F.rob0]]] += back; g.tprod_x_vp = (tot + back) * g.vp; } // the robbed hex counts in total production
-        const left = x.spots.filter((sp) => sp.d === 0);
-        g.bnodes = Math.min(left.length, 4);
-        g.bnode_best = left.length ? left[0].v : 0;
+        vp += vsc * (x.vp + (q === me ? 0 : 0.2 * x.devs)); // features are on the 10-point scale
+        if (F) vp += dvp;
+        GS[iVp] = vp;
+        GS[iCit] = FB[fo + iCit] + x.cities;
+        GS[iDevs] = FB[fo + iDevs] + x.devs;
+        if (F) GS[iDevs] -= fkPlayed(F, S, q);
+        GS[iSl0] = x.pieces.settlement === 0 ? 1 : 0;
+        let tot = 0, div = 0;
+        for (let i = 0; i < 5; i++) {
+          let t = 0;
+          for (let sum = 2; sum <= 12; sum++) t += P_SUM[sum] * x.yieldBySum[sum][i];
+          if (wild) t += wild[q][i];
+          GS[iTp + i] = t; GS[iPr + i] = t; tot += t; if (t > 0) div++;
+        }
+        GS[iDiv] = div;
+        GS[iTxv] = tot * vp;
+        GS[iPxv] = tot * vp;
+        if (F && F.robTot && F.rob0 >= 0 && F.rob0 < F.nh && F.res[F.rob0] >= 0) { const back = S.hw[q * F.nh + F.rob0] * F.pr[F.rob0]; GS[iTp + F.res[F.rob0]] += back; GS[iTxv] = (tot + back) * vp; } // the robbed hex counts in total production
+        let left = 0, first = 0;
+        for (const sp of x.spots) if (sp.d === 0) { if (!left) first = sp.v; left++; }
+        GS[iBn] = Math.min(left, 4);
+        GS[iBb] = first;
         s = sumStatic[q];
-        for (const [name, wt] of parts.built) s += (g[name] || 0) * wt;
-        if (F) s += fkFixed(F, S, q, f.army_gap || 0, f.robbed || 0);
+        for (let t = 0; t < nBuilt; t++) s += (GS[iBuilt[t]] || 0) * wBuilt[t];
+        if (F) s += fkFixed(F, S, q, FB[fo + iAg] || 0, FB[fo + iRob] || 0);
       } else if (F) {
-        s += fkFixed(F, S, q, f.army_gap || 0, f.robbed || 0);
-        const tT = (f.tprod_wood || 0) + (f.tprod_brick || 0) + (f.tprod_sheep || 0) + (f.tprod_wheat || 0) + (f.tprod_ore || 0);
-        const pT = (f.prod_wood || 0) + (f.prod_brick || 0) + (f.prod_sheep || 0) + (f.prod_wheat || 0) + (f.prod_ore || 0);
+        s += fkFixed(F, S, q, FB[fo + iAg] || 0, FB[fo + iRob] || 0);
+        const tT = (FB[fo + iTp] || 0) + (FB[fo + iTp + 1] || 0) + (FB[fo + iTp + 2] || 0) + (FB[fo + iTp + 3] || 0) + (FB[fo + iTp + 4] || 0);
+        const pT = (FB[fo + iPr] || 0) + (FB[fo + iPr + 1] || 0) + (FB[fo + iPr + 2] || 0) + (FB[fo + iPr + 3] || 0) + (FB[fo + iPr + 4] || 0);
         s += fkUnbuilt(F, dvp, fkPlayed(F, S, q), tT, pT);
-        g.vp += dvp;
+        vp += dvp;
       }
-      const h = x.hand;
-      const hn = h.reduce((a, b) => a + b, 0);
-      g.hand_n = hn; g.hand_over7 = Math.max(0, hn - 7);
-      g.hand_wood = Math.min(h[0], 4); g.hand_brick = Math.min(h[1], 4); g.hand_sheep = Math.min(h[2], 4); g.hand_wheat = Math.min(h[3], 4); g.hand_ore = Math.min(h[4], 4);
-      g.can_city = h[3] >= 2 && h[4] >= (exh ? 2 : 3) ? 1 : 0;
-      g.can_settle = h[0] && h[1] && h[2] && h[3] ? 1 : 0;
-      g.can_dev = !noDev && h[2] && h[3] && h[4] ? 1 : 0;
-      g.can_road = h[0] && h[1] ? 1 : 0;
-      g.miss_city = Math.max(0, 2 - h[3]) + Math.max(0, (exh ? 2 : 3) - h[4]);
-      g.miss_settle = [0, 1, 2, 3].reduce((t, i) => t + Math.max(0, 1 - h[i]), 0);
-      g.miss_dev = noDev ? 0 : [2, 3, 4].reduce((t, i) => t + Math.max(0, 1 - h[i]), 0);
+      if (vp >= won) { LGS[q] = 1e3; continue; }
+      const h = x.hand, h0 = h[0], h1 = h[1], h2 = h[2], h3 = h[3], h4 = h[4], ore = exh ? 2 : 3;
+      const hn = 0 + h0 + h1 + h2 + h3 + h4;
+      GS[iHn] = hn; GS[iH7] = Math.max(0, hn - 7);
+      GS[iHw] = Math.min(h0, 4); GS[iHw + 1] = Math.min(h1, 4); GS[iHw + 2] = Math.min(h2, 4); GS[iHw + 3] = Math.min(h3, 4); GS[iHw + 4] = Math.min(h4, 4);
+      GS[iCc] = h3 >= 2 && h4 >= ore ? 1 : 0;
+      GS[iCs] = h0 && h1 && h2 && h3 ? 1 : 0;
+      GS[iCd] = !noDev && h2 && h3 && h4 ? 1 : 0;
+      GS[iCr] = h0 && h1 ? 1 : 0;
+      GS[iMc] = Math.max(0, 2 - h3) + Math.max(0, ore - h4);
+      GS[iMs] = 0 + Math.max(0, 1 - h0) + Math.max(0, 1 - h1) + Math.max(0, 1 - h2) + Math.max(0, 1 - h3);
+      GS[iMd] = noDev ? 0 : 0 + Math.max(0, 1 - h2) + Math.max(0, 1 - h3) + Math.max(0, 1 - h4);
       const rel = (q - start + n) % n;
-      g.discard_exp = hn > 7 ? Math.floor(hn / 2) * P7[Math.min(4, rel)] : 0;
-      if (g.vp >= vsc * (w.vpTarget || 10) - 1e-9) return 1e3;
-      for (const [name, wt] of parts.hand) s += (g[name] || 0) * wt;
-      return s - cost * g.discard_exp;
-    });
-    const m = Math.max(...logits);
-    const e = logits.map((x) => Math.exp(x - m));
-    value += e[me] / e.reduce((a, b) => a + b, 0);
+      const dexp = hn > 7 ? Math.floor(hn / 2) * P7[Math.min(4, rel)] : 0;
+      GS[iDx] = dexp;
+      for (let t = 0; t < nHand; t++) s += (GS[iHand[t]] || 0) * wHand[t];
+      LGS[q] = s - cost * dexp;
+    }
+    const m = Math.max(...LGS);
+    let z = 0, mine = 0;
+    for (let q = 0; q < n; q++) { const e = Math.exp(LGS[q] - m); if (q === me) mine = e; z += e; }
+    value += mine / z;
     st.forEach((x, q) => {
       const a = agg[q];
       a.vp += x.vp;
@@ -784,9 +800,16 @@ function setTerms(terms) {
   [iFix, wFix, nFix] = fill(p.fixed); [iBuilt, wBuilt, nBuilt] = fill(p.built); [iHand, wHand, nHand] = fill(p.hand);
 }
 
+// The playouts of one decision come back to the same pieces again and again, each time as new objects: models are also
+// kept by the kernel's hash of the pieces (not with w.ph, which looks at more than those).
+const KEPT = 128, kept = new Array(KEPT).fill(null);
+/** What the simulation needs of the pieces on the board. w is the position the kernel has just loaded. */
 function staticModel(w) {
   const n = w.players.length;
   if (SM && smBoard === w.board && smBuildings === w.buildings && smRoads === w.roads && smRobber === w.robber && smN === n && smPh === (w.ph | 0)) return SM;
+  const { board, lo, hi } = K.piecesKey(), robber = w.robber ?? -1, at0 = (lo ^ Math.imul(robber + 2, 0x9E3779B1)) >>> 25;
+  const k = w.ph ? null : kept[at0];
+  if (k && k.lo === lo && k.hi === hi && k.robber === robber && k.n === n && k.board === board) return useModel(w, n, k.sm);
   const info = boardInfo(w.board);
   const models = w.players.map((_, q) => seatModel(w, q, info));
   let ny = n;
@@ -801,17 +824,23 @@ function staticModel(w) {
     rates: Float64Array.from(m.rates), order: Int32Array.from([0, 1, 2, 3, 4].sort((a, b) => m.rates[a] - m.rates[b])),
   }));
   if (seats.some((x) => x.upV.length + x.spV.length > CAP)) return null;
-  SM = { seats, Y, base: Y.subarray(0, n * 65) };
+  const sm = { seats, Y, base: Y.subarray(0, n * 65) };
+  if (!w.ph) kept[at0] = { board, lo, hi, robber, n, sm };
+  return useModel(w, n, sm);
+}
+function useModel(w, n, sm) {
+  SM = sm;
   smBoard = w.board; smBuildings = w.buildings; smRoads = w.roads; smRobber = w.robber; smN = n; smPh = w.ph | 0;
   return SM;
 }
 
 function affordF(hb, cost, rates, order) {
+  const H = hnd; // (one read: this runs more than anything else here)
   let short = 0;
-  for (let i = 0; i < 5; i++) short += Math.max(0, cost[i] - hnd[hb + i]);
+  for (let i = 0; i < 5; i++) { const d = cost[i] - H[hb + i]; if (d > 0) short += d; }
   if (short > 0) {
     let can = 0;
-    for (let t = 0; t < 5; t++) { const i = order[t]; can += Math.floor(Math.max(0, hnd[hb + i] - cost[i]) / rates[i]); }
+    for (let i = 0; i < 5; i++) { const d = H[hb + i] - cost[i]; if (d >= rates[i]) can += Math.floor(d / rates[i]); } // whole numbers: in any order
     if (can < short) return false;
     for (let i = 0; i < 5 && short > 0; i++) {
       while (hnd[hb + i] < cost[i] && short > 0) {
@@ -947,7 +976,7 @@ export function openRollout(bot, w, { rounds = 2, samples = 160, seed = 1, build
     const fo = q * NFK, FB = c.FB;
     let s = (w.skillOff && w.skillOff[q]) || 0;
     for (let t = 0; t < nFix; t++) s += (FB[fo + iFix[t]] || 0) * wFix[t];
-    const thin = bot.roadThin || bot.winGaps ? beside(bot, w, q, (j, k) => FB[j * NFK + FX[k]]) : 0; // what the win model adds, as it is at the start
+    const thin = bot.roadThin || bot.winGaps ? K.BESIDE[q] : 0; // what the win model adds, as it is at the start (featuresAll has just worked it out)
     c.sumStatic[q] = s + thin;
     for (let t = 0; t < nBuilt; t++) s += (FB[fo + iBuilt[t]] || 0) * wBuilt[t];
     c.sumUnbuilt[q] = s + thin;
@@ -993,7 +1022,7 @@ export function runRollout(c, upTo) {
     hnd.set(hnd0); pcs.set(pcs0);
     if (F) { fkReset(F, S, k); FKO.k = k; FKC = FKO; }
     for (let q = 0; q < n; q++) {
-      if (dirtyY[q]) { const o = q * 65; for (let j = 0; j < 65; j++) yl[o + j] = sm.base[o + j]; dirtyY[q] = 0; }
+      if (dirtyY[q]) { const o = q * 65; const base = sm.base; for (let j = 10; j < 65; j++) yl[o + j] = base[o + j]; dirtyY[q] = 0; }
       if (dirtyL[q]) {
         const seat = sm.seats[q], ub = q * CAP;
         const nu = seat.upV.length, ns = seat.spV.length;

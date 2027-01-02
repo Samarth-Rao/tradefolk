@@ -239,9 +239,15 @@ export const NAMES = {
 
 const expand = (v) => (v.includes('{') ? t(v) : v);
 
+const known = new Map(); // key -> its forms: names never change while the game runs, and every line of the log asks for some
 function forms(key) {
-  let v = Object.hasOwn(NAMES, key) ? NAMES[key] : null; // own keys only: players' names pass through here too
-  if (v == null) return [key, key + 's'];
+  let f = known.get(key);
+  if (f) return f;
+  if (!Object.hasOwn(NAMES, key) || NAMES[key] == null) return [key, key + 's']; // own keys only: players' names pass through here too, and are not kept
+  known.set(key, f = formsOf(NAMES[key]));
+  return f;
+}
+function formsOf(v) {
   if (Array.isArray(v)) return v.map(expand);
   v = expand(v);
   if (/[^aeiou]y$/i.test(v)) return [v, v.slice(0, -1) + 'ies'];
@@ -263,7 +269,13 @@ export const Np = (key) => forms(key)[1];
  * "{a:settlement}" -> "a Settlement" / "an Ore", "{A:devCard}" -> "A Development Card" (sentence start).
  * Write articles this way, never "a {name}", so they stay right when a name changes.
  */
+const filled = new Map(); // template -> text, for the templates used so far
 export function t(str) {
+  let out = filled.get(str);
+  if (out === undefined) { out = fill(str); if (filled.size < 2000) filled.set(str, out); }
+  return out;
+}
+function fill(str) {
   return String(str).replace(/\{([aA]:)?([A-Za-z0-9]+)(\+s)?\}/g, (_, art, key, pl) => {
     const word = pl ? Np(key) : N(key);
     if (!art) return word;

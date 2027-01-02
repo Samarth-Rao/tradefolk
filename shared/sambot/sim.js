@@ -10,9 +10,8 @@ export const handSize = (h) => RES.reduce((t, r) => t + Math.max(0, (h && h[r]) 
 export const canPay = (h, cost) => !!h && Object.keys(cost || {}).every((r) => (h[r] || 0) >= cost[r]);
 export const addCards = (h, c, sign = 1) => { const o = { ...h }; for (const r in c) o[r] = (o[r] || 0) + sign * c[r]; return o; };
 
+// The hands in est are replaced (giveCards), never changed in place, so copies share them.
 export function fork(w) {
-  const est = {};
-  for (const k in w.est) est[k] = { ...w.est[k] };
   return {
     ...w,
     buildings: { ...w.buildings },
@@ -24,7 +23,7 @@ export function fork(w) {
     players: w.players.map((pl) => ({ ...pl, piecesLeft: { ...(pl.piecesLeft || {}) } })),
     dev: w.dev ? [...w.dev] : [],
     turnFlags: { ...(w.turnFlags || {}) },
-    est,
+    est: { ...w.est },
   };
 }
 
@@ -33,20 +32,18 @@ export function fork(w) {
  * steals, the robber): the pieces on the board are shared with w, not copied.
  * Nothing may change w.buildings, w.roads or w.ships in place (build() and
  * moveShip() work on full forks). Sharing them lets the fast kernel and the
- * forecast see "same pieces as before" at a glance.
+ * forecast see "same pieces as before" at a glance. The counts of pieces left are shared too.
  */
 export function forkCards(w) {
-  const est = {};
-  for (const k in w.est) est[k] = { ...w.est[k] };
   return {
     ...w,
     hand: { ...(w.hand || {}) },
     bank: { ...(w.bank || {}) },
     awards: { ...(w.awards || {}) },
-    players: w.players.map((pl) => ({ ...pl, piecesLeft: { ...(pl.piecesLeft || {}) } })),
+    players: w.players.map((pl) => ({ ...pl })),
     dev: w.dev ? [...w.dev] : [],
     turnFlags: { ...(w.turnFlags || {}) },
-    est,
+    est: { ...w.est },
   };
 }
 

@@ -361,6 +361,9 @@ export function load(w) {
   return true;
 }
 
+/** The loaded position's board, and its pieces as the two halves of a 64-bit hash: what depends on them alone can be kept by these. */
+export const piecesKey = () => ({ board: B, lo: f0Lo, hi: f0Hi });
+
 // ---------------------------------------------------------------- frames
 export function push() {
   if (depthNow + 2 >= MAXD) throw new Error('kernel: frame stack overflow');
@@ -504,6 +507,8 @@ function computeExp(q, o) {
 export let evals = 0, seatEvals = 0; // counted for reports
 
 let sink = null; // when set, every seat's feature values are copied here (featuresAll)
+/** What roadThin and winGaps added to each seat's score the last time it was worked out: for every seat after featuresAll (brain.js beside). */
+export const BESIDE = new Float64Array(MAXP);
 
 /** Each seat's model score into LOG (features.js features + brain.js logits). Scores of untouched seats are reused. */
 function evalLogits(asIfEnded, curSeat = -1) {
@@ -587,6 +592,7 @@ function evalLogits(asIfEnded, curSeat = -1) {
       let x = 0;
       if (thin !== null && hR && pts < thin[2]) { const g = rl - othersRoad; x = g <= 1 ? thin[0] : g === 2 ? thin[1] : 0; }
       if (gaps !== null) x = gapSum(gaps, x, pts, q === me ? F[fp + G_MYVPC] : hidden[q], rl, kn, othersRoad, othersArmy, hR, F[fp + G_LA] === q, devs, F[o + S_PR], F[o + S_PS], F[o + S_PC], exN, F[o + S_EXB1], F[o + S_EXB2], t0 + t1 + t2 + t3 + t4, F[o + S_UP], Math.min(t3, t4), F[o + S_BOTH], q === me ? F[fp + G_MONO] : 0);
+      BESIDE[q] = x;
       s += x;
     }
     if (hasSkill) s += skillOff[q];

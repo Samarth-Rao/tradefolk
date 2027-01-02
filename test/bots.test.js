@@ -12,7 +12,7 @@ import { createBots } from '../server/bots.js';
 const ok = (what) => console.log('  ok ' + what), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { botStart, isSam, samReady } = classic, quiet = () => {};
 const make = (o = {}) => createBots({ botStart, think, isSam, off: false, log: quiet, ...o });
-const ask = (bots, s, level, alive = () => true, gameId = 'g') => new Promise((done) => { const p = whoMustAct(s)[0]; bots.ask(viewFor(s, p), p, level, { gameId }, alive, (a) => done([p, a]), () => done('gone')); });
+const ask = (bots, s, level, alive = () => true, gameId = 'g') => new Promise((done) => { const p = whoMustAct(s)[0]; bots.ask((raw) => viewFor(s, p, { raw }), p, level, { gameId }, alive, (a) => done([p, a]), () => done('gone')); });
 const table = (config = {}) => createGame(config, [0, 1, 2, 3].map((i) => ({ name: 'P' + i, color: 'c' + i, isBot: true })));
 
 assert.equal(samReady(), false, 'SamBot is not loaded in the main thread');
