@@ -224,6 +224,16 @@ const ok = (what) => { checks++; console.log('     ' + what); };
   u.click({ a: 'counter', id: String(s.trades[0].id) }); assert.ok(menu(), 'a counteroffer'); u.update(); assert.ok(menu()); next(o); assert.ok(!menu(), 'its offer is gone');
   ok('the trade menu closes with my turn');
 }
+{ // the players stand in the order of play: whoever began on top, me in my own place, in every size of the list
+  const seats = ['Ann', 'Bob', 'Cy', 'Di'].map((name, i) => ({ name, color: ['#c0392b', '#2980b9', '#27ae60', '#f39c12'][i] }));
+  for (const first of [0, 1, 2, 3]) for (const me of [0, 1, 3]) {
+    const s = createGame({}, seats, Math.random, { first }); while (s.phase === 'setup') applyAction(s, whoMustAct(s)[0], fallbackAction(s, whoMustAct(s)[0]));
+    const shown = [...screen(s, me).root.querySelector('.g-players').innerHTML.matchAll(/class="pc [^>]*data-seat="(\d)"/g)].map((m) => +m[1]), played = [];
+    for (let i = 0; i < 4; i++) { played.push(s.current); s.phase = 'main'; s.pending = null; s.stack = []; assert.ok(!applyAction(s, s.current, { type: 'endTurn' }).error); }
+    assert.deepEqual(shown, played);
+  }
+  ok('the players in the order of play');
+}
 { // the line between turns in the log stands above a card played before the roll, not under it
   const s = game(), a = s.current, b = (a + 1) % 3; s.turn = 5; s.phase = 'main'; s.players[b].dev = [{ type: 'yearOfPlenty', turn: 1 }];
   const u = screen(s, a), lines = () => (u.root.querySelector('.g-tabbody').innerHTML.match(/<div class="ll[^>]*>/g) || []);

@@ -113,14 +113,18 @@ function isRead(room) {
   const h = reading.get(room.id), g = room.game;
   return !!h && h.game === room.gameId && g?.phase === 'setup' && Date.now() < h.until && whoMustAct(g).some((p) => h.seats.has(p));
 }
+// After a restart (a new release) a person's time starts when their page is back, BACK_MS after the start at the latest: until then they still see the old table.
+const BACK_MS = Number(process.env.BACK_MS) || 90e3, awaited = new Set(), resumed = new Set(); // rooms whose clock waits for somebody; games that were on when this server started
+const isAwaited = (room) => Date.now() - BOOT < BACK_MS && !!room.game && resumed.has(room.gameId) && whoMustAct(room.game).some((p) => room.seats[p] && !room.seats[p].isBot && !lastSeen.has(room.seats[p]));
 function clockStart(room) {
+  if (isAwaited(room)) { clocks.delete(room.id); awaited.add(room.id); return Date.now(); }
   if (isRead(room)) { clocks.delete(room.id); reading.get(room.id).held = true; return Date.now(); }
   const key = decisionKey(room.game); let c = clocks.get(room.id);
   if (!c || c.key !== key) { c = { key, start: Date.now() }; clocks.set(room.id, c); }
   return c.start;
 }
 function clock(room) { // what the screen counts down (nothing when timers are off)
-  const g = room.game; if (!g || isRead(room)) return null;
+  const g = room.game; if (!g || isRead(room) || isAwaited(room)) return null;
   const start = clockStart(room), total = timeLimit(g, g.config?.timer ?? 'normal');
   return total ? { endsAt: start + total, total, now: Date.now() } : null;
 }
@@ -130,6 +134,7 @@ function timeout(r) {
   const g = r.game, preset = g.config?.timer ?? 'normal', lim = g.phase === 'over' ? null : timeLimit(g, preset) ?? SAFETY_MS;
   if (!lim) return;
   const h = reading.get(r.id); if (h?.held && !isRead(r)) { h.held = false; clocks.delete(r.id); broadcast(r, true); } // their time starts now
+  if (awaited.has(r.id) && !isAwaited(r)) { awaited.delete(r.id); clocks.delete(r.id); broadcast(r, true); } // back: the same
   const late = Date.now() - (clockStart(r) + lim);
   if (late < 0) return;
   let acted = false;
@@ -405,7 +410,7 @@ function saveNow() { // on shutdown; its own temp file, so a write still in flig
 }
 try {
   const now = Date.now();
-  for (const r of JSON.parse(fs.readFileSync(DATA, 'utf8'))) if (now - (r.updated || 0) < 7 * 864e5) rooms.set(r.id, r);
+  for (const r of JSON.parse(fs.readFileSync(DATA, 'utf8'))) if (now - (r.updated || 0) < 7 * 864e5) { rooms.set(r.id, r); if (r.game) resumed.add(r.gameId); }
 } catch (e) {
   // No file yet is normal. A damaged one is set aside, so the next save can't overwrite what is left of it.
   if (e.code !== 'ENOENT') { console.error('rooms.json could not be read; kept as rooms.json.bad', e.message); try { fs.renameSync(DATA, DATA + '.bad'); } catch {} }

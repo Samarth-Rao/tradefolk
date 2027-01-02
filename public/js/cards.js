@@ -16,7 +16,7 @@ export const RES_COLORS = {
   devCard: { bg: '#6b3fa0', text: '#ffffff' },
 };
 const FALLBACK = { bg: '#8a7a60', text: '#ffffff' };
-const ICON = { wood: 'woodPile', brick: 'brickPile', wool: 'sheep', grain: 'wheat', stone: 'stonePile', paper: 'paper', cloth: 'cloth', coin: 'coins', gold: 'goldMine', goldCoin: 'goldMine', fish: 'fish', devCard: 'card', knight: 'knight', victoryPoint: 'trophy', monopoly: 'coins', roadBuilding: 'bridge', yearOfPlenty: 'sheep', swiftJourney: 'wagon', knighthood: 'knight', swiftKnight: 'knight', capture: 'barbarian', treason: 'coins' };
+const ICON = { wood: 'woodPile', brick: 'brickPile', wool: 'sheep', grain: 'wheat', stone: 'stonePile', paper: 'paper', cloth: 'cloth', coin: 'coins', gold: 'goldMine', goldCoin: 'goldMine', fish: 'fish', devCard: 'card', soldier: 'knight', knight: 'knight', victoryPoint: 'trophy', monopoly: 'coins', roadBuilding: 'bridge', yearOfPlenty: 'sheep', swiftJourney: 'wagon', knighthood: 'knight', swiftKnight: 'knight', capture: 'barbarian', treason: 'coins' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const resColor = t => RES_COLORS[t] || (ICON[t] ? RES_COLORS.devCard : FALLBACK);
 

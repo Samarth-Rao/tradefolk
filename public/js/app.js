@@ -459,7 +459,7 @@ function stir() {
   stirredAt = Date.now();
   if (conn && conn.resting && !document.hidden) { conn.resting = false; conn.newsAt = Date.now(); conn.open(); }
 }
-document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; if (!document.hidden) stir(); });
+document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; if (!document.hidden) { stir(); checkNews(); } });
 for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, stir, { passive: true });
 
 // A page left open over an update runs old code: it loads itself again, once for each version. The game is on the server, so nothing is lost.
@@ -472,8 +472,13 @@ function outdated(now) {
   location.reload(); return true;
 }
 
+// Is what we see still true? Asked when the tab is looked at again, and when a countdown has run out and nothing came of it:
+// after an update of the site the live connection can take a while to come back, in a hidden tab above all.
+function checkNews() { const c = conn; if (c && !c.dead && !c.resting && Date.now() - c.heardAt > 2000) pollOnce(c); }
+setInterval(() => { const t = last?.timer, c = conn; if (t && c && !document.hidden && Date.now() - c.heardAt > t.endsAt - t.now + 2000) checkNews(); }, 3000);
+
 function connect(id, token) {
-  const c = { newsAt: Date.now(), resting: false, id, token, es: null, poll: null, retry: null, dead: false, polling: false, frames: 0 };
+  const c = { newsAt: Date.now(), heardAt: Date.now(), resting: false, id, token, es: null, poll: null, retry: null, dead: false, polling: false, frames: 0 };
   conn = c;
   const open = c.open = () => {
     if (c.dead || c.resting) return;
@@ -547,7 +552,7 @@ function apply(c, p) {
     return route();
   }
   if (p.view) { if (p.view.board) boardCache = p.view.board; else p.view.board = boardCache; }
-  last = p;
+  last = p; c.heardAt = Date.now();
   // First payload in a room: draw once the room modules are in (only the latest payload, if several came).
   if (!roomUiReady) { loadRoomUi().then(() => { if (!c.dead && last === p) show(p); }, loadFailed); return; }
   show(p);

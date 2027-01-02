@@ -307,9 +307,7 @@ export function mountGame(rootEl, { send: post, toast }) {
         <div class="pc-main"><div class="pc-top"><b class="pn" style="--pc:${esc(pcol(i))}">${esc(p.name)}</b>${V.current === i ? `<span class="tt">${L('turn')}</span>` : ''}${s.botFor ? `<span class="tt bot" title="${esc(L('{who} is away. A bot plays until they are back.', { who: p.name }))}">${L('Bot playing')}</span>` : ''}</div>
         <div class="pc-st"><span class="pcd${overLimit(p) ? ' risk' : ''}" title="${esc(overLimit(p) ? riskText(p) : L('Cards in hand'))}">${card(null, { w: cw, h: ch, back: true, count: p.handCount })}</span>${V.devEnabled ? `<span class="pcd" title="${esc(N('devCard', 2))}">${card(null, { w: cw, h: ch, back: 'action', count: p.devCount })}</span>` : ''}${chips_base}</div>${prog || imp.length || tags ? `<div class="pc-st pc-st2">${progHtml(cw, ch)}${impHtml}${tags}</div>` : ''}</div></div>`;
     };
-    const order = V.players.map((_, i) => i).filter(i => i !== me);
-    const cards = order.map(pcard);
-    if (me != null) cards.push(pcard(me));
+    const cards = V.players.map((_, i) => pcard(((V.first || 0) + i) % V.players.length)); // in the order of play, whoever began on top
     const changed = putList(el.players, cards);
     // Bank: up to 3 stacked cards per pile, one fewer each time a third of the starting supply is gone,
     // so you get a rough read like at a real table. Exact numbers only if the host turns them on for the whole table (gear menu).

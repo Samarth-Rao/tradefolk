@@ -13,6 +13,8 @@ const { card } = await import('../public/js/cards.js');
 const icons = new Set(ICON_NAMES), gi = new Set(Object.keys(GI)), terr = new Set(Object.keys(TERRAIN_COLOR));
 const modKinds = new Set([...src('art.js').matchAll(/case '([a-zA-Z]+)'/g)].map((m) => m[1]));
 const resOk = (r) => !!r && !card(r).includes('rc-q');
+// Every card of every deck has its picture: without one it is a letter on grey and never looks playable.
+for (const k of ['soldier', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint', 'knight', 'swiftJourney', 'knighthood', 'swiftKnight', 'capture', 'treason']) if (!resOk(k)) throw new Error(`card without a picture: ${k}`);
 const pieceKinds = new Set(['settlement', 'city', 'ship', 'robber', 'pirate', 'tower']);
 const cardKinds = new Set(['back', 'action', 'science', 'trade', 'politics']);
 const evKinds = new Set(['ship', 'science', 'trade', 'politics']);
